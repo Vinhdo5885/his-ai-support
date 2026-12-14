@@ -1,6 +1,6 @@
 {
-  "version": "1.3.9",
+  "version": "1.4.0",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Bỏ 5 mục chỉ dẫn trùng sau rà soát dữ liệu; giữ đủ 88 ý định, 534 mục kho và 101 menu. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-14T22:55:00+07:00"
+  "notes": "Thêm Khám bệnh H005, Điều trị ngoại trú H006, Cận lâm sàng/PACS H013/H014, Dashboard động, CV BHXH, Liên thông dược Trạm–Điểm trạm, tra 1.077 mã MSG và chế độ Admin Authenticator (tham số/HMIS chỉ Admin); 249 ý định thường, 50 Admin. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
+  "publishedAt": "2026-12-15T00:00:12+07:00"
 }

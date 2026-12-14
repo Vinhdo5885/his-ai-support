@@ -144,16 +144,6 @@
   .ans-related{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
   .ans-more{margin-top:6px}
   .ans-more summary{cursor:pointer;color:var(--blue);font-size:13px;font-weight:600}
-  .suggest{
-    flex:0 0 auto;display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:5px 10px 0;scrollbar-width:none;
-  }
-  .suggest::-webkit-scrollbar{display:none}
-  .suggest button{white-space:nowrap;flex:0 0 auto}
-  .suggest button{
-    background:#fff;border:1px solid var(--border);color:var(--blue);
-    border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;
-  }
-  .suggest button:hover{border-color:var(--blue)}
   .chat-tools{flex:0 0 auto;display:flex;justify-content:flex-end;padding:1px 10px 0}
   .chat-tools button{
     background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:2px 4px;
@@ -177,6 +167,14 @@
     .quick{grid-template-columns:1fr}
     header h1{font-size:15px}
   }
+  #admin-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:#FDF0DA;border-bottom:1px solid #EBCB8B;color:#6B4A00;font-size:13px;font-weight:600}
+  #admin-bar[hidden]{display:none}
+  #admin-lock{background:#fff;border:1px solid #D9B96A;color:#6B4A00;border-radius:var(--radius-sm);padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;flex:0 0 auto}
+  .admin-auth{margin-top:8px}
+  .admin-qr{background:#fff;display:inline-block;padding:6px;border:1px solid var(--border);border-radius:var(--radius-sm);line-height:0}
+  .admin-qr svg{max-width:100%;height:auto}
+  .admin-auth code{word-break:break-all;font-size:13px}
+  .admin-auth input{max-width:180px;font-size:18px;letter-spacing:.25em;font-variant-numeric:tabular-nums}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   dialog#ai-preview{border:1px solid var(--border);border-radius:var(--radius);padding:14px;width:min(92vw,420px);max-height:88vh;overscroll-behavior:contain}
   dialog#ai-preview::backdrop{background:rgba(18,59,104,.45)}
@@ -191,13 +189,17 @@
 <header>
   <img src="icon.svg" alt="" width="30" height="30">
   <div class="titles">
-    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.3.9</span></h1>
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.4.0</span></h1>
     <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
   </div>
   <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
   </button>
 </header>
+<div id="admin-bar" hidden>
+  <span id="admin-badge-text" aria-live="polite">Chế độ Admin đang mở</span>
+  <button type="button" id="admin-lock">Khóa Admin</button>
+</div>
 
 <div id="settings-dropdown" role="menu" aria-label="Cấu hình">
   <details class="section" open><summary>Screen Intelligence</summary><div class="body">
@@ -329,6 +331,9 @@
 
 <script src="chatbot-kb.js"></script>
 <script src="chatbot-intents.js"></script>
+<script src="chatbot-data.js"></script>
+<script src="vendor-qr.js"></script>
+<script src="admin-auth.js"></script>
 <script src="chatbot.js"></script>
 <script src="update-config.js"></script>
 <script src="update-check.js"></script>

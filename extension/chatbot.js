@@ -8,15 +8,10 @@ const CHATBOT_KB = [
   { keys: ['quy trình dược', 'luồng dược', 'quản lý dược, vật tư'], answer: 'Luồng Dược, vật tư gồm các chức năng chính:\n- Quản lý thầu thuốc, vật tư\n- Nhập thuốc, vật tư từ nhà cung cấp (tạo phiếu nhập kho, xuất trả, xuất trả lô, huỷ phiếu)\n- Nhập xuất thuốc vật tư từ kho khác (dự trù, hoàn trả)\n- Nhập khác / Xuất khác, xuất hủy thuốc vật tư\n- Duyệt yêu cầu, hoàn trả và điều chỉnh thuốc, vật tư\n- Duyệt thuốc, vật tư cho bệnh nhân\n- Khoá lô thuốc vật tư\n- Tra cứu phiếu nhập xuất, nhập xuất tồn, thẻ kho\nBạn hỏi cụ thể một chức năng, ví dụ: "tạo phiếu nhập kho từ nhà cung cấp" hoặc "tra cứu thẻ kho".' },
   { keys: ['import danh mục','nhập danh mục','quản lý khoa','download file mẫu'], answer: "Import danh mục VNPT HIS 4.0:\n1. Vào Danh mục > Danh mục hệ thống > Quản lý khoa > Download file mẫu.\n2. Nhập thông tin ở các sheet CSYT, Khoa, Phòng trong file Excel mẫu. Chỉ import khoa hoặc phòng thì chỉ nhập sheet đó. Tham chiếu sheet Loại khoa, Loại phòng, Hạng BH để điền cột tương ứng, rồi lưu file.\nLưu ý: giữ nguyên định dạng, không xóa/sửa cột hoặc dòng mẫu; mã có số 0 ở đầu thêm dấu nháy ' phía trước; điền đủ cột bắt buộc màu đỏ ở sheet có nhập dữ liệu.\n3. Nhấn Chọn tệp và chọn file Excel vừa lưu.\n4. Nhấn Import." },
 { keys: ["Tài liệu về báo cáo, phiếu in"], answer: "Tài liệu liên quan: [Báo cáo Dashboard] Tài liệu về báo cáo, phiếu in. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["HDSD chức năng tự cấu hình, thiết kế Dashboard"], answer: "Tài liệu liên quan: [Báo cáo Dashboard] HDSD chức năng tự cấu hình, thiết kế Dashboard. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["HDSD Báo cáo V2"], answer: "Tài liệu liên quan: [Báo cáo Dashboard] HDSD Báo cáo V2. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Hướng dẫn His4.0 CV BHXH"], answer: "Tài liệu liên quan: [BHXH] Hướng dẫn His4.0 CV BHXH. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["HSSD cấu hình tham số BHXH"], answer: "Tài liệu liên quan: [BHXH] HSSD cấu hình tham số BHXH. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Cấu hình cơ bản hệ thống HIS/HMIS 4.0"], answer: "Tài liệu liên quan: [Cấu hình danh mục] Cấu hình cơ bản hệ thống HIS/HMIS 4.0. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Liên thông dược giữa HIS 4.0 – HIS 4.0"], answer: "Tài liệu liên quan: [Dược] Liên thông dược giữa HIS 4.0 – HIS 4.0. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Quản lý lịch làm việc / ngày nghỉ"], answer: "Tài liệu liên quan: [KCB] Quản lý lịch làm việc / ngày nghỉ. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Khám sức khỏe toàn dân và liên thông Cổng Dữ liệu sức khỏe"], answer: "Tài liệu liên quan: [KSK] Khám sức khỏe toàn dân và liên thông Cổng Dữ liệu sức khỏe. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Tích hợp LIS RIS/PACS"], answer: "Tài liệu liên quan: [CLS] Tích hợp LIS RIS/PACS. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Tài liệu tổng quan người dùng cuối"], answer: "Tài liệu liên quan: [KCB] Tài liệu tổng quan người dùng cuối. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Kiosk HIS4.0"], answer: "Tài liệu liên quan: [KCB] Kiosk HIS4.0. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Màn LCD gọi tiếp nhận"], answer: "Tài liệu liên quan: [KCB] Màn LCD gọi tiếp nhận. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
@@ -39,7 +34,6 @@ const CHATBOT_KB = [
 { keys: ["In đơn thuốc đông y theo Thông tư 55"], answer: "Tài liệu liên quan: [KCB] In đơn thuốc đông y theo Thông tư 55. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Liên thông đơn thuốc quốc gia"], answer: "Tài liệu liên quan: [KCB] Liên thông đơn thuốc quốc gia. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Quy trình trả thuốc"], answer: "Tài liệu liên quan: [KCB] Quy trình trả thuốc. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Liên thông dược trạm y tế"], answer: "Tài liệu liên quan: [Dược] Liên thông dược trạm y tế. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Quy trình bù cơ số tủ trực"], answer: "Tài liệu liên quan: [Dược] Quy trình bù cơ số tủ trực. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Cập nhật thuốc vật tư hàng loạt"], answer: "Tài liệu liên quan: [Dược] Cập nhật thuốc vật tư hàng loạt. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Liên thông dự trù dược L2 và His 4.0"], answer: "Tài liệu liên quan: [Dược] Liên thông dự trù dược L2 và His 4.0. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
@@ -47,7 +41,6 @@ const CHATBOT_KB = [
 { keys: ["Quy trình duyệt mổ"], answer: "Tài liệu liên quan: [KCB] Quy trình duyệt mổ. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Tích hợp kiosk"], answer: "Tài liệu liên quan: [KCB] Tích hợp kiosk. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
 { keys: ["Mobile/PWA và cài đặt HIS Mobile"], answer: "Tài liệu liên quan: [KCB] Mobile/PWA và cài đặt HIS Mobile. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." },
-{ keys: ["Quyết định 3556/QĐ-BYT"], answer: "Tài liệu liên quan: [BHXH] Quyết định 3556/QĐ-BYT. Đây là mục trong HIS4.0 CHECKLIST CHUNG. Bạn mở tài liệu này trong Google Sheet/Drive để xem chi tiết từng bước." }
 ];
 
 // Only question filler words. Keep this list minimal: many Vietnamese
@@ -107,6 +100,10 @@ function restrictedTopic(question) {
   const q = noAccent(question);
   if (ACCOUNT_HELP_PHRASES.some((phrase) => q.includes(phrase))) return 'account-help';
   if (RESTRICTED_PHRASES.some((phrase) => q.includes(phrase))) return 'restricted';
+  // Ý định Admin (kể cả tạo/thiết kế/ngưng Dashboard không chứa chữ
+  // "cấu hình") là chủ đề hạn chế: người thường bị chặn, không gửi AI.
+  if (typeof ADMIN_INTENTS !== 'undefined' && matchAdminIntent(question)) return 'restricted';
+  if (typeof matchHisParam === 'function' && matchHisParam(question)) return 'restricted';
   if (q.includes('tai khoan') && !q.includes('dang nhap')) return 'restricted';
   return null;
 }
@@ -118,6 +115,37 @@ function isRestrictedEntry(title, answer) {
   if (!title && noAccent(answer || '').includes('cau hinh')) return true;
   return false;
 }
+
+
+// ---- Chế độ Admin: Authenticator cục bộ (admin-auth.js) ----
+// Khóa giao diện trên máy này, không phải bảo mật máy chủ. Secret TOTP
+// lưu chrome.storage.local; phiên 15 phút chỉ ở bộ nhớ panel. Khi Admin
+// đang mở, các chặn cấu hình/quản trị bên dưới được bỏ; câu hỏi cấu hình
+// vẫn không bao giờ được gửi AI ngoài.
+let adminMemoryStore = null;
+const adminGate = typeof HisAdminAuth !== 'undefined' ? HisAdminAuth.createAdminGate({
+  storage: {
+    async get() {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const items = await chrome.storage.local.get('hisAdminAuth');
+          return items.hisAdminAuth || null;
+        }
+      } catch (error) { /* dùng bộ nhớ tạm */ }
+      return adminMemoryStore;
+    },
+    async set(value) {
+      adminMemoryStore = value;
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          await chrome.storage.local.set({ hisAdminAuth: value });
+        }
+      } catch (error) { /* bộ nhớ tạm đã giữ */ }
+    },
+  },
+  onDelayedAuth: (flow) => handleDelayedAdminFlow(flow),
+}) : null;
+const adminUnlocked = () => Boolean(adminGate?.isUnlocked());
 
 
 // Bản đồ menu học trực tiếp trên VNPT HIS ngày 14/12/2026 (11 nhóm cấp 1,
@@ -1120,6 +1148,11 @@ function matchStepIntent(question, forcedKind) {
   return STEP_INTENTS.find((intent) => (!forcedKind || intentKind(intent) === forcedKind)
     && intent.patterns.some((pattern) => new RegExp(pattern).test(q))) || null;
 }
+function matchAdminIntent(question) {
+  if (typeof ADMIN_INTENTS === 'undefined') return null;
+  const q = normalizeQuestion(question);
+  return ADMIN_INTENTS.find((intent) => intent.patterns.some((pattern) => new RegExp(pattern).test(q))) || null;
+}
 function classifyQuestion(question, intent) {
   if (intent) return intentKind(intent);
   const q = normalizeQuestion(question);
@@ -1139,7 +1172,14 @@ function stepIntentText(intent, skipMenuSteps = 0) {
   if (intent.note) text += `\nLưu ý: ${intent.note}`;
   return text;
 }
-function stepIntentResult(intent, skipMenuSteps = 0) {
+function stepIntentResult(intent, skipMenuSteps = 0, question = '') {
+  if (intent.shared) {
+    const key = sharedContext(question);
+    const menuText = key === 'dtntDs' ? 'Vào Điều trị ngoại trú → Điều trị ngoại trú, mở đúng bệnh nhân và đợt điều trị.'
+      : key === 'khamBenh' ? 'Vào Ngoại trú → Khám bệnh, mở đúng bệnh nhân/lượt khám.'
+      : 'Chức năng này có ở cả hai nơi: khám bệnh thì vào Ngoại trú → Khám bệnh; điều trị ngoại trú thì vào Điều trị ngoại trú → Điều trị ngoại trú. Gõ thêm “khi khám” hoặc “điều trị ngoại trú” nếu muốn nút chỉ đường.';
+    intent = { ...intent, nav: key || undefined, steps: intent.steps.map((x) => x.replace('{menu}', menuText)) };
+  }
   const nav = !skipMenuSteps && intent.nav ? STEP_NAV[intent.nav] : null;
   const text = stepIntentText(intent, skipMenuSteps);
   return { text, html: richText(text), curated: true, intent, kind: intentKind(intent),
@@ -1165,7 +1205,94 @@ function shortKbParts(best) {
   return { path: truncateAtWord(path, 120), summary, steps };
 }
 
+// ---- Bảng MSG/tham số H005/H006/H013-H014 (chatbot-data.js) + ngữ cảnh
+// dùng chung Khám bệnh/Điều trị ngoại trú ----
+function sharedContext(question) {
+  const q = normalizeQuestion(question);
+  if (/(dieu tri ngoai tru|dot dieu tri|nhap khoa|dtnt|h006)/.test(q)) return 'dtntDs';
+  if (/(kham benh|phong kham|cho kham|khi kham|luc kham|luot kham|h005)/.test(q)) return 'khamBenh';
+  return null;
+}
+function msgNav(m) {
+  const g = m.group || '';
+  if (/H013004|H013005|H013009/.test(g) && !/H005|H006/.test(g)) return STEP_NAV.clsXetNghiem;
+  if (/H01400[123]/.test(g) && !/H005|H006/.test(g)) return STEP_NAV.clsCdha;
+  if (/H006/.test(g) && !/H005/.test(g)) return STEP_NAV.dtntDs;
+  if (/H005/.test(g) && !/H006/.test(g)) return STEP_NAV.khamBenh;
+  return null;
+}
+function msgResult(m) {
+  const nav = msgNav(m);
+  const lines = [`${m.code}${m.type ? ' (' + m.type + ')' : ''} — ${m.group}`];
+  lines.push(m.text ? `Nội dung: “${m.text}”` : 'Tài liệu chỉ liệt kê mã này, không ghi nội dung thông báo, nên tôi không tự suy ra ý nghĩa.');
+  if (/\{\d\}/.test(m.text || '')) lines.push('Phần {0}, {1}… là dữ liệu hệ thống điền khi hiện thông báo.');
+  if (m.note) lines.push(`Ghi chú/cách xử lý trong tài liệu: ${m.note}`);
+  else if (m.text) lines.push('Tài liệu không ghi cách xử lý riêng cho mã này. Nguyên tắc chung: đọc hết thông báo để xác định trường/điều kiện liên quan; bị chặn thì sửa dữ liệu hoặc hoàn thành điều kiện bắt buộc rồi mới lưu lại; không xóa/hủy/ký lại nhiều lần khi chưa rõ trạng thái.');
+  const text = lines.join('\n');
+  return { text, html: richText(text), curated: true, kind: 'error', msg: m,
+    menuPath: nav?.menuPath, route: nav?.route, title: m.code };
+}
+function matchHisMessage(question) {
+  if (typeof HIS_MESSAGES === 'undefined') return undefined;
+  const code = (String(question).toUpperCase().match(/MSG\s?0*\d+/) || [])[0];
+  if (code) {
+    const digits = code.replace(/\D/g, '');
+    const hit = HIS_MESSAGES.find((m) => Number(m.code.replace(/\D/g, '')) === Number(digits));
+    if (hit) return hit;
+    // Mã đã có ở ý định/kho cũ thì để luồng cũ xử lý; còn lại nói rõ chưa có.
+    const known = ['3160','3161','3167'].includes(String(Number(digits)))
+      || (typeof CHATBOT_DOCS !== 'undefined' && CHATBOT_DOCS.some((d) => new RegExp('MSG0*' + Number(digits) + '\\b').test(d.answer)));
+    return known ? undefined : null;
+  }
+  const q = normalizeQuestion(question);
+  if (q.length < 30) return undefined;
+  const qWords = new Set(q.split(' '));
+  let best = null, bestScore = 0;
+  for (const m of HIS_MESSAGES) {
+    if (!m.text) continue;
+    const core = normalizeQuestion(m.text.replace(/\{\d\}/g, ' '));
+    if (core.length < 25) continue;
+    const words = core.split(' ').filter((w) => w.length > 1);
+    const score = words.filter((w) => qWords.has(w)).length / words.length;
+    if (score > bestScore) { bestScore = score; best = m; }
+  }
+  return bestScore >= 0.72 ? best : undefined;
+}
+function matchHisParam(question) {
+  if (typeof HIS_PARAMS === 'undefined') return null;
+  const tokens = new Set(normalizeQuestion(question).split(' '));
+  const q = normalizeQuestion(question);
+  return HIS_PARAMS.find((p) => {
+    const child = noAccent(p.child).replace(/[^a-z0-9]/g, '');
+    const parent = normalizeQuestion(p.parent || '');
+    return child.length >= 5 && tokens.has(child) && (!parent || q.includes(parent) || child.length >= 7);
+  }) || null;
+}
+function paramResult(p) {
+  const nav = STEP_NAV.cauHinhNghiepVu;
+  const lines = [`Tham số ${p.parent ? p.parent + '.' : ''}${p.child} (${p.src || ''} ${p.group})`,
+    'Bước 1. Vào Danh mục → Cấu hình hệ thống → Cấu hình nghiệp vụ.',
+    `Bước 2. Tìm cấu hình cha ${p.parent || '(tài liệu không ghi cha)'}, tham số con ${p.child}.`];
+  if (p.def) lines.push(`Mặc định trong tài liệu: ${p.def}.`);
+  if (p.desc) lines.push(`Mô tả/giá trị: ${p.desc}`);
+  if (p.old) lines.push(`Mã cũ/đối chiếu: ${p.old}.`);
+  lines.push('Lưu ý: chỉ đổi khi được phân công/phê duyệt; sau khi đổi, đăng nhập lại hoặc tải lại màn hình và kiểm tra bằng hồ sơ giả.');
+  const text = lines.join('\n');
+  return { text, html: richText(text), curated: true, kind: 'guide', param: p,
+    menuPath: nav.menuPath, route: nav.route, title: p.child };
+}
+
 function chatbotAnswerDetailed(question, forcedKind) {
+  const admin = adminUnlocked();
+  const msg = forcedKind === 'guide' ? undefined : matchHisMessage(question);
+  if (msg) return msgResult(msg);
+  if (msg === null && !matchStepIntent(question, forcedKind)) return { kind: 'error', text: 'Mã MSG này chưa có trong tài liệu chatbot hiện có (H005/H006/H013-H014 và kho cũ), nên tôi không tự suy ra ý nghĩa. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
+  if (admin && forcedKind !== 'error') {
+    const param = matchHisParam(question);
+    if (param) return paramResult(param);
+    const adminIntent = matchAdminIntent(question);
+    if (adminIntent) return stepIntentResult(adminIntent, 0, question);
+  }
   const bare = BARE_TOPICS[normalizeQuestion(question)];
   if (bare && !forcedKind) {
     return { ambiguous: true, question, text: 'Anh/chị cần cách thao tác hay đang gặp lỗi ở phần này?' };
@@ -1173,15 +1300,18 @@ function chatbotAnswerDetailed(question, forcedKind) {
   if (bare && forcedKind === 'error') {
     return { kind: 'error', text: 'Tôi chưa có hướng dẫn lỗi này. Anh/chị gửi nguyên văn thông báo lỗi, đã che dữ liệu bệnh nhân, tôi kiểm tra tiếp.' };
   }
-  const intent = bare && forcedKind === 'guide'
+  let intent = bare && forcedKind === 'guide'
     ? STEP_INTENTS.find((item) => item.id === bare)
     : matchStepIntent(question, forcedKind);
-  if (intent && (!restrictedTopic(question) || intent.allowRestricted)
-      && (!isSystemError(question) || intent.allowSystem)) return stepIntentResult(intent);
-  if (isSystemError(question) && /loi|khong|mat|cham/.test(noAccent(question))) {
+  // Admin hỏi tham số/cấu hình BADN phải xuống kho, không kẹt ý định
+  // bắt-tất-cả "ngoài tài liệu" của người dùng cuối.
+  if (admin && intent?.id === 'badn-ngoai-tai-lieu' && restrictedTopic(question)) intent = null;
+  if (intent && (admin || !matchAdminIntent(question)) && (admin || !restrictedTopic(question) || intent.allowRestricted)
+      && (admin || !isSystemError(question) || intent.allowSystem)) return stepIntentResult(intent, 0, question);
+  if (!admin && isSystemError(question) && /loi|khong|mat|cham/.test(noAccent(question))) {
     return { text: VNPT_SUPPORT_TEXT, kind: 'error' };
   }
-  const topic = restrictedTopic(question);
+  const topic = admin ? null : restrictedTopic(question);
   if (topic === 'account-help') {
     return { text: 'Bạn liên hệ quản trị viên HIS của đơn vị để được hỗ trợ đăng nhập/reset mật khẩu nhé. Không chia sẻ mật khẩu của mình cho người khác. Chatbot này chỉ hướng dẫn thao tác nghiệp vụ cho người dùng cuối.' };
   }
@@ -1198,7 +1328,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
   // document name, so they rank below real content.
   for (const item of CHATBOT_KB) {
     if (!item || !item.keys) continue;
-    if (isRestrictedEntry(null, item.answer)) continue;
+    if (!admin && isRestrictedEntry(null, item.answer)) continue;
     let score = 0;
     for (const key of item.keys) {
       const k = noAccent(key);
@@ -1217,7 +1347,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
   }
 
   for (const doc of (typeof CHATBOT_DOCS !== 'undefined' ? CHATBOT_DOCS : [])) {
-    if (isRestrictedEntry(doc.title, doc.answer)) continue;
+    if (!admin && isRestrictedEntry(doc.title, doc.answer)) continue;
     const title = noAccent(doc.title);
     const body = noAccent(doc.answer);
     const titleWords = new Set(title.split(/[^a-z0-9]+/).filter(Boolean));
@@ -1251,7 +1381,9 @@ function chatbotAnswerDetailed(question, forcedKind) {
     if (score > 0) results.push({ title: doc.title, answer: doc.answer, source: doc.source, menuPath: doc.menuPath, route: doc.route, matched, score });
   }
 
-  for (const entry of MENU_MAP_ENTRIES) {
+  const menuEntries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
+    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+  for (const entry of menuEntries) {
     const title = noAccent(entry.title);
     let score = 0; let matched = 0;
     for (const word of words) {
@@ -1262,6 +1394,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
     if (q.includes('cap phat') && entry.title === 'Duyệt phát thuốc ngoại trú') score += 34;
     if ((q.includes('thu vien phi') || q.includes('thu tien')) && entry.title === 'Thu viện phí bệnh nhân') score += 30;
     if (score > 0 && asksLocation) score += 25;
+    if (admin && title.length > 8 && q.includes(title)) score += 20;
     if (score >= 18) results.push({ title: entry.title, answer: entry.answer, source: 'Bản đồ menu HIS', menuPath: entry.menuPath, route: entry.route, matched, score });
   }
 
@@ -1274,7 +1407,8 @@ function chatbotAnswerDetailed(question, forcedKind) {
     }
     return { kind: 'guide', text: 'Tôi chưa có hướng dẫn cho câu này. Bạn thử hỏi cụ thể hơn về tiếp nhận bệnh nhân, luồng dược, quy trình HIS, khám ngoại trú, viện phí, cận lâm sàng, nội trú, BHYT hoặc EMR.' };
   }
-  const kind = forcedKind || classifyQuestion(question, null);
+  const kind = forcedKind || (admin && best.menuPath && /(o dau|vao dau|nam o|duong dan)/.test(q)
+    ? 'guide' : classifyQuestion(question, null));
   if (kind === 'error' && (best.score < 34 || !/(loi|canh bao|khong|trung|bi chan|het han)/.test(noAccent(`${best.title || ''} ${best.answer}`)))) {
     return { kind, text: 'Tôi chưa có hướng dẫn lỗi này. Anh/chị gửi nguyên văn thông báo lỗi, đã che dữ liệu bệnh nhân, tôi kiểm tra tiếp.' };
   }
@@ -1287,7 +1421,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
   if (!menuPath) {
     // Gắn nút điều hướng theo bản đồ menu khi câu hỏi nhắc tới một chức năng.
     let bestMenu = null;
-    for (const entry of MENU_MAP_ENTRIES) {
+    for (const entry of menuEntries) {
       const entryTitle = noAccent(entry.title);
       const overlap = words.filter((word) => entryTitle.includes(word)).length;
       const synonym = (q.includes('tiep nhan') && entry.title === 'Tiếp nhận khám bệnh')
@@ -1441,6 +1575,8 @@ function scrubAnswerText(text) {
     .replace(/[^.]*\btrong nguồn\b[^.]*\.\s*/g, '')
     .replace(/[^.]*\btheo nguồn\b[^.]*\.\s*/g, '')
     .replace(/[-–]\s*[A-Za-z][A-Za-z0-9_]*\s*=\s*[^.]*\.\s*/g, '')
+    // Không bao giờ hiện giá trị bí mật kể cả ở chế độ Admin.
+    .replace(/((?:password|mật khẩu|token|secret|api[ _-]?key|khóa bí mật|cccd)\s*[:=]\s*)\S+/gi, '$1[đã che]')
     .replace(/\s+/g, ' ').trim();
 }
 
@@ -1549,12 +1685,113 @@ async function readErrorContext() {
   } catch (error) { return null; }
 }
 
+// ---- Giao diện xác thực Admin trong khung chat ----
+let adminWasUnlocked = false;
+let adminCardSequence = 0;
+function renderAdminBadge() {
+  if (typeof document === 'undefined') return;
+  const bar = $('admin-bar');
+  if (!bar) return;
+  const unlocked = adminUnlocked();
+  bar.hidden = !unlocked;
+  if (unlocked) {
+    const minutes = Math.max(1, Math.ceil((adminGate.unlockedUntil - Date.now()) / 60000));
+    $('admin-badge-text').textContent = `Chế độ Admin đang mở — còn khoảng ${minutes} phút`;
+  } else if (adminWasUnlocked) {
+    appendChat('His 4.0', 'Phiên Admin đã hết hạn và tự khóa. Chatbot trở lại phạm vi người dùng cuối.');
+  }
+  adminWasUnlocked = unlocked;
+}
+if (typeof document !== 'undefined' && $('admin-bar')) {
+  setInterval(renderAdminBadge, 1000);
+  $('admin-lock').addEventListener('click', () => {
+    adminGate?.lock();
+    adminWasUnlocked = false;
+    renderAdminBadge();
+    appendChat('His 4.0', 'Đã khóa chế độ Admin. Chatbot trở lại phạm vi người dùng cuối.');
+  });
+}
+function adminLockoutText(lockedUntil) {
+  const minutes = Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60000));
+  return `Nhập sai quá nhiều lần nên xác thực Admin tạm khóa khoảng ${minutes} phút.`;
+}
+function showAdminAuth(flow) {
+  const enroll = flow.type === 'enroll';
+  const card = appendChat('His 4.0', enroll
+    ? 'Lần đầu trên máy này: mở Google Authenticator hoặc Microsoft Authenticator, quét mã QR dưới đây, rồi nhập mã 6 số trong ứng dụng. Người cài đầu tiên trên máy này là người giữ mã Admin của máy.'
+    : 'Nhập mã 6 số trong ứng dụng Authenticator để mở chế độ Admin.');
+  const box = document.createElement('div');
+  box.className = 'admin-auth';
+  if (enroll) {
+    const qr = document.createElement('div');
+    qr.className = 'admin-qr';
+    qr.setAttribute('role', 'img');
+    qr.setAttribute('aria-label', 'Mã QR cài Authenticator cho HIS AI Support');
+    qr.innerHTML = globalThis.HisQrSvg(flow.otpauth); // SVG tự tạo cục bộ
+    const manual = document.createElement('p');
+    manual.className = 'muted';
+    manual.textContent = 'Không quét được thì nhập khóa này trong ứng dụng Authenticator: ';
+    const key = document.createElement('code');
+    key.textContent = flow.secret.replace(/(.{4})/g, '$1 ').trim();
+    manual.appendChild(key);
+    box.append(qr, manual);
+  }
+  const id = `admin-code-${++adminCardSequence}`;
+  const label = document.createElement('label');
+  label.htmlFor = id;
+  label.textContent = 'Mã Authenticator 6 số';
+  const input = document.createElement('input');
+  input.type = 'text'; input.id = id; input.name = id;
+  input.inputMode = 'numeric'; input.autocomplete = 'one-time-code';
+  input.maxLength = 6; input.pattern = '[0-9]{6}'; input.placeholder = '123456';
+  const status = document.createElement('p');
+  status.className = 'muted'; status.setAttribute('aria-live', 'polite');
+  const submit = document.createElement('button');
+  submit.type = 'button'; submit.textContent = 'Xác thực';
+  const cancel = document.createElement('button');
+  cancel.type = 'button'; cancel.className = 'kind-switch'; cancel.textContent = 'Hủy';
+  const finish = (message) => { box.replaceChildren(); status.textContent = message; box.appendChild(status); };
+  const verify = async () => {
+    submit.disabled = true;
+    const result = await adminGate.submitCode(input.value);
+    if (result.type === 'unlocked') {
+      finish(result.enrolled ? 'Đã cài Authenticator trên máy này.' : 'Xác thực đúng.');
+      adminWasUnlocked = true;
+      renderAdminBadge();
+      appendChat('His 4.0', 'Đã mở chế độ Admin trong 15 phút. Bạn hỏi được cấu hình, tham số, hệ thống và quản trị từ dữ liệu hiện có. Addon vẫn không hiện mật khẩu/token thật và không tự thao tác nghiệp vụ.');
+      return;
+    }
+    if (result.type === 'locked-out') { finish(adminLockoutText(result.lockedUntil)); return; }
+    submit.disabled = false;
+    status.textContent = result.type === 'wrong-code'
+      ? `Mã chưa đúng. Còn ${result.failsLeft} lần thử trước khi tạm khóa.`
+      : 'Lượt xác thực này đã hết. Bạn nhắn lại để bắt đầu.';
+    input.select();
+  };
+  submit.addEventListener('click', verify);
+  input.addEventListener('keydown', (event) => { if (event.key === 'Enter') verify(); });
+  cancel.addEventListener('click', () => { adminGate.cancelAuth(); finish('Đã hủy xác thực Admin.'); });
+  box.append(label, input, submit, cancel, status);
+  card.appendChild(box);
+  input.focus();
+}
+function handleDelayedAdminFlow(flow) {
+  if (flow.type === 'locked-out') appendChat('His 4.0', adminLockoutText(flow.lockedUntil));
+  else showAdminAuth(flow);
+}
+function handleAdminFlow(flow) {
+  if (flow.type === 'not-understood') appendChat('His 4.0', flow.text);
+}
 async function askChatbot(question, options = {}) {
   const q = clean(question);
   if (!q) return;
   if (!options.skipUser) appendChat('Bạn', q);
   $('chat-input').value = '';
   const qNorm = noAccent(q);
+  if (!options.forcedKind && adminGate) {
+    const adminFlow = await adminGate.handleMessage(q);
+    if (adminFlow) { handleAdminFlow(adminFlow); return; }
+  }
   if (!options.forcedKind && /(man hinh nay|chuc nang nay|dang o dau|day la man hinh|man hinh gi|toi dang o)/.test(qNorm)) {
     const screen = hisCurrentScreen || await detectHisScreen();
     if (screen && screen.entry) {

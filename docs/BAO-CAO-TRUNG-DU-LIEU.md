@@ -56,3 +56,27 @@ Xem mục “Thêm kho kiến thức hoặc menu” trong README Blueprint: ki�
 ## Kiểm thử
 
 163 câu vàng của 88 ý định, 30/30 FAQ XML nguyên văn, hồi quy BADN/Tiếp nhận/điều hướng/so sánh phiên bản và 10 câu đối chiếu trước/sau (5 mục đã bỏ, nhóm Dược gần trùng, mục chỉ dẫn còn duy nhất) cho câu trả lời không đổi. Chưa kiểm chứng Load unpacked Chrome/HIS thật ở đợt này.
+
+## Đợt Dashboard động 14/12/2026 (chưa đóng gói/phát hành)
+
+| Dữ liệu chạy | Trước | Sau |
+| --- | ---: | ---: |
+| Ý định người dùng thường | 88 | 92 |
+| Ý định Admin | 1 | 10 |
+| Kho dự phòng | 534 | 534 |
+| Mục chọn lọc/chỉ dẫn | 43 | 42 |
+| Menu thường + Admin | 101 + 87 | 101 + 87 |
+
+Đã bỏ mục chỉ dẫn "HDSD chức năng tự cấu hình, thiết kế Dashboard" trong `CHATBOT_KB`: chỉ là câu trỏ tới tài liệu, nay đã có 4 ý định xem cho người thường, 1 ý định cấu hình dataset và 8 ý định tạo/thiết kế/ngưng chỉ Admin từ `docs/HDSD-DASHBOARD-DONG.md`. Mục kho "Báo cáo & Phiếu in · Quản lý từng chức năng · 4.7 Biểu mẫu dataset" được giữ vì nói template dataset báo cáo chung (tìm mẫu, Tạo template, Lưu template), khác cấu hình dataset riêng cho Dashboard (loại Dashboard, nhóm kcb/dc/vp, mặc định lấy tất cả). Không ý định/menu cũ nào có Dashboard/Báo cáo động; menu Quản lý báo cáo V2 đã có được tái dùng, không thêm menu trùng. Kiểm thử giả: 12 kiểm tra Dashboard, 173 câu vàng/92 ý định thường, 30/30 FAQ XML và 38 kiểm tra Admin đạt; các khẳng định số lượng cũ 88/43 trong test v1.3.7–v1.3.9 không còn đúng sau đợt này. Chưa kiểm chứng Chrome/HIS/quyền VNPT thật.
+
+## Đợt CV BHXH 14/12/2026 (chưa đóng gói/phát hành)
+
+| Dữ liệu chạy | Trước | Sau |
+| --- | ---: | ---: |
+| Ý định người dùng thường | 92 | 111 |
+| Ý định Admin | 10 | 20 |
+| Kho dự phòng | 534 | 533 |
+| Mục chọn lọc/chỉ dẫn | 42 | 40 |
+| Menu thường + Admin | 101 + 87 | 101 + 87 |
+
+Thêm 19 ý định người dùng, 6 cấu hình hệ thống chỉ Admin và 4 thao tác Admin từ `docs/HUONG-DAN-CV-BHXH.md`. Đã bỏ hai mục chỉ dẫn "Hướng dẫn His4.0 CV BHXH" và "Quyết định 3556/QĐ-BYT" vì nội dung chi tiết nay là ý định ưu tiên, cùng mục kho chỉ có tiêu đề "BHXH · Bảng kê mới QĐ 697/QĐ-BYT (CV BHXH)" đã được ý định template Admin bao phủ. Bỏ mẫu khớp lặp "ma doi tuong kcb khong khop" khỏi ý định lỗi thẻ cũ vì ý định CV chuyên biệt đã giữ mẫu này. Giữ 23 ý định Cập nhật XML/FAQ vì nói thao tác sửa XML sau duyệt, khác tra trường QĐ 3556; giữ Tiếp nhận H004001 vì CV chỉ thêm Đối tượng/Mã loại KCB và BNCCT khác biệt; giữ chỉ dẫn "Cấu hình ICD 10" rộng hơn CHECKICD Thông tư 06 và các mục kho BADN/BHYT/bảng kê còn chi tiết riêng. Kiểm thử giả: 14 kiểm tra CV BHXH, 228 câu vàng/111 ý định thường, 30/30 FAQ XML và 40 kiểm tra Admin (gồm băm tên/quét chữ rõ) đạt trước các khẳng định số lượng/phiên bản cũ trong test lịch sử. Chưa kiểm chứng Chrome/HIS thật.

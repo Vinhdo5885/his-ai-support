@@ -77,7 +77,7 @@
     return new Promise((resolve) => chrome.storage.local.set(values, resolve));
   }
   function currentVersion() {
-    try { return chrome.runtime.getManifest().version; } catch (_) { return '1.3.9'; }
+    try { return chrome.runtime.getManifest().version; } catch (_) { return '1.4.0'; }
   }
   function configuredUrl(stored) {
     const fallback = typeof window !== 'undefined' ? window.UPDATE_MANIFEST_URL : '';

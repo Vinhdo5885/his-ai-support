@@ -1,6 +1,6 @@
 # HIS AI Support — Blueprint dự án
 
-> Phiên bản addon hiện tại: **1.3.9-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
+> Phiên bản addon hiện tại: **1.4.0-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -13,15 +13,22 @@ Nguyên tắc trả lời:
 - Không thấy hoặc không chắc thì nói rõ giới hạn, không bịa đường menu, route, nút hay nguyên nhân lỗi.
 - Hiểu câu không dấu, viết tắt `BN` và sai chính tả nhẹ trong phạm vi đã kiểm thử giả.
 
-Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu hình hệ thống, tự lưu/xóa/duyệt/in/gửi/ký, tự nhập hồ sơ, quyết định điều trị.
+Ngoài phạm vi người dùng cuối: quản trị tài khoản/phân quyền, cấu hình hệ thống (chỉ mở trong chế độ Admin Authenticator đang thử, xem mục 2), tự lưu/xóa/duyệt/in/gửi/ký, tự nhập hồ sơ, quyết định điều trị.
 
 ## 2. Trạng thái thật của dự án
+
+### Bản 1.4.0 (15/12/2026)
+
+- Số liệu runtime: 249 ý định thường, 50 ý định Admin, 36 mục chọn lọc, 525 mục kho dự phòng, 101 menu thường + 87 menu Admin, 1.077 mã thông báo MSG (108 mã tài liệu không ghi nội dung), 927 tham số thuộc 27 nhóm (chỉ Admin), 587 câu vàng thường. Dữ liệu MSG/tham số ở `extension/chatbot-data.js`; nguồn sạch từng tài liệu ở `docs/`.
+- Phạm vi đợt này: Admin che 5 giây (chỉ tên Admin đứng một mình, bot nói chưa hiểu, khoảng 5 giây sau hiện Authenticator; mỗi máy QR riêng, **không có kho mã hóa** — chủ dự án đã hủy), Dashboard động, CV BHXH, H006 Điều trị ngoại trú, H005 Khám bệnh, H013/H014 Cận lâm sàng/PACS, cấu hình cơ bản HMIS đã làm sạch (chỉ Admin), Liên thông dược Trạm–Điểm trạm.
+- Kho cũ đã làm sạch: bỏ 7 mục liên thông trạm trùng, 1 mục chứa giá trị giống xác thực, 11 link chia sẻ ngoài và 4 mục rỗng (stub).
+- Giới hạn: chưa kiểm chứng trên Chrome/HIS thật; form chi tiết theo tài liệu HDSD, chưa đối chiếu hồ sơ giả; bản đồ menu đã công khai trong kho này; chế độ Admin chỉ che giao diện trên máy đó, không phải bảo mật thật (dữ liệu Admin dạng rõ vẫn trong source).
 
 ### Đã làm trong code
 
 - Chrome Manifest V3, Side Panel và nút chat nổi trên `https://*.vnpthis.vn/*`.
-- 88 ý định: 56 Tiếp nhận/tình huống liên quan, 9 Bệnh án dài ngày (BADN) và 23 Cập nhật dữ liệu XML sau duyệt bảo hiểm (quy trình 8 phần + FAQ 30 câu, `docs/QUY-TRINH-CAP-NHAT-XML-SAU-DUYET-BAO-HIEM.md` và `docs/FAQ-CAP-NHAT-DU-LIEU-XML.md`; điều hướng chỉ tới Viện phí và bảo hiểm → Duyệt bảo hiểm đã xác minh, không chọn hồ sơ, không bấm Cập nhật XML/Sửa/Lưu/gửi BHXH; khôi phục đã lưu sai, sửa sau gửi BHXH, mở khóa cột, cấp quyền và lỗi hệ thống trả lời đúng giới hạn tài liệu). BADN từ `docs/QUY-TRINH-BENH-AN-DAI-NGAY.md` — tạo mới, liên kết lần tái khám, gỡ lần khám gắn nhầm, đóng, bàn giao cuối năm, không thấy nút Mở BADN, hỏi mơ hồ và thao tác ngoài tài liệu. Thao tác BADN không có trong tài liệu (ví dụ xóa BADN, sửa ngày đã đóng) trả lời chưa có trong Knowledge Base; gỡ lần khám không biến thành xóa. Điều hướng BADN chỉ tới menu đã xác minh Ngoại trú → Khám bệnh; addon không chọn bệnh nhân, không bấm Mở BADN/Lưu/Đồng ý/Đóng/Ký.
-- Kho kiến thức dự phòng 534 mục và bản đồ điều hướng cũ 101 chức năng.
+- 249 ý định người dùng thường (gồm phần trước 1.4.0): 19 CV BHXH (ICD Thông tư 06, Đối tượng KCB QĐ 3276, Mã loại KCB QĐ 1804, BNCCT, Giấy ra viện/Tóm tắt HSBA, Check-in và XML1–XML14 QĐ 3556; `docs/HUONG-DAN-CV-BHXH.md`), 4 xem Dashboard động (mở/xem, chọn kỳ, Làm mới, Toàn màn hình/Thu nhỏ), 56 Tiếp nhận/tình huống liên quan, 9 Bệnh án dài ngày (BADN) và 23 Cập nhật dữ liệu XML sau duyệt bảo hiểm (quy trình 8 phần + FAQ 30 câu, `docs/QUY-TRINH-CAP-NHAT-XML-SAU-DUYET-BAO-HIEM.md` và `docs/FAQ-CAP-NHAT-DU-LIEU-XML.md`; điều hướng chỉ tới Viện phí và bảo hiểm → Duyệt bảo hiểm đã xác minh, không chọn hồ sơ, không bấm Cập nhật XML/Sửa/Lưu/gửi BHXH; khôi phục đã lưu sai, sửa sau gửi BHXH, mở khóa cột, cấp quyền và lỗi hệ thống trả lời đúng giới hạn tài liệu). BADN từ `docs/QUY-TRINH-BENH-AN-DAI-NGAY.md` — tạo mới, liên kết lần tái khám, gỡ lần khám gắn nhầm, đóng, bàn giao cuối năm, không thấy nút Mở BADN, hỏi mơ hồ và thao tác ngoài tài liệu. Thao tác BADN không có trong tài liệu (ví dụ xóa BADN, sửa ngày đã đóng) trả lời chưa có trong Knowledge Base; gỡ lần khám không biến thành xóa. Điều hướng BADN chỉ tới menu đã xác minh Ngoại trú → Khám bệnh; addon không chọn bệnh nhân, không bấm Mở BADN/Lưu/Đồng ý/Đóng/Ký.
+- Kho kiến thức dự phòng 525 mục và bản đồ điều hướng cũ 101 chức năng.
 - Highlight từng cấp menu với tam giác vàng dấu `!`; Tự mở chỉ bấm vùng menu/điều hướng.
 - Xử lý menu cha-con trùng tên: cấp sau chỉ tìm trong menu con cấp trước mở ra; mơ hồ thì dừng, không bấm đoán, không đổi URL dự phòng.
 - Timeline `1/3 → 2/3 → 3/3`; nhịp Chậm 750+400 ms, Vừa 450+200 ms, Nhanh 250+120 ms mỗi cấp.
@@ -30,6 +37,17 @@ Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu h�
 - AI tùy chọn, mặc định tắt; mọi lần gửi phải xem trước, sửa được và xác nhận từng lần. Popup không tự gửi AI.
 - Bản đồ menu HIS mở/xem và tải từ Cài đặt.
 - Kiểm tra `version.json` trên GitHub, so sánh phiên bản, báo bản mới và cho tải ZIP. Chrome ngoài Web Store **không tự cài** bản mới.
+
+### Chế độ Admin Authenticator (đang thử, phát hành trong 1.4.0)
+
+- Luồng chủ dự án chốt lại 14/12/2026, thay luồng hỏi tên cũ: chỉ khi tin nhắn là đúng một trong hai tên Admin đã chốt đứng một mình (source chỉ lưu bản băm SHA-256 của tên đã chuẩn hóa trong `admin-auth.js`, kiểm tra bằng `crypto.subtle`; không phân biệt hoa thường/khoảng trắng thừa, không chấp nhận tiền tố hay câu dài chứa tên), chatbox trả lời ngay “Dường như tôi chưa hiểu câu hỏi của bạn.” rồi khoảng 5 giây sau mới hiện một thẻ Authenticator hoặc trạng thái tạm khóa. Chỉ một timer/thẻ được chờ; nhắn lặp, tin khác trong lúc chờ hoặc Admin đang mở không tạo thẻ thứ hai. Câu xưng Admin và biến thể cũ được xử lý như câu thường, không hỏi tên hay lộ cách mở.
+- TOTP chuẩn Google/Microsoft Authenticator, tự chứa, không gọi mạng: lần đầu sinh secret bằng `crypto` trên máy, hiện QR `otpauth` vẽ cục bộ (`vendor-qr.js`) + khóa nhập tay; mã 6 số đúng mới lưu secret vào `chrome.storage.local`. Lần sau chỉ nhập mã. Mã chấp nhận ±1 chu kỳ 30 giây; sai 5 lần tạm khóa 5 phút.
+- Phiên Admin 15 phút, chỉ ở bộ nhớ panel (không lưu qua lần mở lại), có badge và nút Khóa Admin, hết hạn tự khóa.
+- Khi Admin đang mở: bỏ chặn cấu hình/tham số/phân quyền/hệ thống/quản trị trên dữ liệu hiện có, thêm 87 menu Danh mục/Cấu hình/Quản trị hệ thống từ bản đồ Phần G/H (42 mục Danh mục chung/dược chỉ có tên; Quản lý thông báo chưa thấy route riêng) và ý định Cấu hình cổng BHXH đã làm sạch — chỉ tên cấu hình cha/trường, không giá trị tài khoản, mật khẩu, họ tên, CCCD hay id thật. Câu trả lời kho vẫn che giá trị bí mật nếu có, và câu hỏi cấu hình không bao giờ được gửi AI ngoài. Người dùng thường giữ nguyên chặn như cũ.
+- Dashboard động (HDSD 1.0 tháng 11/2026, `docs/HDSD-DASHBOARD-DONG.md`, phát hành trong 1.4.0): tài liệu **không nêu tên quyền VNPT**, phân loại theo tác động. Người thường chỉ mở/xem Dashboard → Báo cáo động, chọn kỳ, Làm mới, Toàn màn hình/Thu nhỏ. Cấu hình dataset (Danh mục → Quản lý báo cáo V2 → tab Biểu mẫu dataset; mặc định tất cả, chỉ cấu hình khi bỏ bớt; kcb/dc/vp) và tạo/thiết kế/sắp xếp/lưu/ngưng bảng là 9 ý định chỉ mở trong chế độ Admin; người thường hỏi các việc này bị chặn, không lộ bước. Bản đồ chưa ghi route Dashboard/Báo cáo động nên chỉ điều hướng theo nhãn menu, không tự tạo route và không bấm nút nghiệp vụ. Chưa kiểm chứng HIS/quyền VNPT thật.
+- CV BHXH (phát hành trong 1.4.0): 6 ý định cấu hình hệ thống chỉ Admin (lương cơ bản, CHECKICD, VPI_BAOHIEM, ICD/Đối tượng KCB, Mã loại KCB, VPI_XML) và 4 ý định Admin (template bảng kê QĐ 697, danh mục dịch vụ/giường, dược, rà soát QĐ 3556). Người thường chỉ nhận thao tác/tên tham số để báo Admin, không giá trị hay cách sửa. Mọi ý định CV có điều hướng menu đã xác minh/gần nhất; Tóm tắt bệnh án trong file không khớp bản đồ nên dùng Ngoại trú → Khám bệnh và nêu giới hạn. Link import ngoài chưa đọc; biến thể Có/Không của `checkDKMaLoaiKCB=0`, cảnh báo mức 2 và khóa giao diện Mã loại KCB chưa chốt.
+- **Giới hạn:** Băm tên chỉ tránh đọc trực tiếp tên trong source, không làm tên thành bí mật thật: tên dễ đoán vẫn có thể bị thử đoán, và code phía máy người dùng vẫn sửa/bỏ qua được. Luồng chờ 5 giây và Authenticator cục bộ chỉ là che luồng giao diện trên máy đó, không phải bảo mật thật hay bảo mật máy chủ; tài liệu Admin dạng rõ đóng gói trong addon vẫn nằm trong source nên không được bảo mật thật, và người cài đầu tiên trên một máy là người giữ mã của máy đó. Tuyệt đối không đưa secret thật vào kho Admin; muốn bảo mật thật phải dùng kho mã hóa hoặc máy chủ riêng; chủ dự án đã hủy kho mã hóa. Chưa kiểm chứng quét QR bằng ứng dụng Authenticator thật hay Chrome/HIS thật.
+- Giao diện không còn khu câu hỏi gợi ý nhanh/chips dưới khung chat (chủ dự án yêu cầu bỏ 14/12/2026); giữ ô nhập và Quick Actions trong Cấu hình.
 
 ### Đã khảo sát giao diện thật, chỉ đọc
 
@@ -43,7 +61,7 @@ Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu h�
 - Form phải chọn hồ sơ/phiếu giả, hộp thoại con, tham số chạy/in/xuất của 73 + 164 báo cáo, một số menu ba chấm/nút thả xuống và quy tắc kiểm tra dữ liệu thật.
 - Selector menu/popup, Load unpacked và toàn bộ luồng của bản mới nhất trên Chrome/HIS thật chưa được nghiệm thu đầy đủ; phần lớn kết quả hiện tại là kiểm thử DOM/dữ liệu giả.
 - Chưa có Google Drive sync, embedding/vector RAG, backend, cách ly cơ sở, Human Review, gói tri thức ký số hay cơ chế thu hồi tri thức.
-- `sources/` và `build_kb.py` của bản gốc không có trong kho này, nên chưa tái tạo kho 534 mục từ nguồn gốc.
+- `sources/` và `build_kb.py` của bản gốc không có trong kho này, nên chưa tái tạo kho dự phòng gốc từ nguồn gốc.
 - API key AI tùy chọn vẫn lưu trong `chrome.storage.local`; đây không phải nơi giữ bí mật production.
 
 ## 3. Kiến trúc Manifest V3
@@ -52,8 +70,8 @@ Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu h�
 Người dùng
   │
   ├─ Side Panel (extension/sidepanel.html)
-  │    ├─ chatbot-intents.js  88 ý định và bước trả lời
-  │    ├─ chatbot-kb.js       534 mục dự phòng
+  │    ├─ chatbot-intents.js  249 ý định thường + 50 Admin và bước trả lời
+  │    ├─ chatbot-kb.js       525 mục dự phòng
   │    ├─ chatbot.js          phân loại, tìm kiếm, thẻ trả lời, AI tùy chọn
   │    ├─ update-config.js    địa chỉ version.json mặc định
   │    └─ update-check.js     kiểm tra/so sánh phiên bản
@@ -67,7 +85,7 @@ Người dùng
 Luồng dữ liệu chính:
 
 1. Người dùng nhập câu hỏi trong Side Panel.
-2. `chatbot.js` chuẩn hóa tiếng Việt, phân loại hướng dẫn/lỗi, ưu tiên ý định có cấu trúc; kho 534 mục chỉ dự phòng ngắn.
+2. `chatbot.js` chuẩn hóa tiếng Việt, phân loại hướng dẫn/lỗi, ưu tiên ý định có cấu trúc; kho 525 mục chỉ dự phòng ngắn.
 3. Nếu ý định có đường menu chắc chắn, thẻ trả lời hiện Highlight hoặc Tự mở và timeline.
 4. Side Panel gửi thông điệp tới `highlight.js` trong tab HIS; content script chỉ tìm/bấm phần tử menu theo quan hệ cha-con.
 5. Câu lỗi mới kích hoạt đọc popup/kiểm tra dữ liệu theo danh sách cho phép hẹp, xử lý cục bộ và đối chiếu kho.
@@ -82,8 +100,11 @@ Luồng dữ liệu chính:
 | `background.js` | Service worker mở Side Panel |
 | `sidepanel.html` | Giao diện chat, cài đặt, cập nhật, bản đồ và CSS |
 | `chatbot.js` | Logic chat, tìm kiếm, phân loại, điều hướng, popup và AI tùy chọn |
-| `chatbot-intents.js` | 88 ý định có bước, đường menu và lưu ý |
-| `chatbot-kb.js` | `CHATBOT_DOCS`, 534 mục kho dự phòng |
+| `chatbot-intents.js` | 249 ý định thường + 50 ý định Admin có bước, đường menu và lưu ý; menu Admin đã làm sạch |
+| `admin-auth.js` | Luồng Admin cục bộ: so SHA-256 tên đứng một mình, câu chưa hiểu + một timer 5 giây, TOTP, tạm khóa, phiên 15 phút |
+| `vendor-qr.js` | Thư viện `qrcode` 1.5.4 (MIT) phần core + SVG, vẽ QR cục bộ không gọi mạng |
+| `chatbot-data.js` | 1.077 mã MSG, 927 tham số/27 nhóm (tham số chỉ Admin) |
+| `chatbot-kb.js` | `CHATBOT_DOCS`, 525 mục kho dự phòng |
 | `highlight.js` | Content script HIS: nút nổi, menu cha-con, Highlight/Tự mở, ngữ cảnh lỗi hẹp |
 | `ban-do.html`, `ban-do.js` | Mở xem bản đồ menu đi kèm |
 | `BAN-DO-MENU-HIS.md` | Bản đồ giao diện dùng trong addon |
@@ -107,6 +128,14 @@ docs/
   QUY-TRINH-BENH-AN-DAI-NGAY.md
   QUY-TRINH-CAP-NHAT-XML-SAU-DUYET-BAO-HIEM.md
   FAQ-CAP-NHAT-DU-LIEU-XML.md
+  HDSD-DASHBOARD-DONG.md
+  HUONG-DAN-CV-BHXH.md
+  BAO-CAO-TRUNG-DU-LIEU.md
+  HDSD-H005-KHAM-BENH.md
+  HDSD-H006-DIEU-TRI-NGOAI-TRU.md
+  HDSD-H013-H014-CAN-LAM-SANG-PACS.md
+  CAU-HINH-CO-BAN-HMIS-4.0-SACH.md
+  LIEN-THONG-DUOC-TRAM-DIEM-TRAM.md
 ```
 
 Tài liệu NotebookLM là tổng hợp nghiệp vụ nháp, thiếu tên menu/nút thật ở nhiều phần; không được biến thẳng thành bước bấm nếu chưa đối chiếu giao diện hoặc tài liệu chính thức. Kho không chứa tài liệu gốc do người dùng tải lên, file dự án nội bộ, khóa bí mật hay dữ liệu bệnh nhân.
@@ -148,7 +177,7 @@ Không xóa thư mục cũ trước khi ghi đè nếu muốn giữ vị trí c�
 
 - Giữ nguồn, ngày và phạm vi của từng mục; kiểm trùng trước khi thêm.
 - **Quy tắc chống trùng cố định:** trước khi thêm dữ liệu phải kiểm trùng trên cả ý định, kho dự phòng, mục chọn lọc/chỉ dẫn và menu/route, theo chuẩn hóa không dấu (chữ thường, bỏ dấu tiếng Việt/dấu câu, gộp khoảng trắng; xét riêng bản bỏ số mục đầu câu) + cùng ý định/câu hỏi + nội dung. Trùng nguyên văn/chuẩn hóa, trùng tiêu đề và nội dung, hoặc đã được ý định ưu tiên bao phủ hoàn toàn thì **bỏ qua**, không nạp lại. Gần trùng nhưng còn điều kiện, cảnh báo, giới hạn, tham số, nút/menu hay chức năng riêng thì giữ, hoặc gộp phần khác biệt vào bản chính rồi mới bỏ bản trùng. Chỉ thêm phần mới khác biệt và ghi `docs/BAO-CAO-TRUNG-DU-LIEU.md` (số trước/sau, mục bỏ, lý do, bản giữ, nhóm gần trùng được giữ). Route trùng tên nhưng khác cha-con/route không phải trùng; FAQ và quy trình cùng chủ đề nhưng khác câu hỏi/chi tiết không tự xóa. Tài liệu nguồn trong `docs/` không xóa chỉ vì đã chuyển thành ý định; runtime không nạp trùng bản nguồn.
-- Rà trùng 14/12/2026 (v1.3.9): 88 ý định, 534 mục kho, 101 menu giữ nguyên; mục chọn lọc/chỉ dẫn 48 → 43. Xem `docs/BAO-CAO-TRUNG-DU-LIEU.md`.
+- Rà trùng 14/12/2026 (v1.3.9): 88 ý định, 534 mục kho, 101 menu giữ nguyên; mục chọn lọc/chỉ dẫn 48 → 43. Đợt Dashboard động cùng ngày: 92 ý định thường + 10 Admin, chọn lọc 43 → 42. Đợt CV BHXH cùng ngày: 111 ý định thường + 20 Admin, chọn lọc 42 → 40, kho 534 → 533; 1.4.0: 249 thường + 50 Admin, chọn lọc 36, kho 525. Xem `docs/BAO-CAO-TRUNG-DU-LIEU.md`.
 - Không đưa cấu hình/quản trị/tài khoản vào câu trả lời người dùng cuối nếu ngoài phạm vi.
 - Route phải bỏ query, hash và định danh. Không ghi giá trị cấu hình/xác thực.
 - Cập nhật `docs/BAN-DO-MENU-HIS.md` và bản sao trong `extension/` cùng một đợt.
@@ -184,7 +213,7 @@ Các mục ở phần này là đề xuất. Không tự biến đề xuất, gi
 ## 10. Danh sách kiểm tra trước mỗi bản phát hành
 
 - [ ] Cú pháp JavaScript và JSON hợp lệ.
-- [ ] 88 ý định, 534 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
+- [ ] 249 ý định thường + 50 Admin, 525 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
 - [ ] Quét khóa bí mật, dữ liệu bệnh nhân, email/số điện thoại và đường dẫn cá nhân.
 - [ ] `manifest.json`, giao diện, README và `version.json` cùng phiên bản.
 - [ ] ZIP tải về có `extension/manifest.json` đúng phiên bản.
