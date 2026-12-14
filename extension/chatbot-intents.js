@@ -14,7 +14,62 @@ const TN = 'Vào Ngoại trú → Tiếp nhận khám bệnh ▸ → Tiếp nh�
 const DS = 'Vào Ngoại trú → Tiếp nhận khám bệnh ▸ → Tiếp nhận khám bệnh (menu con), rồi mở tab Danh sách bệnh nhân tiếp nhận.';
 const IMP = 'Vào Ngoại trú → Tiếp nhận khám bệnh ▸ → Import Bệnh nhân hợp đồng (menu con).';
 
-const STEP_INTENTS = [
+// ---- Bệnh án dài ngày (BADN): tài liệu chủ dự án cung cấp 14/12/2026,
+// docs/QUY-TRINH-BENH-AN-DAI-NGAY.md. Đứng trước ý định Khám bệnh/ký số
+// chung và kho cũ. Điều hướng chỉ tới menu đã xác minh Ngoại trú →
+// Khám bệnh (Danh sách khám bệnh, có cột BADN); addon không chọn bệnh
+// nhân, không bấm Mở BADN/Lưu/Đồng ý/Đóng/Ký hay nút nghiệp vụ nào.
+const BADN_KB_MISS = 'Thao tác này chưa có hướng dẫn tương ứng trong Knowledge Base, tôi không tự suy ra bước bấm. Tài liệu Bệnh án dài ngày hiện có 5 trường hợp: tạo BADN mới; liên kết lần tái khám; gỡ lần khám bị gắn nhầm; đóng BADN; bàn giao BADN cuối năm. Lưu ý gỡ lần khám gắn nhầm không phải xóa bệnh án hay xóa dữ liệu khám.';
+const BADN_INTENTS = [
+{ id:'badn-khong-thay-nut', title:'Không thấy nút Mở BADN', nav:'khamBenh', menuSteps:1, allowRestricted:true,
+  patterns:['(khong thay|khong hien|khong co|mat|thieu|bi an|an mat).*(nut )?(mo )?badn','badn.*(khong hien|khong thay|khong co nut)','nut mo badn.*(dau|khong)','khong (mo|bam|tao) duoc badn'],
+  examples:['không thấy nút Mở BADN','nut mo badn khong hien'],
+  task:'kiểm tra vì sao chưa thấy nút Mở BADN',
+  steps:['Vào Ngoại trú → Khám bệnh (Danh sách khám bệnh) và kiểm tra bệnh nhân đã được tiếp nhận, hệ thống đã sinh lượt khám chưa.','Kiểm tra bác sĩ đã khám và nhập chẩn đoán chính chưa.','Đối chiếu điều kiện mở BADN: hệ thống kiểm tra theo cấu hình checkICDdaingay và moBADNdonthuoc; không đáp ứng điều kiện thì nút Mở BADN có thể không hiển thị.','Thử đường còn lại: chọn bệnh nhân ở Danh sách khám bệnh, hoặc Bệnh án chi tiết → Mở BADN.','Vẫn không thấy thì liên hệ quản trị HIS của đơn vị kiểm tra cấu hình và điều kiện của lượt khám.'],
+  note:'Đây là các điểm cần kiểm tra, chưa kết luận chắc nguyên nhân; không tự sửa cấu hình hay chẩn đoán chỉ để hiện nút.' },
+{ id:'badn-go-lan-kham', title:'Đưa lần khám ra khỏi BADN', nav:'khamBenh', menuSteps:1, allowRestricted:true,
+  patterns:['(dua.*ra khoi|go|thao|tach).*(lan kham|luot kham|badn|\\bba\\b)','(gan nham|lien ket nham|nham vao).*badn','badn.*(gan nham|lien ket nham)','xoa lan kham khoi badn'],
+  examples:['gỡ lần khám gắn nhầm khỏi BADN','dua lan kham ra khoi badn'],
+  task:'gỡ lần khám bị gắn nhầm vào BADN',
+  steps:['Vào Ngoại trú → Khám bệnh (Danh sách khám bệnh) và chọn đúng bệnh nhân, đúng lần khám bị gắn nhầm.','Nhấn Mở BADN.','Xác nhận Có.','Chọn chức năng Đưa ra khỏi BA.','Xác nhận thao tác theo yêu cầu hệ thống.','Kiểm tra thông báo “Đưa ra khỏi BA thành công”.'],
+  note:'Tài liệu chỉ mô tả gỡ lần khám gắn nhầm; đây không phải xóa bệnh án hay xóa dữ liệu khám.' },
+{ id:'badn-chua-co-kb', title:'Thao tác BADN chưa có trong Knowledge Base', clarify:true, allowRestricted:true,
+  patterns:['(xoa|huy bo|huy) (ca |toan bo )?(badn|benh an)','xoa du lieu kham.*badn','(sua|doi|chinh|cap nhat).*(ngay|thoi gian).*badn','badn.*(sua|doi) ngay','mo lai badn','badn da dong.*(sua|mo|doi|chinh)','(sua|mo lai).*badn da dong'],
+  examples:['xóa BADN','sửa ngày BADN đã đóng','mở lại BADN đã đóng'],
+  text:BADN_KB_MISS },
+{ id:'badn-ban-giao', title:'Bàn giao BADN cuối năm', allowRestricted:true,
+  patterns:['ban giao.*(badn|cuoi nam)','badn.*ban giao'],
+  examples:['bàn giao BADN cuối năm','ban giao benh an dai ngay'],
+  task:'bàn giao bệnh án dài ngày cuối năm',
+  steps:['Khi kết thúc năm, khoa phòng quản lý bệnh án dài ngày cập nhật lại thông tin trên bệnh án.','Ký số bệnh án dài ngày.','Thực hiện bàn giao bệnh án dài ngày.','Bàn giao đủ bộ hồ sơ: bệnh án dài ngày, các phiếu chỉ định, kết quả, xét nghiệm và tài liệu của những lượt khám đã liên kết vào BADN.'],
+  note:'Tài liệu chưa nêu tên menu/nút bàn giao trên giao diện nên addon không gắn điều hướng cho bước này.' },
+{ id:'badn-dong', title:'Đóng BADN', nav:'khamBenh', menuSteps:1, allowRestricted:true,
+  patterns:['(dong|ket thuc) (badn|benh an)','badn.*(dong|lan cuoi)','lan (kham )?cuoi.*badn'],
+  examples:['đóng BADN','kết thúc bệnh án dài ngày'],
+  task:'đóng bệnh án dài ngày khi lần khám hiện tại là lần cuối',
+  steps:['Vào Ngoại trú → Khám bệnh (Danh sách khám bệnh) và chọn đúng bệnh nhân.','Thực hiện chức năng đóng bệnh án.','Nhập đến ngày kết thúc HSBA.','Chọn Đóng BA.','Kiểm tra thông báo “Kết thúc bệnh án thành công”.','Thực hiện rà soát bàn giao.'] },
+{ id:'badn-tai-kham', title:'Cập nhật lần tái khám vào BADN đã tạo', nav:'khamBenh', menuSteps:1, allowRestricted:true,
+  patterns:['(tai kham|lan (kham )?(thu hai|2|sau|tiep theo)|lien ket|cap nhat lan|them lan kham|dua vao|gan lan kham).*badn','badn.*(tai kham|lien ket|lan sau|da tao|da mo)','nhan thuoc dai ngay'],
+  examples:['liên kết lần tái khám vào BADN','cap nhat lan kham vao badn da tao'],
+  task:'cập nhật lần tái khám vào BADN đã tạo',
+  steps:['Vào Ngoại trú → Khám bệnh (Danh sách khám bệnh), chọn bệnh nhân tái khám rồi bấm Mở BADN; hoặc Bệnh án chi tiết → Mở BADN.','Trên xác nhận Mở BADN, chọn BADN đã mở ở lần khám đầu tiên rồi nhấn Đồng ý.','Kiểm tra form Nhập bệnh án chi tiết đã tải thông tin lần đầu và hiện thông báo “Cập nhật thông tin bệnh án thành công”.','Nhập thông tin lần khám hiện tại.','Hoàn thành lượt khám: chỉ định và thực hiện y lệnh CLS, thuốc; nhập tờ điều trị ngoại trú; ký số; kết thúc khám.'],
+  note:'Áp dụng từ lần khám thứ hai trở đi; chọn đúng BADN đã mở, không tạo BADN mới.' },
+{ id:'badn-tao-moi', title:'Khởi tạo bệnh án dài ngày', nav:'khamBenh', menuSteps:1, allowRestricted:true,
+  patterns:['(tao|mo|khoi tao|lap|dang ky).*badn','badn moi','dieu kien.*badn','badn.*dieu kien','lan dau.*badn'],
+  examples:['tạo BADN mới','cach mo benh an dai ngay','điều kiện mở BADN'],
+  task:'khởi tạo bệnh án dài ngày',
+  steps:['Vào Ngoại trú → Khám bệnh (Danh sách khám bệnh); bệnh nhân phải đã được tiếp nhận và hệ thống đã sinh lượt khám.','Bác sĩ khám và nhập chẩn đoán chính; hệ thống kiểm tra điều kiện mở BADN theo checkICDdaingay và moBADNdonthuoc.','Chọn bệnh nhân rồi bấm Mở BADN; hoặc Bệnh án chi tiết → Mở BADN.','Chọn loại bệnh án “Bệnh án ngoại trú dài ngày”, nhập Điều trị từ ngày và Đến ngày, rồi nhấn Lưu.','Nhập thông tin bệnh án dài ngày chung.','Hoàn thành lượt khám: chỉ định CLS, thực hiện y lệnh CLS và thuốc, nhập tờ điều trị ngoại trú, ký số, kết thúc khám.'],
+  note:'Không đáp ứng điều kiện, nút Mở BADN có thể không hiển thị. Addon chỉ chỉ đường tới menu Khám bệnh; anh/chị tự chọn bệnh nhân và thao tác tiếp.' },
+{ id:'badn-lam-ro', title:'Làm rõ trường hợp Bệnh án dài ngày', clarify:true, allowRestricted:true,
+  patterns:['^(huong dan |cach |quy trinh |thao tac |ve |cho hoi )*(badn)( la gi| the nao| ra sao| nhu the nao)?$'],
+  examples:['bệnh án dài ngày','BADN'],
+  text:'Anh/chị đang cần trường hợp nào: 1) tạo BADN mới; 2) liên kết lần tái khám; 3) gỡ lần khám bị gắn nhầm; 4) đóng BADN; hay 5) bàn giao BADN cuối năm? Anh/chị gõ lại một ý, tôi chỉ đúng từng bước.' },
+{ id:'badn-ngoai-tai-lieu', title:'Thao tác BADN ngoài tài liệu', clarify:true, allowRestricted:true,
+  patterns:['\\bbadn\\b'],
+  examples:['in BADN ở đâu','đổi loại bệnh án dài ngày'],
+  text:BADN_KB_MISS },
+];
+const STEP_INTENTS = [...BADN_INTENTS,
 { id:'lam-ro-import', title:'Chọn chế độ import', nav:'importBn', clarify:true,
   patterns:['^(huong dan )?(import|nhap file|tai file)( benh nhan| hop dong)?( the nao| ra sao)?$','import.*(may che do|che do nao|khac nhau)'],
   examples:['import','import bệnh nhân có mấy chế độ'],

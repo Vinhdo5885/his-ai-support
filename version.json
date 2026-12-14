@@ -1,6 +1,6 @@
 {
-  "version": "1.3.6",
+  "version": "1.3.7",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Gắn kiểm tra bản mới trên GitHub; giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-14T22:03:00+07:00"
+  "notes": "Thêm hướng dẫn từng bước Bệnh án dài ngày (tạo mới, tái khám, gỡ gắn nhầm, đóng, bàn giao cuối năm); giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
+  "publishedAt": "2026-12-14T22:36:00+07:00"
 }

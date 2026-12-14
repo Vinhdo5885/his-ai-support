@@ -1107,11 +1107,13 @@ function normalizeQuestion(question) {
     .replace(/\bpk\b/g, 'phong kham').replace(/\bck\b/g, 'cong kham')
     .replace(/tiep nan|tieps nhan|tiep nhann/g, 'tiep nhan')
     .replace(/nhap lieu/g, 'nhap').replace(/bao hiem y te/g, 'bhyt')
+    .replace(/benh ann? (ngoai tru )?dai (ngay|ngya|ngai)/g, 'badn')
+    .replace(/\bba dai ngay\b/g, 'badn').replace(/\bbadnn?\b/g, 'badn')
     .replace(/\s+/g, ' ').trim();
 }
 // Chatbox tự nhận biết loại câu hỏi; người dùng không phải chọn chế độ.
 const ERROR_INTENT_IDS = new Set(['mat-ket-noi-khi-luu','trung-ho-so','da-kham-trong-ngay',
-  'the-bhyt-loi','no-cong-suat','import-dong-loi','khong-in-duoc','sinh-ton-loi','bao-ho-tro']);
+  'the-bhyt-loi','no-cong-suat','import-dong-loi','khong-in-duoc','sinh-ton-loi','bao-ho-tro','badn-khong-thay-nut']);
 const intentKind = (intent) => ERROR_INTENT_IDS.has(intent?.id) ? 'error' : 'guide';
 const ERROR_SIGNALS = /(^| )(loi|bao loi|canh bao|thong bao|bi chan|trung|mat ket noi|het han|khong hop le|dong do|that bai|khong luu duoc|khong in duoc|khong doi duoc|phong day|dat cong suat|thieu truong|sai the|the sai|treo)( |$)/;
 const GUIDE_SIGNALS = /(^| )(cach|lam sao|huong dan|nhap|tao|sua|in|mo|o dau|dang ky|thiet lap|kiem tra|chon|tim)( |$)/;
