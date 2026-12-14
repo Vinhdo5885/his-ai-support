@@ -749,8 +749,11 @@
 // ---- On-demand error context (narrow allowlist) ----
 // Runs ONLY when the user sends an error-classified chat message.
 // Reads visible popup/alert/toast text, visible validation messages
-// and invalid field LABELS, plus module and a cleaned route. Never
-// reads form values, table rows, cookies, storage or tokens.
+// and invalid field LABELS, plus module and a cleaned route. A focusin
+// listener keeps only the scrubbed LABEL of the last input field in page
+// memory (clicking the side panel can drop focus); never its value or
+// caret position. Never reads form values, table rows, cookies, storage
+// or tokens.
 (() => {
   if (window.__hisChatbotErrorContextInstalled) return;
   window.__hisChatbotErrorContextInstalled = true;
@@ -782,6 +785,27 @@
     const l = wrap?.querySelector('label, mat-label, [class*="label"]');
     return l ? scrub(l.textContent).slice(0, 80) : '';
   }
+  function fieldInfo(el) {
+    if (!el || !el.tagName) return null;
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute?.('type') || '').toLowerCase();
+    const editable = el.isContentEditable || el.getAttribute?.('contenteditable') === 'true';
+    if (!['input', 'select', 'textarea'].includes(tag) && !editable) return null;
+    if (['password', 'hidden', 'button', 'submit', 'file', 'checkbox', 'radio', 'image', 'reset'].includes(type)) return null;
+    const rawLabel = labelFor(el);
+    const label = rawLabel.replace(/\*+$/, '').trim();
+    if (!label) return null;
+    return {
+      label,
+      required: Boolean(el.required || el.getAttribute?.('aria-required') === 'true' || rawLabel.includes('*')),
+      kind: tag === 'select' ? 'ô chọn' : tag === 'textarea' ? 'ô văn bản dài' : 'ô nhập',
+    };
+  }
+  let lastFocusedField = null;
+  document.addEventListener('focusin', (event) => {
+    const field = fieldInfo(event.target);
+    if (field) lastFocusedField = field;
+  }, true);
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-read-error-context') return false;
     const popups = [];
@@ -807,8 +831,11 @@
     const module = scrub(active?.textContent || '').slice(0, 80);
     const route = location.pathname.split('/').map((seg) =>
       (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg).join('/');
+    const currentField = fieldInfo(document.activeElement);
+    const focusedField = currentField ? { ...currentField, current: true }
+      : lastFocusedField ? { ...lastFocusedField, current: false } : null;
     sendResponse({ ok: true, data: { popups: popups.slice(0, 3), validation: validation.slice(0, 5),
-      invalidLabels: invalidLabels.slice(0, 8), module, route } });
+      invalidLabels: invalidLabels.slice(0, 8), module, route, focusedField } });
     return false;
   });
 })();

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Thêm Khám bệnh H005, Điều trị ngoại trú H006, Cận lâm sàng/PACS H013/H014, Dashboard động, CV BHXH, Liên thông dược Trạm–Điểm trạm, tra 1.077 mã MSG và chế độ Admin Authenticator (tham số/HMIS chỉ Admin); 249 ý định thường, 50 Admin. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-15T00:00:12+07:00"
+  "notes": "Luồng lỗi nêu đúng menu từ đường dẫn trang (màn hình con/mã đã che vẫn nhận lá dài nhất, route trùng không chọn bừa, cấu hình chỉ hiện khi Admin mở) và nhãn ô đang nhập/gần nhất, chỉ nhãn không giá trị. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
+  "publishedAt": "2026-12-15T06:18:26+07:00"
 }

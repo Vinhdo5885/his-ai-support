@@ -1,6 +1,6 @@
 # HIS AI Support — Blueprint dự án
 
-> Phiên bản addon hiện tại: **1.4.0-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
+> Phiên bản addon hiện tại: **1.4.1-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -16,6 +16,11 @@ Nguyên tắc trả lời:
 Ngoài phạm vi người dùng cuối: quản trị tài khoản/phân quyền, cấu hình hệ thống (chỉ mở trong chế độ Admin Authenticator đang thử, xem mục 2), tự lưu/xóa/duyệt/in/gửi/ký, tự nhập hồ sơ, quyết định điều trị.
 
 ## 2. Trạng thái thật của dự án
+
+### Bản 1.4.1 (15/12/2026)
+
+- Luồng lỗi đối chiếu route đã che định danh (`:id`) với bản đồ menu: lá dài nhất khớp đúng từng segment, màn hình con sau lá vẫn nhận đúng lá, `:id` trong phần lá thì không đoán; nhiều lá dùng chung route chỉ nêu đường chung chắc chắn. Menu cấu hình/quản trị chỉ nêu khi Admin đang mở; người thường chỉ thấy "một màn hình hệ thống". Không thấy popup vẫn nêu menu nếu đọc được.
+- Content script nhớ tạm trong bộ nhớ trang nhãn đã scrub của ô nhập focus gần nhất (bỏ password/hidden/nút/file/checkbox/radio), vì bấm sang side panel có thể mất focus. Câu lỗi hiển thị "Ô đang nhập" hoặc "Ô đang nhập gần nhất" kèm bắt buộc nếu chắc; tuyệt đối không giá trị, không vị trí ký tự, không lưu lâu dài, không gửi AI. Popup chưa khớp kho mới thử lại với chức năng + nhãn trường và chỉ nhận ý định chọn lọc. Chưa kiểm chứng Chrome/HIS thật.
 
 ### Bản 1.4.0 (15/12/2026)
 

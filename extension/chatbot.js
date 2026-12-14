@@ -1658,6 +1658,66 @@ function matchMenuByRoute(route) {
     || MENU_MAP_ENTRIES.find((entry) => cleanRoute.startsWith(entry.route.replace(/\/$/, '') + '/'))
     || null;
 }
+// Khớp route ngữ cảnh lỗi (segment định danh đã che thành :id) với bản đồ
+// menu: chỉ nhận lá mà mọi segment khớp đúng và là tiền tố của route hiện
+// tại, lấy lá dài nhất. :id không bao giờ khớp một segment có tên trong bản
+// đồ, nên màn hình con sau lá vẫn nhận đúng lá, còn route bị che ngay trong
+// phần lá thì không đoán. Nhiều lá cùng độ dài (dùng chung route) chỉ nêu
+// đường menu chung chắc chắn, không chọn bừa một chức năng.
+function routeSegments(route) {
+  return String(route || '').split(/[?#]/)[0].split('/').filter(Boolean);
+}
+function bestMenuMatches(route, entries) {
+  const segments = routeSegments(route);
+  if (!segments.length) return { depth: 0, entries: [] };
+  let best = { depth: 0, entries: [] };
+  for (const entry of entries || []) {
+    const leaf = routeSegments(entry.route);
+    if (!leaf.length || leaf.length > segments.length) continue;
+    if (!leaf.every((segment, i) => segment === segments[i])) continue;
+    if (leaf.length > best.depth) best = { depth: leaf.length, entries: [entry] };
+    else if (leaf.length === best.depth) best.entries.push(entry);
+  }
+  return best;
+}
+function menuMatchesLabel(matches) {
+  const entries = matches?.entries || [];
+  if (!entries.length) return '';
+  if (entries.length === 1) return `Bạn đang ở: ${entries[0].menuPath.join(' → ')}.`;
+  const common = [];
+  for (let i = 0; entries.every((entry) => entry.menuPath[i] && entry.menuPath[i] === entries[0].menuPath[i]); i++) {
+    common.push(entries[0].menuPath[i]);
+  }
+  const reason = 'chưa xác định đúng chức năng vì nhiều chức năng dùng chung đường dẫn này';
+  return common.length ? `Bạn đang ở: ${common.join(' → ')} (${reason}).`
+    : `Chưa xác định đúng chức năng vì nhiều chức năng dùng chung đường dẫn này.`;
+}
+function errorMenuLabel(route) {
+  if (!routeSegments(route).length) return '';
+  const user = bestMenuMatches(route, MENU_MAP_ENTRIES);
+  const admin = typeof ADMIN_MENU_ENTRIES !== 'undefined'
+    ? bestMenuMatches(route, ADMIN_MENU_ENTRIES) : { depth: 0, entries: [] };
+  if (!adminUnlocked()) {
+    // Không lộ đường cấu hình/quản trị cho người thường, kể cả tên màn hình
+    // lấy từ giao diện; lá thường dài hơn hẳn thì vẫn là màn hình thường.
+    if (admin.entries.length && admin.depth >= user.depth) return 'Bạn đang ở một màn hình hệ thống.';
+    return menuMatchesLabel(user) || 'Chưa xác định được menu từ đường dẫn hiện tại.';
+  }
+  if (user.depth === admin.depth && user.entries.length && admin.entries.length) {
+    return menuMatchesLabel({ depth: user.depth, entries: [...user.entries, ...admin.entries] });
+  }
+  return menuMatchesLabel(admin.depth > user.depth ? admin : user)
+    || 'Chưa xác định được menu từ đường dẫn hiện tại.';
+}
+function errorMenuEntry(route) {
+  const user = bestMenuMatches(route, MENU_MAP_ENTRIES);
+  const admin = typeof ADMIN_MENU_ENTRIES !== 'undefined'
+    ? bestMenuMatches(route, ADMIN_MENU_ENTRIES) : { depth: 0, entries: [] };
+  if (!adminUnlocked()) return admin.entries.length && admin.depth >= user.depth ? null
+    : user.entries.length === 1 ? user.entries[0] : null;
+  const best = admin.depth > user.depth ? admin : user.depth > admin.depth ? user : { entries: [] };
+  return best.entries.length === 1 ? best.entries[0] : null;
+}
 async function detectHisScreen() {
   try {
     const tabs = await chrome.tabs.query({ currentWindow: true });
@@ -1838,7 +1898,19 @@ async function askChatbot(question, options = {}) {
     const ctx = await readErrorContext();
     const seen = [...(ctx?.popups || []), ...(ctx?.validation || [])];
     if (seen.length) {
-      const matched = chatbotAnswerDetailed(seen.join('. '), 'error');
+      let matched = chatbotAnswerDetailed(seen.join('. '), 'error');
+      if (!matched.curated && matched.text.startsWith('Tôi chưa')) {
+        // Popup chưa khớp mới thử lại với chức năng + nhãn ô đang nhập,
+        // và chỉ nhận ý định chọn lọc để nhãn chung chung không kéo sai.
+        const fieldLabel = ctx.focusedField?.label || '';
+        const generic = /^(tim kiem|tim|nhap|chon|ghi chu|noi dung|tu khoa)$/.test(noAccent(fieldLabel));
+        if (fieldLabel.length >= 4 && !generic) {
+          const entry = errorMenuEntry(ctx.route);
+          const retry = chatbotAnswerDetailed(
+            `${seen.join('. ')} ${entry?.title || ''} ${fieldLabel}`, 'error');
+          if (retry.curated) matched = retry;
+        }
+      }
       if (matched.curated || !matched.text.startsWith('Tôi chưa')) result = { ...matched, question: q };
       errorPrefix = `Lỗi đã thấy: “${seen[0]}”`;
       if (ctx.invalidLabels?.length) errorPrefix += `\nTrường bị đánh dấu lỗi: ${ctx.invalidLabels.join(', ')}.`;
@@ -1848,7 +1920,13 @@ async function askChatbot(question, options = {}) {
         result = { ...result, text: 'Tôi chưa đủ thông tin để kết luận. Anh/chị giữ nguyên popup lỗi rồi nhắn “lỗi” lại, hoặc gõ nội dung thông báo đã che thông tin bệnh nhân.' };
       }
     }
-    if (ctx?.module) errorPrefix += `\nMàn hình hiện tại: ${ctx.module}.`;
+    const menuLabel = ctx ? errorMenuLabel(ctx.route) : '';
+    if (menuLabel) errorPrefix += `\n${menuLabel}`;
+    if (ctx?.focusedField?.label) {
+      const field = ctx.focusedField;
+      errorPrefix += `\n${field.current ? 'Ô đang nhập' : 'Ô đang nhập gần nhất'}: ${field.label}`
+        + `${field.required ? ' (bắt buộc)' : ''}.`;
+    }
     if (seen.length && result.text.startsWith('Tôi chưa')) {
       result = { ...result, text: 'Tôi chưa có hướng dẫn khớp lỗi này trong kho nên không kết luận nguyên nhân. Anh/chị giữ nguyên popup, chụp lại phần thông báo đã che thông tin bệnh nhân và báo bộ phận hỗ trợ.' };
     }
