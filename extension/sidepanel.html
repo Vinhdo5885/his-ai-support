@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>His 4.0 Chatbox Support</title>
+<style>
+  :root{
+    --navy:#123B68; --blue:#1769AA; --bg:#F5F7FB; --card:#fff;
+    --border:#DCE3EC; --text:#1C2B3A; --muted:#5B6B7C;
+    --green:#1E9E5A; --amber:#D9930D; --red:#D64545;
+    --radius:12px; --radius-sm:8px;
+    --shadow:0 1px 3px rgba(18,59,104,.08);
+    --shadow-lg:0 8px 24px rgba(18,59,104,.18);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:14px; line-height:1.5;
+    display:flex; flex-direction:column; height:100vh; overflow:hidden;
+    min-width:300px;
+  }
+  header{
+    background:var(--navy); color:#fff; padding:7px 12px;
+    display:flex; align-items:center; gap:10px; flex:0 0 auto; z-index:30;
+  }
+  header img{width:30px;height:30px;border-radius:50%;background:#fff;object-fit:cover}
+  header .titles{flex:1;min-width:0}
+  header h1{font-size:15px;margin:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .sub{font-size:12px;opacity:.9;display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#2ECC71;display:inline-block}
+  .ver{background:rgba(255,255,255,.18);border-radius:999px;padding:0 8px;font-size:11px}
+  .icon-btn{
+    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25);
+    color:#fff; border-radius:var(--radius-sm); width:36px;height:36px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;
+  }
+  .icon-btn:hover,.icon-btn[aria-expanded="true"]{background:rgba(255,255,255,.28)}
+   .icon-btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+
+  /* Dropdown cấu hình */
+  #settings-dropdown{
+    position:absolute; top:48px; right:8px; left:8px; z-index:40;
+    background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+    box-shadow:var(--shadow-lg); padding:12px;
+    max-height:calc(100vh - 140px); overflow-y:auto; display:none;
+  }
+  #settings-dropdown.open{display:block}
+  #settings-dropdown h2{font-size:13px;margin:14px 0 8px;color:var(--navy);text-transform:uppercase;letter-spacing:.04em}
+  #settings-dropdown h2:first-child{margin-top:0}
+  .badge{font-size:11px;border-radius:999px;padding:1px 8px;background:#E8EEF5;color:var(--muted)}
+  .badge.ok{background:#E2F5EA;color:var(--green)}
+  .badge.warn{background:#FDF0DA;color:var(--amber)}
+  .badge.err{background:#FBE3E3;color:var(--red)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .muted{color:var(--muted);font-size:12px;word-break:break-all}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+  .stat{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);text-align:center;padding:6px 2px}
+  .stat b{display:block;font-size:16px;color:var(--navy)}
+  .stat span{font-size:11px;color:var(--muted)}
+  .btn{
+    background:var(--blue);color:#fff;border:none;border-radius:var(--radius-sm);
+    padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;
+  }
+  .btn:hover{background:var(--navy)}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .btn-ghost{background:#fff;color:var(--blue);border:1px solid var(--border);font-weight:500}
+  .btn-ghost:hover{background:var(--bg);color:var(--navy)}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .quick button{
+    background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);
+    padding:8px;font-size:13px;cursor:pointer;text-align:left;color:var(--text);
+  }
+  .quick button:hover{border-color:var(--blue);color:var(--blue)}
+  label{display:block;font-size:13px;margin:8px 0 4px}
+  select,input[type="text"],input[type="password"],input[type="url"]{
+    width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--radius-sm);
+    font-size:13px;background:#fff;color:var(--text);
+  }
+  .check{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:10px;cursor:pointer}
+  .check input{width:16px;height:16px;accent-color:var(--blue)}
+  details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--navy)}
+  #settings-dropdown details.section{border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;margin-bottom:8px;background:#fff}
+  #settings-dropdown details.section>summary{font-size:13px;text-transform:uppercase;letter-spacing:.04em;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  #settings-dropdown details.section>summary::-webkit-details-marker{display:none}
+  #settings-dropdown details.section>summary::after{content:'▾';color:var(--muted)}
+  #settings-dropdown details.section[open]>summary::after{content:'▴'}
+  #settings-dropdown details.section .body{margin-top:8px}
+  .privacy{font-size:12px;color:var(--muted)}
+  .privacy li{margin:2px 0}
+
+  #update-banner{flex:0 0 auto;margin:10px 10px 0;padding:10px 12px;background:#EAF2FA;border:1px solid #B9D2EC;border-radius:var(--radius);box-shadow:var(--shadow)}
+  #update-banner[hidden]{display:none}
+  #update-banner h2{font-size:14px;margin:0;color:var(--navy);text-wrap:balance}
+  #update-banner p{margin:4px 0;overflow-wrap:anywhere}
+  #update-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .update-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .update-actions a,.update-actions button{touch-action:manipulation}
+  .btn-link{display:inline-block;text-decoration:none}
+  #update-status{min-height:18px}
+  /* Màn hình chính: khung chat */
+  main{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;position:relative}
+  #chat-log{
+    flex:1 1 auto;overflow-y:auto;padding:10px 10px 6px;
+    display:flex;flex-direction:column;gap:10px;
+  }
+  .chat-msg{
+    margin:0;padding:10px 12px;border-radius:var(--radius);font-size:14px;
+    background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow);
+    max-width:96%;align-self:flex-start;word-break:break-word;
+  }
+  .chat-msg.user{background:var(--blue);color:#fff;border-color:var(--blue);align-self:flex-end}
+  .chat-msg b{color:var(--navy)}
+  .chat-msg.user b{color:#fff}
+  .chat-msg .src{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
+  .chat-msg button{
+    margin-top:8px;background:var(--blue);color:#fff;border:none;
+    border-radius:var(--radius-sm);padding:6px 10px;font-size:13px;cursor:pointer;
+  }
+  .nav-status{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+  .nav-status:empty{display:none}
+  .chat-msg button:disabled{opacity:.6;cursor:wait}
+  .kind-label{display:inline-block;margin:0 6px 6px 0;padding:1px 7px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--navy);background:#EAF2FA}
+  .chat-msg .kind-switch{display:block;margin-top:8px;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px}
+  .chat-msg .kind-choice{margin:8px 6px 0 0}
+  .nav-progress{display:block;margin-top:8px;max-width:100%}
+  .nav-progress[hidden]{display:none}
+  .nav-progress-head{display:block;font-size:12px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-track{display:flex;align-items:center;margin-top:5px;max-width:100%}
+  .nav-segment{flex:1 1 8px;min-width:8px;height:3px;background:var(--border);border-radius:2px}
+  .nav-segment.done{background:var(--blue)}
+  .nav-dot{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#fff;color:var(--muted);border:2px solid var(--border)}
+  .nav-dot.done{background:var(--blue);border-color:var(--blue);color:#fff}
+  .nav-dot.current{border-color:#e8590c;color:#e8590c;box-shadow:0 0 0 3px rgba(232,89,12,.18)}
+  .nav-dot.halted{background:#fff4e6}
+  @media (prefers-reduced-motion: reduce){.nav-dot,.nav-segment{transition:none}}
+  .ans-title{display:block;font-weight:700;color:var(--navy);font-size:15px;margin-bottom:4px}
+  .ans-path{display:block;background:#EAF2FA;border-radius:var(--radius-sm);padding:6px 8px;margin:6px 0;font-size:13px}
+  .ans-block{display:block;margin:6px 0}
+  .ans-head{display:block;font-weight:700;color:var(--navy);margin-top:8px}
+  .ans-steps{margin:4px 0 4px 18px;padding:0}
+  .ans-steps li{margin:4px 0}
+  .ans-related{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+  .ans-more{margin-top:6px}
+  .ans-more summary{cursor:pointer;color:var(--blue);font-size:13px;font-weight:600}
+  .suggest{
+    flex:0 0 auto;display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:5px 10px 0;scrollbar-width:none;
+  }
+  .suggest::-webkit-scrollbar{display:none}
+  .suggest button{white-space:nowrap;flex:0 0 auto}
+  .suggest button{
+    background:#fff;border:1px solid var(--border);color:var(--blue);
+    border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;
+  }
+  .suggest button:hover{border-color:var(--blue)}
+  .chat-tools{flex:0 0 auto;display:flex;justify-content:flex-end;padding:1px 10px 0}
+  .chat-tools button{
+    background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:2px 4px;
+  }
+  .chat-tools button:hover{color:var(--red)}
+  footer{
+    flex:0 0 auto;padding:5px 10px 9px;background:var(--bg);
+    display:flex;gap:8px;align-items:flex-end;
+  }
+  #chat-input{
+    flex:1;resize:none;border:1px solid var(--border);border-radius:var(--radius);
+    padding:10px 12px;font:inherit;font-size:14px;background:#fff;max-height:120px;
+  }
+  #chat-send{
+    background:var(--blue);color:#fff;border:none;border-radius:var(--radius);
+    width:44px;height:44px;font-size:18px;cursor:pointer;flex:0 0 auto;
+  }
+  #chat-send:hover{background:var(--navy)}
+  @media (max-width:360px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .quick{grid-template-columns:1fr}
+    header h1{font-size:15px}
+  }
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  dialog#ai-preview{border:1px solid var(--border);border-radius:var(--radius);padding:14px;width:min(92vw,420px);max-height:88vh;overscroll-behavior:contain}
+  dialog#ai-preview::backdrop{background:rgba(18,59,104,.45)}
+  dialog#ai-preview h2{font-size:15px;margin:0 0 6px;color:var(--navy)}
+  #ai-preview-text{width:100%;min-height:130px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px}
+  #ai-preview-warning{background:#FDF0DA;border-radius:var(--radius-sm);padding:8px;font-size:12px}
+  .dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="" width="30" height="30">
+  <div class="titles">
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.3.6</span></h1>
+    <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
+  </div>
+  <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
+</header>
+
+<div id="settings-dropdown" role="menu" aria-label="Cấu hình">
+  <details class="section" open><summary>Screen Intelligence</summary><div class="body">
+  <div class="row">
+    <span class="muted">Nhận diện màn hình HIS đang mở</span>
+    <span class="badge" id="screen-status">Chưa phân tích</span>
+  </div>
+  <p class="muted" id="screen-module"><b>Module:</b> —</p>
+  <p class="muted" id="screen-url"><b>URL:</b> —</p>
+  <div class="stats">
+    <div class="stat"><b id="stat-forms">0</b><span>Biểu mẫu</span></div>
+    <div class="stat"><b id="stat-inputs">0</b><span>Trường nhập</span></div>
+    <div class="stat"><b id="stat-buttons">0</b><span>Nút bấm</span></div>
+    <div class="stat"><b id="stat-tables">0</b><span>Bảng dữ liệu</span></div>
+  </div>
+  <button class="btn" id="btn-analyze">Phân tích màn hình</button>
+  <p class="muted" id="screen-time"></p>
+
+  </div></details><details class="section"><summary>Quick Actions</summary><div class="body">
+  <div class="quick">
+    <button data-chat-q="Hướng dẫn thao tác HIS thường dùng">Hỗ trợ HIS</button>
+    <button data-chat-q="Hướng dẫn kiểm tra thẻ BHYT và quyền lợi bảo hiểm y tế">Hướng dẫn BHYT</button>
+    <button data-chat-q="Hướng dẫn cấp giấy nghỉ việc hưởng BHXH">Giấy nghỉ việc BHXH</button>
+    <button data-chat-q="Hướng dẫn xuất báo cáo ra Excel">Hỗ trợ Excel</button>
+    <button data-chat-q="Tra cứu lỗi HIS thường gặp khi thao tác">Tra cứu lỗi HIS</button>
+  </div>
+
+  </div></details><details class="section"><summary>Cấu hình hỗ trợ</summary><div class="body">
+  <label for="nav-mode">Cách chỉ đường</label>
+  <select id="nav-mode">
+    <option value="highlight">Highlight menu từng bước</option>
+    <option value="auto-open">Tự mở chức năng (chỉ bấm menu)</option>
+  </select>
+  <label for="nav-speed">Tốc độ Tự mở</label>
+  <select id="nav-speed">
+    <option value="slow">Chậm</option>
+    <option value="normal" selected>Vừa</option>
+    <option value="fast">Nhanh</option>
+  </select>
+  <p class="muted">Mỗi cấp menu hiện ô sáng và tam giác vàng trước khi bấm để anh/chị kịp theo dõi.</p>
+  <label class="check"><input type="checkbox" id="watch-popups"> Đọc popup Lỗi/Thông báo trên máy này (mặc định tắt)</label>
+  <p class="muted">Chỉ khi bạn bật, addon mới theo dõi popup và xử lý cục bộ. Popup không bao giờ tự gửi AI.</p>
+
+  </div></details><details class="section"><summary>AI hỗ trợ thêm</summary><div class="body">
+  <details id="ai-settings">
+    <summary>Cấu hình AI hỗ trợ thêm</summary>
+    <label for="ai-provider">Nhà cung cấp</label>
+    <select id="ai-provider">
+      <option value="">Tắt AI</option>
+      <option value="openai">OpenAI</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="claude">Anthropic Claude</option>
+      <option value="custom">API tương thích OpenAI (tùy chỉnh)</option>
+    </select>
+    <label for="ai-key">API key</label>
+    <input type="password" id="ai-key" autocomplete="off" placeholder="Chỉ lưu trên máy này">
+    <label for="ai-model">Model</label>
+    <input type="text" id="ai-model" placeholder="Để trống dùng mặc định">
+    <div id="ai-endpoint-row" style="display:none">
+      <label for="ai-endpoint">Endpoint</label>
+      <input type="text" id="ai-endpoint" placeholder="https://.../v1/chat/completions">
+    </div>
+    <label for="ai-mode">Chế độ</label>
+    <select id="ai-mode">
+      <option value="fallback">Chỉ khi kho kiến thức chưa có</option>
+      <option value="always">Luôn hỏi AI</option>
+    </select>
+    <p><button class="btn" id="ai-save">Lưu cấu hình AI</button></p>
+    <p class="muted">AI mặc định tắt. Mỗi lần hỏi AI bạn phải xem trước đúng nội dung, sửa/xóa phần nhạy cảm và xác nhận riêng lần đó; hủy thì không gửi. API key lưu trong bộ nhớ extension trên máy này, không phải két bí mật an toàn cho production. Có thể phát sinh chi phí của nhà cung cấp.</p>
+  </details>
+
+  </div></details><details class="section"><summary>Cập nhật addon</summary><div class="body">
+  <p class="muted" id="update-current"></p>
+  <label for="update-url">Link version.json (HTTPS)</label>
+  <input type="url" id="update-url" name="update-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/version.json">
+  <p class="muted">Chưa có link hosting thật thì để trống; addon sẽ không gọi mạng. Khi đã cấu hình, addon chỉ đọc file JSON này tối đa 1 lần mỗi 24 giờ, không gửi dữ liệu người dùng hay bệnh nhân.</p>
+  <div class="update-actions">
+    <button type="button" class="btn" id="update-save">Lưu link cập nhật</button>
+    <button type="button" class="btn btn-ghost" id="update-check-now">Kiểm tra ngay</button>
+  </div>
+  <p class="muted" id="update-status" aria-live="polite"></p>
+  </div></details><details class="section"><summary>Bản đồ menu HIS</summary><div class="body">
+  <p class="muted">File duy nhất ghi đường menu, route, tab, nhãn ô/nút đã khảo sát chỉ-đọc và danh sách chưa rõ/không thấy. Danh mục chung và Danh mục dược chỉ có tên menu; form khám chi tiết và các mục cần hồ sơ giả vẫn chưa thấy.</p>
+  <div class="update-actions">
+    <a class="btn btn-link" id="his-map-view" href="ban-do.html" target="_blank" rel="noopener noreferrer">Mở xem bản đồ</a>
+    <a class="btn btn-ghost btn-link" id="his-map-download" href="BAN-DO-MENU-HIS.md" download="BAN-DO-MENU-HIS.md">Tải file bản đồ</a>
+  </div>
+  </div></details>
+</div>
+
+<main>
+  <section id="update-banner" aria-labelledby="update-title" aria-live="polite" hidden>
+    <h2 id="update-title"></h2>
+    <p id="update-notes"></p>
+    <p id="update-meta" hidden></p>
+    <p class="muted">Tải ZIP, giải nén ghi đè đúng thư mục addon cũ, rồi vào chrome://extensions và bấm Reload. Không xóa thư mục cũ để giữ cài đặt.</p>
+    <div class="update-actions">
+      <a class="btn btn-link" id="update-download" href="#" target="_blank" rel="noopener noreferrer">Tải ZIP bản mới</a>
+      <button type="button" class="btn btn-ghost" id="update-later">Để sau</button>
+    </div>
+  </section>
+  <div id="chat-log">
+    <p class="chat-msg" id="chat-greeting"><b>His 4.0:</b> Xin chào, bạn cần hướng dẫn thao tác nào trên VNPT HIS?</p>
+  </div>
+  <div class="chat-tools">
+    <button id="btn-clear-chat" title="Xóa hội thoại">Xóa hội thoại</button>
+  </div>
+</main>
+
+<footer>
+  <label class="sr-only" for="chat-input">Câu hỏi thao tác HIS</label>
+  <textarea id="chat-input" name="chat-input" rows="1" autocomplete="off" placeholder="Nhập câu hỏi thao tác HIS…"></textarea>
+  <button id="chat-send" title="Gửi" aria-label="Gửi">&#10148;</button>
+</footer>
+
+<dialog id="ai-preview" aria-labelledby="ai-preview-title">
+  <h2 id="ai-preview-title">Xem trước nội dung gửi AI</h2>
+  <p class="muted">Nhà cung cấp: <b id="ai-preview-provider"></b>. Chỉ nội dung dưới đây (kèm chỉ dẫn hệ thống cố định) được gửi nếu bạn xác nhận. Không kèm tên đăng nhập, đường dẫn trang hay ngữ cảnh màn hình.</p>
+  <p id="ai-preview-warning" aria-live="polite"></p>
+  <label for="ai-preview-text">Nội dung sẽ gửi — bạn sửa hoặc xóa trực tiếp tại đây</label>
+  <textarea id="ai-preview-text" name="ai-preview-text" autocomplete="off"></textarea>
+  <details><summary>Chỉ dẫn hệ thống cố định gửi kèm</summary><p class="muted" id="ai-preview-system"></p></details>
+  <label class="check"><input type="checkbox" id="ai-preview-check"> Tôi đã đọc và nội dung không còn dữ liệu bệnh nhân/bí mật</label>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-ghost" id="ai-preview-cancel">Hủy, không gửi</button>
+    <button type="button" class="btn" id="ai-preview-send" disabled>Gửi lần này</button>
+  </div>
+</dialog>
+
+<script src="chatbot-kb.js"></script>
+<script src="chatbot-intents.js"></script>
+<script src="chatbot.js"></script>
+<script src="update-config.js"></script>
+<script src="update-check.js"></script>
+</body>
+</html>

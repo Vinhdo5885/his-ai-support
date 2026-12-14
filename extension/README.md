@@ -1,0 +1,99 @@
+# His 4.0 Chatbox Support — v1.3.6 (bản kiểm tra)
+
+Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, kho kiến thức nội bộ 534 mục, bản đồ 101 chức năng, Highlight menu từng bước.
+
+> Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
+
+## Mới ở v1.3.4 — bản đồ menu HIS trong addon
+
+- `BAN-DO-MENU-HIS.md` là file bản đồ duy nhất đi kèm source: đường menu cha-con, route sạch, tab, nhãn ô/nút kể cả mờ, cột đã nhìn thấy và Phần J danh sách chưa rõ/không thấy.
+- Mở từ Cấu hình > Bản đồ menu HIS > Mở xem bản đồ, hoặc bấm Tải file bản đồ.
+- Danh mục chung (22) và Danh mục dược (20) chỉ ghi tên menu theo yêu cầu người dùng. Quản trị hệ thống đã mở 11/11 lá; Hồ Sơ Bệnh Án mở 9/9 nhưng cả 9 trang trắng/xám nên chỉ có tên + route. Form khám chi tiết, form cần hồ sơ/phiếu giả, tham số 73+164 báo cáo và validation vẫn chưa khảo sát — không coi bản đồ là đầy đủ chi tiết form.
+
+## Mới ở v1.3.3 — thông báo bản mới và tải ZIP
+
+- Từ v1.3.6, `UPDATE_MANIFEST_URL` trỏ tới `version.json` của kho GitHub công khai; người dùng vẫn có thể dán link HTTPS khác trong Cấu hình > Cập nhật addon để ghi đè.
+- File mẫu `version.example.json` gồm `version`, `zipUrl`, `notes`, `publishedAt`, `sha256` tùy chọn. ZIP và JSON phải là HTTPS.
+- Khi đã cấu hình, mở panel chỉ kiểm tra tối đa 1 lần/24 giờ; có nút Kiểm tra ngay. Chỉ GET JSON, không gửi dữ liệu người dùng/bệnh nhân. Quyền đọc được xin riêng cho đúng origin đã cấu hình qua optional host permission.
+- Có bản mới thì hiện banner, ghi chú dạng chữ thuần, nút Tải ZIP và Để sau. Người dùng giải nén ghi đè đúng thư mục cũ rồi bấm Reload trong `chrome://extensions`; Chrome ngoài Web Store không tự cài bản mới.
+- ZIP kho có thư mục `extension/`; khi cập nhật chỉ ghi đè nội dung thư mục này vào thư mục addon cũ.
+
+## Mới ở v1.3.2 — menu cha và menu con trùng tên
+
+- Video kiểm tra thật 14/12/2026: "Ngoại trú" mở dropdown; "Tiếp nhận khám bệnh" trong đó là menu CHA có mũi tên, di chuột vào mới hiện menu con bên phải gồm mục lá cũng tên "Tiếp nhận khám bệnh" và "Import Bệnh nhân hợp đồng". Người dùng nhấn mạnh: cấp 3 là menu con của menu trước.
+- Highlight/Tự mở đi đủ 3 cấp: 1/3 Ngoại trú → 2/3 Tiếp nhận khám bệnh ▸ (menu cha) → 3/3 Tiếp nhận khám bệnh (menu con). Timeline và nhãn trên trang phân biệt rõ cha/con.
+- Cấp sau CHỈ tìm bên trong đúng menu con mà cấp trước mở ra (quan hệ DOM cha-con, aria-controls/owns, hoặc overlay mới hiện sau hover đúng cha), không tìm lại toàn trang theo tên, không lấy phần tử đầu tiên trùng chữ, loại tab/nội dung trang. Cấp cha phải có submenu khi tên lặp; mục lá là mục không submenu trong menu con, đối chiếu thêm href/route nếu có.
+- Menu mở bằng hover: addon phát pointer/mouse hover + focus, chờ menu con hiện và giữ chuỗi menu cha mở; Highlight sang cấp khi người dùng đưa chuột vào menu cha, không bắt bấm cha. Tự mở chỉ bấm menu cha khi hover chưa mở được menu con.
+- Không phân biệt chắc chắn thì dừng tại cấp đó, timeline báo "chưa thấy chắc chắn, đã dừng"; không bấm đoán, không fallback đổi URL, không nút nghiệp vụ. Cơ chế áp dụng chung cho mọi đường menu có tên lặp.
+- Mới đạt test DOM giả mô phỏng video; selector trên HIS thật vẫn cần kiểm tra lại bằng bản này.
+
+## v1.3.1 — nhịp Tự mở nhanh hơn
+
+- Người dùng thử v1.3.0 và phản hồi nhịp Vừa cũ (hiện 750 ms + chờ 400 ms/cấp) còn chậm. v1.3.1 chỉ chỉnh nhịp điều hướng Tự mở và số phiên bản; không đổi câu trả lời, kho kiến thức hay khóa popup/AI.
+- Bấm Highlight/Tự mở không thêm bong bóng chat trạng thái nữa; ngay dưới nút là timeline gọn theo số cấp menu thật (ví dụ 1/3 → 2/3 → 3/3), có chấm mốc, tên cấp đang làm, cấp xong có dấu ✓ và một dòng trạng thái ngắn. Dừng/chưa thấy menu thì timeline dừng ở cấp hiện tại. Ảnh kiểm tra thật v1.3.0 cho thấy Tự mở Tiếp nhận chưa chắc chắn qua menu và addon đã chuyển Highlight — selector HIS thật chưa được coi là đạt.
+- Chatbox tự nhận biết câu Hướng dẫn thao tác hay Xử lý lỗi từ ý định và dấu hiệu câu, không phải chọn tab/chế độ; thẻ có nhãn nhỏ, câu mơ hồ thật sự mới hỏi hai nút một chạm, nhận diện sai thì bấm nút đổi loại trong thẻ.
+- **Vừa (mặc định): hiện ô Highlight + tam giác vàng ! 450 ms, bấm, chờ tối thiểu 200 ms** rồi chờ menu tiếp theo xuất hiện (timeout an toàn như cũ). Chậm: 750 + 400 ms/cấp. Nhanh: 250 + 120 ms/cấp.
+
+## Trả lời theo từng bước (từ v1.3.0)
+
+- Đọc HDSD Tiếp nhận bệnh nhân H004001 và thiết lập 56 ý định: tiếp nhận mới/cũ, BHYT, phòng, lưu, gọi số, lịch hẹn, lịch bác sĩ, khung giờ, import, gói KCB, ký số, in phiếu, hậu tiếp nhận, sinh tồn, phiếu chỉ định, hành chính, lỗi thường gặp và kết ca.
+- Chatbot mở đầu “Để …, anh/chị làm như sau:” rồi Bước 1, Bước 2… (3–7 bước), tối đa một lưu ý ngắn. Không đổ đoạn tài liệu dài; kho cũ chỉ là dự phòng ngắn.
+- Hiểu câu không dấu, viết tắt BN và sai nhẹ. Câu mơ hồ như chỉ gõ “import” sẽ hỏi lại chế độ.
+- Câu có menu xác định có nút điều hướng: Highlight từng cấp với tam giác vàng !, hoặc Tự mở theo cài đặt. Chỉ bấm menu, không bấm Lưu/Xóa/nút nghiệp vụ, không tự đổi URL.
+- **Nhịp Tự mở:** Chậm hiện 750 ms + chờ 400 ms/cấp; **Vừa (mặc định) hiện 450 ms + chờ 200 ms/cấp**; Nhanh hiện 250 ms + chờ 120 ms/cấp. Mỗi cấp sáng ô và hiện tam giác trước khi bấm, có nút Dừng điều hướng. Highlight thủ công chỉ sang bước khi anh/chị tự bấm.
+- Đang ở đúng màn hình thì chatbot nói rõ và chỉ tiếp bước nhập. Không thấy menu thì báo rõ, vẫn giữ hướng dẫn chữ.
+- Xung đột đã ghi nhận: HDSD mô tả Đăng ký lịch khám là lịch bác sĩ và khung giờ dạng mẫu sáng/chiều; giao diện khảo sát 14/12/2026 hiện danh sách lịch hẹn bệnh nhân và khung giờ theo phòng/bác sĩ/thứ. Addon ưu tiên nhãn giao diện đã thấy và cảnh báo dừng nếu màn hình lịch bác sĩ không khớp.
+
+Câu hỏi mẫu để kiểm tra: “hướng dẫn cách nhập tiếp nhận”, “nhap tiep nhan”, “thẻ BHYT hết hạn”, “tiếp nhận từ lịch hẹn”, “import”, “import hẹn khám”, “đổi phòng khám”, “nhập chỉ số sinh tồn”, “không in được phiếu”, “thiết lập khung giờ khám”.
+
+## Thay đổi an toàn giữ từ v1.2.0
+
+- **Biểu tượng chú ý khi Highlight:** tam giác vàng bo góc, viền đen dày, dấu **!** đen ở giữa (SVG tự vẽ, nền trong suốt) ở góc ô đang sáng. Biểu tượng không chặn chuột, bám theo khi cuộn/đổi kích thước, tự tránh mép màn hình, biến mất khi sang bước/dừng, và không nhấp nháy nếu máy bật giảm chuyển động.
+- **Popup mặc định TẮT.** Chỉ khi bạn bật trong Cấu hình, addon mới theo dõi popup và xử lý cục bộ trên máy. Popup không bao giờ tự gửi AI.
+- **AI mặc định tắt, xác nhận từng lần.** Mọi lần hỏi AI đều hiện hộp xem trước đúng nội dung sẽ gửi và nhà cung cấp; bạn sửa/xóa trực tiếp, tick xác nhận rồi mới gửi. Bấm Hủy thì không gửi gì. Không kèm tên đăng nhập, đường dẫn trang hay ngữ cảnh màn hình ngoài nội dung bạn thấy.
+- Bộ lọc tự ẩn dấu hiệu nhạy cảm (email, dãy số dài, mã dài, ngày tháng, giá trị sau nhãn như Họ tên/CCCD/Chẩn đoán, token/mật khẩu). **Bộ lọc không bảo đảm bắt hết** — bước đọc lại ở hộp xem trước là bắt buộc.
+- Gemini API key gửi bằng header, không nằm trong địa chỉ URL. Endpoint tùy chỉnh phải là HTTPS và phải được bạn cấp quyền mới lưu. API key không hiện lại trong ô cấu hình; chọn “Tắt AI” rồi lưu để xóa key.
+- **Giới hạn API key:** key vẫn lưu trong bộ nhớ extension (`chrome.storage.local`) trên máy của bạn. Đây không phải két bí mật an toàn cho production; bản chính thức cần quyết định backend/IAM riêng.
+- Sửa lỗi nhớ lựa chọn Tự mở/Highlight; giao diện hiện đúng phiên bản và trạng thái tab HIS thật.
+- Tự mở chỉ bấm phần tử trong vùng menu/điều hướng, không bấm nút nghiệp vụ, và **không tự đổi địa chỉ trang** khi không tìm thấy menu — addon báo rồi chuyển sang Highlight.
+- Không còn đọc tên đăng nhập. Bỏ nội dung cũ QL Người dùng/reset mật khẩu/thêm nhóm khỏi đường trả lời. Bỏ `logo.png` không dùng; thu hẹp tài nguyên web-accessible còn trang chat và icon nút nổi.
+- Không thêm Google Drive, backend, embedding RAG hay Human Review trong đợt này.
+
+## Cài bản kiểm tra (từng bước)
+
+1. Giải nén file ZIP vào một thư mục riêng, hoặc mở thư mục `extension` nếu tải từ GitHub. Mở thư mục và kiểm tra thấy file `manifest.json` nằm ngay trong thư mục đó.
+2. Mở Chrome, gõ `chrome://extensions` vào thanh địa chỉ rồi nhấn Enter.
+3. Bật **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
+4. Nếu đang có bản His 4.0 cũ, tắt bản cũ trước để tránh hai addon cùng chạy trên HIS.
+5. Bấm **Load unpacked** (Tải tiện ích đã giải nén), chọn đúng thư mục ở bước 1.
+6. Kiểm tra thẻ addon hiện **His 4.0 Chatbox Support 1.3.6**.
+7. Mở lại trang VNPT HIS và tải lại trang một lần (tab cũ có thể còn chạy code cũ).
+
+## Checklist kiểm tra ngắn
+
+- [ ] Header chat hiện v1.3.6 và trạng thái tab HIS đúng thực tế.
+- [ ] Hỏi một câu có nút điều hướng, chọn Highlight: ô cam sáng có tam giác vàng dấu ! ở góc, vẫn bấm được menu bên dưới.
+- [ ] Cuộn trang: biểu tượng bám theo ô; bấm mục thì sang bước tiếp; bấm “Dừng chỉ đường” thì biểu tượng biến mất.
+- [ ] Menu sát mép phải/trên màn hình: biểu tượng không bị cắt mất.
+- [ ] Đổi Cách chỉ đường sang Tự mở rồi đóng/mở lại panel: lựa chọn vẫn được nhớ.
+- [ ] Popup: mặc định tắt; bật lên mới đọc popup và chỉ hướng dẫn cục bộ.
+- [ ] Nếu thử AI bằng câu hỏi giả, không có dữ liệu bệnh nhân: hộp xem trước hiện đúng nội dung; bấm Hủy thì không gửi.
+- [ ] Hỏi “hướng dẫn cách nhập tiếp nhận”: đúng 5 bước ngắn, có nút điều hướng.
+- [ ] Highlight tiếp nhận: 1/3 Ngoại trú, 2/3 Tiếp nhận khám bệnh ▸ (cha), đưa chuột vào cha thì 3/3 sáng đúng Tiếp nhận khám bệnh trong menu con bên phải.
+- [ ] Tự mở tiếp nhận: bấm đúng mục lá trong menu con, không bấm nhầm menu cha/tab.
+- [ ] Tự mở ở tốc độ Vừa: mỗi cấp sáng ô + tam giác trước khi bấm, nhịp nhanh hơn v1.3.0; bấm Dừng điều hướng thì dừng.
+- [ ] Nút chat nổi và Side Panel đều mở được.
+
+Ghi lại bước nào sai, tên chức năng/menu và ảnh màn hình đã che dữ liệu bệnh nhân để phản hồi tiếp.
+
+## An toàn dữ liệu
+
+Addon không đọc cookie, mật khẩu, session token hay giá trị trường nhập. Phân tích màn hình/form chỉ chạy khi bạn bấm nút hoặc hỏi, và chỉ lấy cấu trúc/nhãn. Không nhập dữ liệu bệnh nhân vào câu hỏi AI.
+
+### Đọc ngữ cảnh lỗi khi người dùng nhắn lỗi (v1.3.1)
+
+- Chỉ khi người dùng tự nhắn câu được phân loại là lỗi (kể cả chỉ "lỗi"), chatbox mới đọc ngay lúc đó theo allowlist hẹp: popup/alert/toast lỗi đang hiện, thông báo validation, NHÃN trường bị đánh dấu lỗi, tên màn hình và route đã bỏ query/hash/định danh. Câu hướng dẫn không kích hoạt; không có watcher nền mới.
+- Không đọc toàn bộ trang, dòng/bảng bệnh nhân, giá trị input/form, cookie, storage hay token. Ngữ cảnh xử lý cục bộ, không lưu lịch sử/storage, không gửi AI.
+- Thông báo được làm sạch trước khi hiện (dãy số/mã dài, email, ngày tháng, token/mật khẩu, giá trị sau nhãn nhạy cảm); bộ lọc không bảo đảm bắt hết mọi dữ liệu không theo mẫu.
+- Không thấy popup hoặc không khớp kho thì nói rõ chưa đủ thông tin, xin giữ nguyên popup rồi nhắn "lỗi" lại hoặc gõ thông báo đã che; không bịa nguyên nhân. Popup đã tắt thì không đọc được.
+- Selector popup/validation trên HIS thật vẫn cần kiểm tra thực tế; mới đạt DOM giả.

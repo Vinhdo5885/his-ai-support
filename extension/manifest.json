@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "His 4.0 Chatbox Support",
+  "version": "1.3.6",
+  "description": "Bản kiểm tra: hướng dẫn Tiếp nhận theo từng bước, điều hướng đúng menu cha-con, bản đồ menu HIS và kiểm tra bản mới trên GitHub.",
+  "permissions": [
+    "sidePanel",
+    "tabs",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Mở His 4.0 Chatbox Support"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "host_permissions": [
+    "https://*.vnpthis.vn/*",
+    "https://api.openai.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.vnpthis.vn/*"
+      ],
+      "js": [
+        "highlight.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidepanel.html",
+        "icon.svg"
+      ],
+      "matches": [
+        "https://*.vnpthis.vn/*"
+      ]
+    }
+  ]
+}

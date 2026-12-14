@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản đồ menu HIS</title>
+<style>
+  :root{color-scheme:light;--navy:#17365d;--border:#cbd5e1;--muted:#526174}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17202b;background:#f6f8fb}
+  header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--border);padding:14px 20px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;color:var(--navy);text-wrap:balance} p{margin:4px 0 0;color:var(--muted)}
+  a{color:#0b5cad;font-weight:600;touch-action:manipulation} a:hover{color:#083f78}
+  a:focus-visible{outline:2px solid #0b5cad;outline-offset:2px}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  pre{margin:0;background:#fff;border:1px solid var(--border);border-radius:12px;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+  @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Bản đồ menu HIS</h1><p>Chỉ nhãn giao diện và route sạch; xem Phần J để biết mục chưa rõ/không thấy.</p></div>
+  <a href="BAN-DO-MENU-HIS.md" download="BAN-DO-MENU-HIS.md">Tải file bản đồ</a>
+</header>
+<main><pre id="map" aria-live="polite">Đang mở bản đồ…</pre></main>
+<script src="ban-do.js"></script>
+</body>
+</html>
