@@ -1,6 +1,6 @@
 {
-  "version": "1.3.8",
+  "version": "1.3.9",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Thêm Bệnh án dài ngày và Cập nhật dữ liệu XML sau duyệt bảo hiểm kèm FAQ 30 câu; giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-14T22:45:00+07:00"
+  "notes": "Bỏ 5 mục chỉ dẫn trùng sau rà soát dữ liệu; giữ đủ 88 ý định, 534 mục kho và 101 menu. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
+  "publishedAt": "2026-12-14T22:55:00+07:00"
 }

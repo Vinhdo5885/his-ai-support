@@ -1,6 +1,6 @@
 # HIS AI Support — Blueprint dự án
 
-> Phiên bản addon hiện tại: **1.3.8-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
+> Phiên bản addon hiện tại: **1.3.9-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -147,6 +147,8 @@ Không xóa thư mục cũ trước khi ghi đè nếu muốn giữ vị trí c�
 ### Thêm kho kiến thức hoặc menu
 
 - Giữ nguồn, ngày và phạm vi của từng mục; kiểm trùng trước khi thêm.
+- **Quy tắc chống trùng cố định:** trước khi thêm dữ liệu phải kiểm trùng trên cả ý định, kho dự phòng, mục chọn lọc/chỉ dẫn và menu/route, theo chuẩn hóa không dấu (chữ thường, bỏ dấu tiếng Việt/dấu câu, gộp khoảng trắng; xét riêng bản bỏ số mục đầu câu) + cùng ý định/câu hỏi + nội dung. Trùng nguyên văn/chuẩn hóa, trùng tiêu đề và nội dung, hoặc đã được ý định ưu tiên bao phủ hoàn toàn thì **bỏ qua**, không nạp lại. Gần trùng nhưng còn điều kiện, cảnh báo, giới hạn, tham số, nút/menu hay chức năng riêng thì giữ, hoặc gộp phần khác biệt vào bản chính rồi mới bỏ bản trùng. Chỉ thêm phần mới khác biệt và ghi `docs/BAO-CAO-TRUNG-DU-LIEU.md` (số trước/sau, mục bỏ, lý do, bản giữ, nhóm gần trùng được giữ). Route trùng tên nhưng khác cha-con/route không phải trùng; FAQ và quy trình cùng chủ đề nhưng khác câu hỏi/chi tiết không tự xóa. Tài liệu nguồn trong `docs/` không xóa chỉ vì đã chuyển thành ý định; runtime không nạp trùng bản nguồn.
+- Rà trùng 14/12/2026 (v1.3.9): 88 ý định, 534 mục kho, 101 menu giữ nguyên; mục chọn lọc/chỉ dẫn 48 → 43. Xem `docs/BAO-CAO-TRUNG-DU-LIEU.md`.
 - Không đưa cấu hình/quản trị/tài khoản vào câu trả lời người dùng cuối nếu ngoài phạm vi.
 - Route phải bỏ query, hash và định danh. Không ghi giá trị cấu hình/xác thực.
 - Cập nhật `docs/BAN-DO-MENU-HIS.md` và bản sao trong `extension/` cùng một đợt.

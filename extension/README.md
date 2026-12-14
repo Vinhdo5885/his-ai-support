@@ -1,8 +1,12 @@
-# His 4.0 Chatbox Support — v1.3.8 (bản kiểm tra)
+# His 4.0 Chatbox Support — v1.3.9 (bản kiểm tra)
 
 Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, kho kiến thức nội bộ 534 mục, bản đồ 101 chức năng, Highlight menu từng bước.
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
+
+## Mới ở v1.3.9 — Bỏ dữ liệu trùng
+
+Rà 88 ý định, 534 mục kho dự phòng, 48 mục chọn lọc/chỉ dẫn và 101 chức năng menu: chỉ bỏ 5 mục chỉ dẫn tài liệu đã được nội dung ưu tiên/chi tiết bao phủ; không bỏ mục kho nào vì không có mục trùng nguyên văn và các nhóm gần trùng còn khác chức năng/chi tiết. Chi tiết ở `docs/BAO-CAO-TRUNG-DU-LIEU.md` trong kho GitHub.
 
 ## Mới ở v1.3.8 — Cập nhật dữ liệu XML sau duyệt bảo hiểm
 
@@ -76,12 +80,12 @@ Câu hỏi mẫu để kiểm tra: “hướng dẫn cách nhập tiếp nhận�
 3. Bật **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
 4. Nếu đang có bản His 4.0 cũ, tắt bản cũ trước để tránh hai addon cùng chạy trên HIS.
 5. Bấm **Load unpacked** (Tải tiện ích đã giải nén), chọn đúng thư mục ở bước 1.
-6. Kiểm tra thẻ addon hiện **His 4.0 Chatbox Support 1.3.8**.
+6. Kiểm tra thẻ addon hiện **His 4.0 Chatbox Support 1.3.9**.
 7. Mở lại trang VNPT HIS và tải lại trang một lần (tab cũ có thể còn chạy code cũ).
 
 ## Checklist kiểm tra ngắn
 
-- [ ] Header chat hiện v1.3.8 và trạng thái tab HIS đúng thực tế.
+- [ ] Header chat hiện v1.3.9 và trạng thái tab HIS đúng thực tế.
 - [ ] Hỏi một câu có nút điều hướng, chọn Highlight: ô cam sáng có tam giác vàng dấu ! ở góc, vẫn bấm được menu bên dưới.
 - [ ] Cuộn trang: biểu tượng bám theo ô; bấm mục thì sang bước tiếp; bấm “Dừng chỉ đường” thì biểu tượng biến mất.
 - [ ] Menu sát mép phải/trên màn hình: biểu tượng không bị cắt mất.
