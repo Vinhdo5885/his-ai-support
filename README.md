@@ -1,6 +1,6 @@
 # HIS AI Support — Blueprint dự án
 
-> Phiên bản addon hiện tại: **1.3.7-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
+> Phiên bản addon hiện tại: **1.3.8-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -20,7 +20,7 @@ Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu h�
 ### Đã làm trong code
 
 - Chrome Manifest V3, Side Panel và nút chat nổi trên `https://*.vnpthis.vn/*`.
-- 65 ý định trả lời 3–7 bước: 56 Tiếp nhận/tình huống liên quan và 9 Bệnh án dài ngày (BADN) từ `docs/QUY-TRINH-BENH-AN-DAI-NGAY.md` — tạo mới, liên kết lần tái khám, gỡ lần khám gắn nhầm, đóng, bàn giao cuối năm, không thấy nút Mở BADN, hỏi mơ hồ và thao tác ngoài tài liệu. Thao tác BADN không có trong tài liệu (ví dụ xóa BADN, sửa ngày đã đóng) trả lời chưa có trong Knowledge Base; gỡ lần khám không biến thành xóa. Điều hướng BADN chỉ tới menu đã xác minh Ngoại trú → Khám bệnh; addon không chọn bệnh nhân, không bấm Mở BADN/Lưu/Đồng ý/Đóng/Ký.
+- 88 ý định: 56 Tiếp nhận/tình huống liên quan, 9 Bệnh án dài ngày (BADN) và 23 Cập nhật dữ liệu XML sau duyệt bảo hiểm (quy trình 8 phần + FAQ 30 câu, `docs/QUY-TRINH-CAP-NHAT-XML-SAU-DUYET-BAO-HIEM.md` và `docs/FAQ-CAP-NHAT-DU-LIEU-XML.md`; điều hướng chỉ tới Viện phí và bảo hiểm → Duyệt bảo hiểm đã xác minh, không chọn hồ sơ, không bấm Cập nhật XML/Sửa/Lưu/gửi BHXH; khôi phục đã lưu sai, sửa sau gửi BHXH, mở khóa cột, cấp quyền và lỗi hệ thống trả lời đúng giới hạn tài liệu). BADN từ `docs/QUY-TRINH-BENH-AN-DAI-NGAY.md` — tạo mới, liên kết lần tái khám, gỡ lần khám gắn nhầm, đóng, bàn giao cuối năm, không thấy nút Mở BADN, hỏi mơ hồ và thao tác ngoài tài liệu. Thao tác BADN không có trong tài liệu (ví dụ xóa BADN, sửa ngày đã đóng) trả lời chưa có trong Knowledge Base; gỡ lần khám không biến thành xóa. Điều hướng BADN chỉ tới menu đã xác minh Ngoại trú → Khám bệnh; addon không chọn bệnh nhân, không bấm Mở BADN/Lưu/Đồng ý/Đóng/Ký.
 - Kho kiến thức dự phòng 534 mục và bản đồ điều hướng cũ 101 chức năng.
 - Highlight từng cấp menu với tam giác vàng dấu `!`; Tự mở chỉ bấm vùng menu/điều hướng.
 - Xử lý menu cha-con trùng tên: cấp sau chỉ tìm trong menu con cấp trước mở ra; mơ hồ thì dừng, không bấm đoán, không đổi URL dự phòng.
@@ -52,7 +52,7 @@ Ngoài phạm vi hiện tại: quản trị tài khoản/phân quyền, cấu h�
 Người dùng
   │
   ├─ Side Panel (extension/sidepanel.html)
-  │    ├─ chatbot-intents.js  65 ý định và bước trả lời
+  │    ├─ chatbot-intents.js  88 ý định và bước trả lời
   │    ├─ chatbot-kb.js       534 mục dự phòng
   │    ├─ chatbot.js          phân loại, tìm kiếm, thẻ trả lời, AI tùy chọn
   │    ├─ update-config.js    địa chỉ version.json mặc định
@@ -82,7 +82,7 @@ Luồng dữ liệu chính:
 | `background.js` | Service worker mở Side Panel |
 | `sidepanel.html` | Giao diện chat, cài đặt, cập nhật, bản đồ và CSS |
 | `chatbot.js` | Logic chat, tìm kiếm, phân loại, điều hướng, popup và AI tùy chọn |
-| `chatbot-intents.js` | 65 ý định có bước, đường menu và lưu ý |
+| `chatbot-intents.js` | 88 ý định có bước, đường menu và lưu ý |
 | `chatbot-kb.js` | `CHATBOT_DOCS`, 534 mục kho dự phòng |
 | `highlight.js` | Content script HIS: nút nổi, menu cha-con, Highlight/Tự mở, ngữ cảnh lỗi hẹp |
 | `ban-do.html`, `ban-do.js` | Mở xem bản đồ menu đi kèm |
@@ -105,6 +105,8 @@ docs/
   KHAO-SAT-NGOAI-TRU-HIS-2026-12-14.md
   TONG-HOP-HD-NGHIEP-VU-HIS4-NOTEBOOKLM.md
   QUY-TRINH-BENH-AN-DAI-NGAY.md
+  QUY-TRINH-CAP-NHAT-XML-SAU-DUYET-BAO-HIEM.md
+  FAQ-CAP-NHAT-DU-LIEU-XML.md
 ```
 
 Tài liệu NotebookLM là tổng hợp nghiệp vụ nháp, thiếu tên menu/nút thật ở nhiều phần; không được biến thẳng thành bước bấm nếu chưa đối chiếu giao diện hoặc tài liệu chính thức. Kho không chứa tài liệu gốc do người dùng tải lên, file dự án nội bộ, khóa bí mật hay dữ liệu bệnh nhân.
@@ -180,7 +182,7 @@ Các mục ở phần này là đề xuất. Không tự biến đề xuất, gi
 ## 10. Danh sách kiểm tra trước mỗi bản phát hành
 
 - [ ] Cú pháp JavaScript và JSON hợp lệ.
-- [ ] 65 ý định, 534 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
+- [ ] 88 ý định, 534 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
 - [ ] Quét khóa bí mật, dữ liệu bệnh nhân, email/số điện thoại và đường dẫn cá nhân.
 - [ ] `manifest.json`, giao diện, README và `version.json` cùng phiên bản.
 - [ ] ZIP tải về có `extension/manifest.json` đúng phiên bản.

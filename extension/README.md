@@ -1,8 +1,13 @@
-# His 4.0 Chatbox Support — v1.3.7 (bản kiểm tra)
+# His 4.0 Chatbox Support — v1.3.8 (bản kiểm tra)
 
 Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, kho kiến thức nội bộ 534 mục, bản đồ 101 chức năng, Highlight menu từng bước.
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
+
+## Mới ở v1.3.8 — Cập nhật dữ liệu XML sau duyệt bảo hiểm
+
+- Thêm 23 ý định XML (tổng 88) từ quy trình 8 phần và FAQ 30 câu chủ dự án cung cấp 14/12/2026: mở chức năng, chọn bảng/hồ sơ/cột/dòng, Bảng 2/3 theo mã, cảnh báo đồng bộ xanh/vàng, sửa/hủy ô, lưu và bản ghi thất bại, Log, thao tác tránh khi chưa lưu, kiểm tra trước gửi BHXH và các lỗi thường gặp. Nguyên tắc: ưu tiên sửa ở nghiệp vụ gốc, chỉ sửa XML khi gấp/bất khả kháng.
+- Khôi phục dữ liệu đã lưu sai, sửa sau khi gửi BHXH, mở khóa cột không xuất hiện, cấp/sửa quyền và lỗi hệ thống/kết nối: trả lời đúng giới hạn tài liệu, không bịa. Điều hướng chỉ tới Viện phí và bảo hiểm → Duyệt bảo hiểm; addon không chọn hồ sơ, không bấm Cập nhật XML/Sửa/Lưu/gửi BHXH. Nút Cập nhật XML và drawer chưa khảo sát trên HIS thật.
 
 ## Mới ở v1.3.7 — Bệnh án dài ngày (BADN)
 
@@ -71,12 +76,12 @@ Câu hỏi mẫu để kiểm tra: “hướng dẫn cách nhập tiếp nhận�
 3. Bật **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
 4. Nếu đang có bản His 4.0 cũ, tắt bản cũ trước để tránh hai addon cùng chạy trên HIS.
 5. Bấm **Load unpacked** (Tải tiện ích đã giải nén), chọn đúng thư mục ở bước 1.
-6. Kiểm tra thẻ addon hiện **His 4.0 Chatbox Support 1.3.7**.
+6. Kiểm tra thẻ addon hiện **His 4.0 Chatbox Support 1.3.8**.
 7. Mở lại trang VNPT HIS và tải lại trang một lần (tab cũ có thể còn chạy code cũ).
 
 ## Checklist kiểm tra ngắn
 
-- [ ] Header chat hiện v1.3.7 và trạng thái tab HIS đúng thực tế.
+- [ ] Header chat hiện v1.3.8 và trạng thái tab HIS đúng thực tế.
 - [ ] Hỏi một câu có nút điều hướng, chọn Highlight: ô cam sáng có tam giác vàng dấu ! ở góc, vẫn bấm được menu bên dưới.
 - [ ] Cuộn trang: biểu tượng bám theo ô; bấm mục thì sang bước tiếp; bấm “Dừng chỉ đường” thì biểu tượng biến mất.
 - [ ] Menu sát mép phải/trên màn hình: biểu tượng không bị cắt mất.
