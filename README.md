@@ -76,6 +76,10 @@
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.3 (15/12/2026)
+
+- Sửa lỗi cây menu không đóng sau khi điều hướng tới form: dừng vòng hover giữ menu mở, nhả hover/focus khỏi menu cha, gửi Escape và bấm ra vùng trống để đóng dropdown; highlight ô bắt buộc và nút Lưu giữ nguyên.
+
 ### Bản 1.6.2 (15/12/2026)
 
 - Highlight đồng bộ màu vàng, viền ôm trọn nút menu, ô nhập và nút Lưu.

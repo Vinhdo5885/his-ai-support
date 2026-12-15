@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Highlight đồng bộ màu vàng, viền ôm trọn nút menu/ô nhập/nút Lưu, dấu ! cùng tông.",
-  "publishedAt": "2026-12-15T14:08:00+07:00"
+  "notes": "Sửa cây menu không đóng sau khi vào form: dừng hover giữ menu, nhả hover/focus và đóng dropdown, highlight form giữ nguyên.",
+  "publishedAt": "2026-12-15T14:25:00+07:00"
 }

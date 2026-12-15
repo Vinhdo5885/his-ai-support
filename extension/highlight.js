@@ -353,6 +353,39 @@
     navKeepTimer = setInterval(() => ctx.resolved.slice(0, index).forEach(hoverElement), 500);
   }
 
+
+  // Đóng cây menu sau khi tới form: dừng vòng hover giữ menu mở,
+  // nhả hover/focus khỏi các menu cha và bấm ra vùng trống của trang.
+  // Không bấm vào nút nghiệp vụ nào.
+  function closeMenus(resolved) {
+    if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
+    const leave = (el) => {
+      if (!el?.isConnected) return;
+      const rect = el.getBoundingClientRect();
+      const opts = { bubbles: true, cancelable: true, view: window,
+        clientX: rect.left + rect.width / 2, clientY: Math.max(5, rect.top - 5) };
+      for (const type of ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']) {
+        const Ctor = type.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent;
+        try { el.dispatchEvent(new Ctor(type, opts)); } catch (error) { /* bỏ qua */ }
+      }
+      try { el.blur?.(); } catch (error) { /* bỏ qua */ }
+    };
+    (resolved || []).slice().reverse().forEach(leave);
+    try { document.activeElement?.blur?.(); } catch (error) { /* bỏ qua */ }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    const x = Math.max(5, window.innerWidth - 30);
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      const Ctor = type.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent;
+      document.body.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: 5 }));
+    }
+    // Nhắc lại sau khi form ổn định, phòng menu mở lại do hover còn sót.
+    setTimeout(() => {
+      (resolved || []).slice().reverse().forEach(leave);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }, 600);
+  }
+
   async function showStep() {
     if (!state) return;
     const { path, index } = state;
@@ -360,8 +393,7 @@
       reportProgress(path.length, 'done');
       clearHighlight();
       showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 5, clientY: 5 }));
+      closeMenus(state.resolved);
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       state.waitingFor = null;
       return;
@@ -470,8 +502,7 @@
       reportProgress(path.length, 'done');
       clearHighlight();
       showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 5, clientY: 5 }));
+      closeMenus(ctx.resolved);
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       return { ok: true, steps: path.length, pace };
     } finally { if (autoNav === token) autoNav = null; if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; } }
