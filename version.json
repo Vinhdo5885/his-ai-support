@@ -1,6 +1,6 @@
 {
-  "version": "1.6.5",
+  "version": "1.6.6",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Học 4 dạng câu hỏi gợi ý: Hướng dẫn tôi X / Tôi làm X thế nào / Chức năng X ở đâu / Chỗ này bị sai chỉ tôi cách sửa.",
-  "publishedAt": "2026-12-15T15:05:00+07:00"
+  "notes": "Chỗ này bị sai: bot đọc trực tiếp màn hình HIS đang mở (chức năng, popup lỗi, trường bị đánh dấu, ô đang nhập), không xin ảnh chụp.",
+  "publishedAt": "2026-12-15T15:30:00+07:00"
 }

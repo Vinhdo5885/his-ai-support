@@ -1946,6 +1946,32 @@ async function askChatbot(question, options = {}) {
     appendChat('His 4.0', text);
     return;
   }
+  // "Chỗ này bị sai, chỉ tôi cách sửa": đọc trực tiếp màn hình HIS đang
+  // mở (chức năng, popup lỗi, trường bị đánh dấu, ô đang nhập), không
+  // xin ảnh chụp.
+  if (!options.forcedKind && /(cho nay bi sai|chi toi cach sua|cho nay sai|sai roi sua sao)/.test(qNorm)) {
+    const screen = await detectHisScreen();
+    const ctx = await readErrorContext();
+    const entry = screen?.entry || (ctx?.route ? matchMenuByRoute(ctx.route) : null);
+    const seen = [...(ctx?.popups || []), ...(ctx?.validation || [])];
+    let text = entry
+      ? `Tôi đọc trực tiếp màn hình của anh/chị: đang ở chức năng ${entry.title} (menu ${entry.menuPath.join(' → ')}).`
+      : 'Tôi chưa nhận diện được chức năng trên tab HIS đang mở.';
+    if (seen.length) text += `\nThông báo/lỗi đang hiện: “${seen[0]}”`;
+    if (ctx?.invalidLabels?.length) text += `\nTrường bị đánh dấu lỗi: ${ctx.invalidLabels.join(', ')}.`;
+    if (ctx?.focusedField?.label) text += `\nÔ đang nhập: ${ctx.focusedField.label}.`;
+    if (seen.length) {
+      const fix = chatbotAnswerDetailed(`${seen.join('. ')} ${entry?.title || ''}`, 'error');
+      if (fix && !fix.text.startsWith('Tôi chưa')) text += `\n${fix.text}`;
+      else text += '\nAnh/chị sửa đúng trường bị đánh dấu, kiểm tra các ô bắt buộc dấu * rồi thử lưu lại một lần; vẫn lỗi thì chụp popup gửi VNPT hỗ trợ kèm thao tác vừa làm.';
+    } else if (entry) {
+      text += '\nHiện tôi chưa thấy popup lỗi hay trường bị đánh dấu sai trên màn hình này. Anh/chị cho tôi biết chỗ nào đang sai (tên trường hoặc nút bấm không được), tôi chỉ cách sửa ngay tại chức năng này.';
+    } else {
+      text += ' Anh/chị mở tab VNPT HIS đã đăng nhập ở cửa sổ này, tải lại trang một lần rồi hỏi lại, tôi đọc màn hình và chỉ cách sửa.';
+    }
+    appendChat('His 4.0', text, entry ? { menuPath: entry.menuPath, route: entry.route } : {});
+    return;
+  }
   if (!options.forcedKind && /(man hinh nay|chuc nang nay|dang o dau|day la man hinh|man hinh gi|toi dang o)/.test(qNorm)) {
     const screen = hisCurrentScreen || await detectHisScreen();
     if (screen && screen.entry) {

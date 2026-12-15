@@ -76,6 +76,10 @@
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.6 (15/12/2026)
+
+- “Chỗ này bị sai, chỉ tôi cách sửa”: bot đọc trực tiếp màn hình HIS đang mở trên máy người dùng — chức năng hiện tại, popup lỗi, trường bị đánh dấu sai, ô đang nhập — rồi chỉ cách sửa tại chỗ, không xin ảnh chụp.
+
 ### Bản 1.6.5 (15/12/2026)
 
 - Học 4 dạng câu hỏi gợi ý trong bộ kiểm thử: “Hướng dẫn tôi X”, “Tôi làm X thế nào?”, “Chức năng X ở đâu?” đều hiểu là hỏi hướng dẫn chức năng X; “Chỗ này bị sai, chỉ tôi cách sửa” thì hỏi lại màn hình/ảnh lỗi thay vì đoán.
