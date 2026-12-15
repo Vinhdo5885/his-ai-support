@@ -58,6 +58,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Highlight theo bước hướng dẫn chi tiết: menu có dấu !, form nhập highlight xanh ô bắt buộc chưa nhập, nhập xong tự mất, đủ thì nút Lưu sáng.
 
+### Bản 1.5.5 (15/12/2026)
+
+- Nút Lưu bước tiếp theo highlight ngay cùng các ô nhập, không đợi nhập hết.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

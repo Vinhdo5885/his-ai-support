@@ -1,6 +1,6 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Highlight theo bước hướng dẫn chi tiết: menu dùng Highlight có dấu !, tới form nhập thì highlight xanh các ô bắt buộc chưa nhập (không dấu !), nhập ô nào mất highlight ô đó, đủ ô thì nút Lưu sáng xanh. Thông báo điều hướng tự đóng.",
-  "publishedAt": "2026-12-15T10:33:00+07:00"
+  "notes": "Nút Lưu bước 5 hiện highlight xanh ngay cùng lúc với các ô nhập bước 4, không đợi nhập hết.",
+  "publishedAt": "2026-12-15T10:36:00+07:00"
 }

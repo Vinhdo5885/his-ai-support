@@ -931,7 +931,7 @@
     });
     document.querySelectorAll('button,[role="button"]').forEach((b)=>{
       const t=(b.innerText||b.textContent||'').trim();
-      b.classList.toggle('his-form-next', remaining===0 && /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b));
+      b.classList.toggle('his-form-next', /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b));
     });
     return remaining;
   }
