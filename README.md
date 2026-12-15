@@ -40,6 +40,10 @@
 - Ghi nhận câu trả lời chưa đúng khi bấm "Không phải..."; xuất file góp ý trong Cài đặt để nạp kho `docs/FEEDBACK.md` trên Git.
 - Tiến trình chỉ đường ghi rõ "Điều hướng menu x/y", tách khỏi bước hướng dẫn thao tác.
 
+### Bản 1.5.1 (15/12/2026)
+
+- Câu hỏi chưa rõ: chatbot hỏi lại, đưa tối đa 3 mục gần nhất để người dùng bấm chọn đúng hướng dẫn cần thiết.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

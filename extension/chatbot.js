@@ -1407,7 +1407,8 @@ function chatbotAnswerDetailed(question, forcedKind) {
     if ((forcedKind || classifyQuestion(question, null)) === 'error') {
       return { kind: 'error', text: 'Tôi chưa có hướng dẫn lỗi này. Anh/chị gửi nguyên văn thông báo lỗi, đã che dữ liệu bệnh nhân, tôi kiểm tra tiếp.' };
     }
-    return { kind: 'guide', text: 'Tôi chưa có hướng dẫn cho câu này. Bạn thử hỏi cụ thể hơn về tiếp nhận bệnh nhân, luồng dược, quy trình HIS, khám ngoại trú, viện phí, cận lâm sàng, nội trú, BHYT hoặc EMR.' };
+    const clarify = [...new Set(results.filter((r)=>r.title).map((r)=>r.title))].slice(0,3);
+    return { kind: 'guide', clarify, text: clarify.length ? 'Câu hỏi chưa rõ, bạn muốn hướng dẫn đúng mục nào dưới đây? Bấm chọn một mục, tôi hướng dẫn chi tiết ngay.' : 'Câu hỏi chưa rõ. Bạn cho tôi biết thêm: bạn đang ở chức năng nào, muốn thao tác gì, hay đang gặp lỗi gì?' };
   }
   const kind = forcedKind || (admin && best.menuPath && /(o dau|vao dau|nam o|duong dan)/.test(q)
     ? 'guide' : classifyQuestion(question, null));
@@ -1636,6 +1637,13 @@ function appendChat(who, text, action) {
     progress.className = 'nav-progress';
     p.appendChild(progress);
     renderNavProgress({ progress }, action.completedPath, action.completedPath.length, 'done');
+  }
+  if (who !== 'Bạn' && Array.isArray(action?.clarify) && action.clarify.length) {
+    action.clarify.forEach((title) => {
+      const b = document.createElement('button'); b.type='button'; b.className='kind-switch'; b.textContent = title;
+      b.addEventListener('click', () => askChatbot(`Hướng dẫn ${title}`));
+      p.appendChild(b);
+    });
   }
   if (who !== 'Bạn' && action?.kind && action.question) {
     const sw = document.createElement('button');
