@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Vào đúng form menu tự tắt, highlight form nhập, nút Lưu bước 5 highlight xanh kèm dấu ! vàng.",
-  "publishedAt": "2026-12-15T11:39:00+07:00"
+  "notes": "Highlight ô nhập bắt buộc dấu * màu vàng; dấu ! giữ màu vàng như các bước menu.",
+  "publishedAt": "2026-12-15T14:06:00+07:00"
 }

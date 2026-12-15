@@ -920,7 +920,7 @@
   if (window.__hisChatbotFormHighlightInstalled) return;
   window.__hisChatbotFormHighlightInstalled = true;
   const style = document.createElement('style');
-  style.textContent = `.his-form-highlight{outline:3px solid #1971c2!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(25,113,194,.22)!important;border-radius:6px!important}
+  style.textContent = `.his-form-highlight{outline:3px solid #f5c400!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(245,196,0,.35)!important;background:rgba(255,235,150,.35)!important;border-radius:6px!important}
   .his-form-next{outline:3px solid #2b8a3e!important;outline-offset:2px!important;box-shadow:0 0 0 6px rgba(43,138,62,.25)!important;border-radius:6px!important}`;
   document.documentElement.appendChild(style);
   const visible=(el)=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
