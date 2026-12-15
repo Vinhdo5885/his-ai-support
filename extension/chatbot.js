@@ -1871,6 +1871,15 @@ async function askChatbot(question, options = {}) {
     if (adminFlow) { handleAdminFlow(adminFlow); return; }
   }
 
+
+  if (!options.forcedKind && /(kham benh|bac si.*kham|bac sy.*kham)/.test(qNorm) && /(thao tac|ntn|nhu the nao|lam sao|huong dan|roi|sau do|tiep theo)/.test(qNorm)) {
+    appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\nBước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\nBước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\nBước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\nBước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\nBước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\nBước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?');
+    return;
+  }
+  if (!options.forcedKind && /^(roi|sau do|tiep theo|the nao|ntn|lam sao)\b/.test(qNorm) && qNorm.split(/\s+/).length <= 6) {
+    appendChat('His 4.0', 'Câu hỏi chưa rõ, bạn muốn tôi hướng dẫn tiếp phần nào? Bạn chọn: tiếp nhận bệnh nhân, khám bệnh của bác sĩ, chỉ định CLS, kê thuốc, thu viện phí/BHYT, hay xử trí ra viện/hẹn khám?');
+    return;
+  }
   if (!options.forcedKind && /(trang thai.*(benh nhan|bn)|bn.*trang thai|cham do|cham cam|cham xanh|bieu tuong.*trang thai|ghi chu.*trang thai)/.test(qNorm)) {
     const screen = await detectHisScreen();
     const c = screen?.patientStatuses?.counts;

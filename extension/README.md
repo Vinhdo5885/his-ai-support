@@ -46,6 +46,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Câu hỏi chưa rõ: chatbot hỏi lại, đưa tối đa 3 mục gần nhất để người dùng bấm chọn đúng hướng dẫn cần thiết.
 
+### Bản 1.5.2 (15/12/2026)
+
+- Hiểu câu nối tiếp "rồi thao tác khám bệnh ntn" sau tiếp nhận; câu mơ hồ thì hỏi lại chọn phần cần hướng dẫn.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

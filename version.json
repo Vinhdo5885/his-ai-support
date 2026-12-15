@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Câu hỏi chưa rõ thì hỏi lại người dùng: đưa tối đa 3 mục gần nhất để bấm chọn, hoặc hỏi thêm chức năng/thao tác/lỗi đang gặp.",
-  "publishedAt": "2026-12-15T10:11:00+07:00"
+  "notes": "Hiểu câu nối tiếp sau tiếp nhận: \"rồi thao tác khám bệnh ntn\" trả quy trình bác sĩ khám bệnh và hỏi đang ở bước nào; câu nối tiếp mơ hồ thì hỏi lại chọn phần cần hướng dẫn.",
+  "publishedAt": "2026-12-15T10:21:00+07:00"
 }
