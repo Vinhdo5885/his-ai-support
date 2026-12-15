@@ -86,6 +86,11 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Kiểm thử offline 2.924 câu hỏi (4 dạng gợi ý × 731 chức năng): bổ sung chặn nội dung danh mục, quản lý nhân viên, quản lý kinh doanh, thiết lập đơn vị cho người dùng thường (chỉ mở trong Admin Authenticator); tăng tốc tra cứu kho kiến thức bằng cache bản không dấu.
 
+### Bản 1.6.7 (15/12/2026)
+
+- Chấm đầu dòng mỗi bước hướng dẫn: “• Bước 1: …”, “• Bước 2: …”.
+- Tăng tốc trả lời bằng cache bản không dấu của kho kiến thức.
+
 ### Bản 1.6.6 (15/12/2026)
 
 - “Chỗ này bị sai, chỉ tôi cách sửa”: bot đọc trực tiếp màn hình HIS đang mở trên máy người dùng — chức năng hiện tại, popup lỗi, trường bị đánh dấu sai, ô đang nhập — rồi chỉ cách sửa tại chỗ, không xin ảnh chụp.

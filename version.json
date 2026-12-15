@@ -1,6 +1,6 @@
 {
   "version": "1.6.7",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Kiểm thử 2.924 câu hỏi: chặn nội dung danh mục/quản lý nhân viên/kinh doanh cho người dùng thường; tăng tốc tra cứu kho kiến thức bằng cache.",
-  "publishedAt": "2026-12-15T16:20:00+07:00"
+  "notes": "Chấm đầu dòng mỗi bước hướng dẫn (• Bước 1: ...); tăng tốc trả lời bằng cache kho kiến thức.",
+  "publishedAt": "2026-12-15T16:25:00+07:00"
 }

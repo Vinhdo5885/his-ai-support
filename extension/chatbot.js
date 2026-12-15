@@ -1176,7 +1176,7 @@ function stepIntentText(intent, skipMenuSteps = 0) {
     : intentKind(intent) === 'error'
       ? `Dấu hiệu: ${intent.title}. Để ${intent.task}, anh/chị làm như sau:`
       : `Để ${intent.task}, anh/chị làm như sau:`;
-  let text = opening + '\n' + steps.map((step, i) => `Bước ${i + 1}. ${step}`).join('\n');
+  let text = opening + '\n' + steps.map((step, i) => `• Bước ${i + 1}: ${step}`).join('\n');
   if (intent.note) text += `\nLưu ý: ${intent.note}`;
   return text;
 }
@@ -1444,7 +1444,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
   }
   const short = shortKbParts(best);
   let text = [best.title, short.path ? `Đường dẫn: ${short.path}` : '', short.summary,
-    ...short.steps.map((step, i) => `Bước ${i + 1}. ${step}`)].filter(Boolean).join('\n');
+    ...short.steps.map((step, i) => `• Bước ${i + 1}: ${step}`)].filter(Boolean).join('\n');
   if (!short.steps.length) text += '\nAnh/chị hỏi cụ thể thao tác cần làm, tôi sẽ chỉ từng bước ngắn gọn.';
   if (best.source) text += `\nNguồn: ${best.source}.`;
   let menuPath = best.menuPath; let route = best.route;
@@ -1616,8 +1616,8 @@ function formatKbAnswer(best) {
   if (best.title) html += `<span class="ans-title">${escapeHtml(best.title)}</span>`;
   if (short.path) html += `<span class="ans-path">Đường dẫn: ${escapeHtml(short.path)}</span>`;
   if (short.summary) html += `<span class="ans-block">${escapeHtml(short.summary)}</span>`;
-  if (short.steps.length) html += '<span class="ans-head">Các bước thực hiện:</span><ol class="ans-steps">'
-    + short.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('') + '</ol>';
+  if (short.steps.length) html +=  '<span class="ans-head">Các bước thực hiện:</span><ul class="ans-steps">'
+    + short.steps.map((step, i) => `<li>Bước ${i + 1}: ${escapeHtml(step)}</li>`).join('') + '</ul>';
   else html += '<span class="ans-block">Anh/chị hỏi cụ thể thao tác cần làm, tôi sẽ chỉ từng bước ngắn gọn.</span>';
   if (best.source) html += `<span class="src">Nguồn: ${escapeHtml(best.source)}</span>`;
   return html;
@@ -1937,7 +1937,7 @@ async function askChatbot(question, options = {}) {
     }
   } catch (error) {}
   if (!options.forcedKind && /(kham benh|bac si.*kham|bac sy.*kham)/.test(qNorm) && /(thao tac|ntn|nhu the nao|lam sao|huong dan|roi|sau do|tiep theo)/.test(qNorm)) {
-    appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\nBước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\nBước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\nBước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\nBước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\nBước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\nBước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?');
+    appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\n• Bước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\n• Bước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\n• Bước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\n• Bước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\n• Bước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\n• Bước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?');
     return;
   }
   if (!options.forcedKind && /^(roi|sau do|tiep theo|the nao|ntn|lam sao)\b/.test(qNorm) && qNorm.split(/\s+/).length <= 6) {
