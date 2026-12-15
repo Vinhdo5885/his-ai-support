@@ -1,7 +1,9 @@
 const $ = (id) => document.getElementById(id);
 const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const lower = (value) => clean(value).toLocaleLowerCase('vi-VN');
-const noAccent = (value) => lower(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const ABBREVIATIONS = { bn:'benh nhan', cls:'can lam sang', bhyt:'bao hiem y te', bhxh:'bao hiem xa hoi', hddt:'hoa don dien tu', badn:'benh an dai ngay', ksk:'kham suc khoe', kcb:'kham chua benh', cdha:'chan doan hinh anh', tdcn:'tham do chuc nang', hsba:'ho so benh an', emr:'benh an dien tu', ds:'danh sach', hd:'huong dan', hdsd:'huong dan su dung', xml:'xml bao hiem', vpi:'vien phi', dv:'dich vu', xn:'xet nghiem', sa:'sieu am', ct:'cat lop vi tinh', mri:'cong huong tu' };
+const noAccent = (value) => lower(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+  .replace(/\b(bn|cls|bhyt|bhxh|hddt|badn|ksk|kcb|cdha|tdcn|hsba|emr|ds|hdsd|vpi|dv|xn|sa|ct|mri)\b/g, (m) => ABBREVIATIONS[m] || m);
 const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const CHATBOT_KB = [
@@ -1639,8 +1641,8 @@ function appendChat(who, text, action) {
     const sw = document.createElement('button');
     sw.type = 'button'; sw.className = 'kind-switch';
     sw.textContent = action.kind === 'error' ? 'Không phải, tôi cần cách thao tác' : 'Không phải, tôi đang gặp lỗi';
-    sw.addEventListener('click', () => askChatbot(action.question,
-      { forcedKind: action.kind === 'error' ? 'guide' : 'error', skipUser: true }));
+    sw.addEventListener('click', () => { recordFeedback({ type:'wrong-answer', question: action.question, kind: action.kind }); askChatbot(action.question,
+      { forcedKind: action.kind === 'error' ? 'guide' : 'error', skipUser: true }); });
     p.appendChild(sw);
   }
   log.appendChild(p);
@@ -1649,6 +1651,14 @@ function appendChat(who, text, action) {
 }
 
 
+async function recordFeedback(item) {
+  try {
+    const data = await chrome.storage.local.get('hisFeedback');
+    const list = Array.isArray(data.hisFeedback) ? data.hisFeedback : [];
+    list.push({ ...item, at: new Date().toISOString(), version: '1.5.0' });
+    await chrome.storage.local.set({ hisFeedback: list.slice(-500) });
+  } catch (error) { /* lưu góp ý là phụ, không chặn chat */ }
+}
 // Nhận diện màn hình HIS đang mở theo route + bản đồ menu.
 let hisCurrentScreen = null;
 function matchMenuByRoute(route) {
@@ -2332,6 +2342,14 @@ Hãy trả lời dựa trên thông tin trên, bổ sung giải thích dễ hi�
       button.disabled = false;
       button.textContent = 'Phân tích màn hình';
     }
+  });
+  const feedbackButton = document.getElementById('btn-feedback-export');
+  if (feedbackButton) feedbackButton.addEventListener('click', async () => {
+    const data = await chrome.storage.local.get('hisFeedback');
+    const list = Array.isArray(data.hisFeedback) ? data.hisFeedback : [];
+    const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'his-chatbot-gop-y.json'; a.click();
   });
   const clearButton = document.getElementById('btn-clear-chat');
   if (clearButton) {

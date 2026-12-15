@@ -36,6 +36,12 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Tiến trình chỉ đường ghi rõ "Điều hướng menu x/y" để phân biệt với các bước hướng dẫn thao tác.
 
+### Bản 1.5.0 (15/12/2026)
+
+- Đọc hiểu từ viết tắt (BN, CLS, BHYT, BHXH, HĐĐT, BADN, KSK, KCB, CDHA, TDCN, HSBA, EMR...) và câu hỏi không dấu.
+- Ghi nhận câu trả lời chưa đúng khi bấm "Không phải..."; xuất file góp ý trong Cài đặt để nạp kho `docs/FEEDBACK.md` trên Git.
+- Tiến trình chỉ đường ghi rõ "Điều hướng menu x/y", tách khỏi bước hướng dẫn thao tác.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.
