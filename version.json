@@ -1,6 +1,6 @@
 {
-  "version": "1.6.7",
+  "version": "1.6.8",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Chấm đầu dòng mỗi bước hướng dẫn (• Bước 1: ...); tăng tốc trả lời bằng cache kho kiến thức.",
-  "publishedAt": "2026-12-15T16:25:00+07:00"
+  "notes": "Gạch đầu dòng mỗi bước hướng dẫn: - Bước 1: ... - Bước 2: ...",
+  "publishedAt": "2026-12-15T16:30:00+07:00"
 }

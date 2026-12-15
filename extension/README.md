@@ -82,6 +82,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.8 (15/12/2026)
+
+- Gạch đầu dòng mỗi bước hướng dẫn theo mẫu “- Bước 1: …”, “- Bước 2: …”.
+
 ### Bản 1.6.7 (15/12/2026)
 
 - Kiểm thử offline 2.924 câu hỏi (4 dạng gợi ý × 731 chức năng): bổ sung chặn nội dung danh mục, quản lý nhân viên, quản lý kinh doanh, thiết lập đơn vị cho người dùng thường (chỉ mở trong Admin Authenticator); tăng tốc tra cứu kho kiến thức bằng cache bản không dấu.
