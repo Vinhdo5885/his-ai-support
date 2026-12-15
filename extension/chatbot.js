@@ -1196,15 +1196,27 @@ function truncateAtWord(text, max) {
 }
 // Dự phòng kho cũ: một ý chính + tối đa vài bước ngắn, không đổ tài liệu.
 function shortKbParts(best) {
-  let raw = scrubAnswerText(best.answer);
-  let path = '';
-  const pathMatch = raw.match(/Đường dẫn:\s*(.+?)(?=\s+(?:Màn hình:|Bước\s*\d|Mô tả tóm tắt:|$))/);
-  if (pathMatch) { path = pathMatch[1].trim().replace(/\.$/, ''); raw = raw.replace(pathMatch[0], ' '); }
-  raw = raw.replace(/Mô tả tóm tắt:\s*/g, '').replace(/Màn hình:\s*/g, '').trim();
-  const parts = raw.split(/Bước\s*\d+\s*:?\s*/);
-  const summary = truncateAtWord(splitSentences(parts[0] || '')[0] || '', 240);
-  const steps = parts.slice(1).map((x) => truncateAtWord(x, 180)).filter(Boolean).slice(0, 7);
-  return { path: truncateAtWord(path, 120), summary, steps };
+  let raw = scrubAnswerText(best.answer).replace(/\*\*/g, '');
+  // Cắt phần bảng/mô tả thành phần, chỉ giữ hướng dẫn thao tác.
+  raw = raw.split(/####\s*Mô tả các thành phần|Mô tả các thành phần trên chức năng/)[0];
+  raw = raw.replace(/#+/g, ' ').replace(/\|[^|]*\|/g, ' ').replace(/\s+/g, ' ').trim();
+  const grab = (re) => { const m = raw.match(re); return m ? m[1].trim() : ''; };
+  const path = grab(/Đường dẫn:\s*(.+?)(?=\s+\d+\.\s*Màn hình|\s+Màn hình:|\s+\d+\.\s*Các bước|\s+Các bước thực hiện|$)/);
+  let summary = grab(/Mô tả tóm tắt:\s*(.+?)(?=\s+\d+\.\s*Đường dẫn|\s+Đường dẫn:|$)/);
+  let steps = [];
+  const section = raw.split(/Các bước thực hiện:?/)[1] || '';
+  if (section) {
+    steps = [...section.matchAll(/(?:^|\s)(?:Bước\s*)?\d+\s*[.):]\s*([^]+?)(?=\s+(?:Bước\s*)?\d+\s*[.):]\s+[A-ZÀ-ỸĐ]|$)/g)]
+      .map((m) => truncateAtWord(m[1].replace(/^[*+\s]+/, ''), 180))
+      .filter((x) => x.length > 8 && !/^(Mô tả|Đường dẫn|Màn hình)/.test(x)).slice(0, 7);
+  }
+  if (!steps.length) {
+    const parts = raw.split(/Bước\s*\d+\s*:?\s*/);
+    steps = parts.slice(1).map((x) => truncateAtWord(x, 180)).filter(Boolean).slice(0, 7);
+    if (!summary) summary = truncateAtWord(splitSentences(parts[0] || '')[0] || '', 240);
+  }
+  summary = summary.replace(/^Hướng dẫn sử dụng chức năng\s*/i, '');
+  return { path: truncateAtWord(path, 120), summary: truncateAtWord(summary, 240), steps };
 }
 
 // ---- Bảng MSG/tham số H005/H006/H013-H014 (chatbot-data.js) + ngữ cảnh

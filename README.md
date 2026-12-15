@@ -76,6 +76,11 @@
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.4 (15/12/2026)
+
+- Hỏi “khám bệnh / khám bệnh ngoại trú thì sao” trả hướng dẫn khám bệnh từng bước (vào menu, chọn bệnh nhân chờ khám, khám lâm sàng, chỉ định CLS/kê đơn, xử trí và Lưu) kèm nút chỉ đường, thay vì mục danh sách chờ khám/màn hình LCD.
+- Trình bày câu trả lời từ HDSD DMS sạch hơn: bỏ ký hiệu #### và bảng thành phần, trích đúng Mô tả tóm tắt, Đường dẫn và Các bước thực hiện.
+
 ### Bản 1.6.3 (15/12/2026)
 
 - Sửa lỗi cây menu không đóng sau khi điều hướng tới form: dừng vòng hover giữ menu mở, nhả hover/focus khỏi menu cha, gửi Escape và bấm ra vùng trống để đóng dropdown; highlight ô bắt buộc và nút Lưu giữ nguyên.

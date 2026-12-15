@@ -1,6 +1,6 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Sửa cây menu không đóng sau khi vào form: dừng hover giữ menu, nhả hover/focus và đóng dropdown, highlight form giữ nguyên.",
-  "publishedAt": "2026-12-15T14:25:00+07:00"
+  "notes": "Hỏi khám bệnh trả hướng dẫn khám bệnh ngoại trú từng bước; trình bày câu trả lời DMS sạch, bỏ ####/bảng, trích đúng mô tả, đường dẫn và các bước.",
+  "publishedAt": "2026-12-15T14:50:00+07:00"
 }

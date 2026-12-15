@@ -1628,6 +1628,12 @@ const ADMIN_MENU_ENTRIES = [
 ];
 
 const STEP_INTENTS = [...CV_BHXH_USER_INTENTS, ...DASHBOARD_USER_INTENTS, ...XML_INTENTS, ...H006_USER_INTENTS, ...H013_USER_INTENTS, ...H005_USER_INTENTS, ...SHARED_CLS_INTENTS, ...LT_USER_INTENTS, ...BADN_INTENTS,
+{ id:'kham-benh-tong-quat', title:'Khám bệnh ngoại trú', nav:'khamBenh', menuSteps:1,
+  patterns:['^(huong dan )?(kham benh|kham ngoai tru|kham benh ngoai tru)( thi sao| the nao| ra sao| nhu the nao)?$','^(huong dan )?kham benh (cho benh nhan|bn)( the nao| ra sao)?$'],
+  examples:['khám bệnh ngoại trú thì sao','hướng dẫn khám bệnh','khám bệnh thế nào'],
+  task:'khám bệnh ngoại trú cho bệnh nhân đã tiếp nhận',
+  steps:['Vào Ngoại trú → Khám bệnh.','Trong danh sách chờ khám, chọn đúng bệnh nhân (kiểm tra họ tên, năm sinh, phòng khám), nhấn đúp vào bệnh nhân hoặc bấm Khám bệnh để mở lượt khám.','Nhập thông tin khám lâm sàng: lý do khám, bệnh sử, khám xét, chẩn đoán; các ô có dấu * là bắt buộc.','Cần cận lâm sàng thì chỉ định dịch vụ CLS; cần thuốc thì kê đơn thuốc, vật tư trong cùng lượt khám.','Chọn hướng xử trí (kê đơn về, hẹn tái khám, chuyển phòng khám, nhập viện…) rồi bấm Lưu (F4) để hoàn tất lượt khám.'],
+  note:'Bệnh nhân chưa có trong danh sách chờ khám thì phải tiếp nhận trước ở Ngoại trú → Tiếp nhận khám bệnh. Anh/chị muốn tôi chỉ sâu phần nào — khám lâm sàng, chỉ định CLS, kê đơn hay xử trí — cứ hỏi tiếp.' },
 { id:'lam-ro-import', title:'Chọn chế độ import', nav:'importBn', clarify:true,
   patterns:['^(huong dan )?(import|nhap file|tai file)( benh nhan| hop dong)?( the nao| ra sao)?$','import.*(may che do|che do nao|khac nhau)'],
   examples:['import','import bệnh nhân có mấy chế độ'],
