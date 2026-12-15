@@ -908,3 +908,38 @@
     return false;
   });
 })();
+
+// ---- Form highlight (no "!"): required empty fields, clears when filled ----
+(() => {
+  if (window.__hisChatbotFormHighlightInstalled) return;
+  window.__hisChatbotFormHighlightInstalled = true;
+  const style = document.createElement('style');
+  style.textContent = `.his-form-highlight{outline:3px solid #1971c2!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(25,113,194,.22)!important;border-radius:6px!important}
+  .his-form-next{outline:3px solid #2b8a3e!important;outline-offset:2px!important;box-shadow:0 0 0 6px rgba(43,138,62,.25)!important;border-radius:6px!important}`;
+  document.documentElement.appendChild(style);
+  const visible=(el)=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
+  const labelOf=(el)=>{const w=el.closest('label,.form-group,[class*="form-item"],[class*="field"],oh-form-item');return (w?.innerText||el.getAttribute('aria-label')||el.placeholder||'');};
+  const isRequired=(el)=> el.required||el.getAttribute('aria-required')==='true'||labelOf(el).includes('*');
+  const isEmpty=(el)=> !String(el.value||'').trim();
+  function refresh(){
+    let remaining=0;
+    document.querySelectorAll('input,select,textarea').forEach((el)=>{
+      if(['hidden','button','submit','file','checkbox','radio','password'].includes((el.type||'').toLowerCase()))return;
+      const need=visible(el)&&isRequired(el)&&isEmpty(el);
+      el.classList.toggle('his-form-highlight',need);
+      if(need)remaining++;
+    });
+    document.querySelectorAll('button,[role="button"]').forEach((b)=>{
+      const t=(b.innerText||b.textContent||'').trim();
+      b.classList.toggle('his-form-next', remaining===0 && /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b));
+    });
+    return remaining;
+  }
+  document.addEventListener('input',()=>setTimeout(refresh,50),true);
+  document.addEventListener('change',()=>setTimeout(refresh,50),true);
+  chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
+    if(!message||message.type!=='his-chatbot-highlight-form')return false;
+    setTimeout(()=>sendResponse({ok:true,remaining:refresh()}),600);
+    return true;
+  });
+})();

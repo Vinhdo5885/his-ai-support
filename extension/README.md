@@ -54,6 +54,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Tới đúng chức năng thì thông báo điều hướng tự đóng sau 1,5 giây.
 
+### Bản 1.5.4 (15/12/2026)
+
+- Highlight theo bước hướng dẫn chi tiết: menu có dấu !, form nhập highlight xanh ô bắt buộc chưa nhập, nhập xong tự mất, đủ thì nút Lưu sáng.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

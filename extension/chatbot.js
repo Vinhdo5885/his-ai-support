@@ -2082,7 +2082,8 @@ try {
         && message.navId === activePanelNav.id) {
       renderNavProgress(activePanelNav.ui, message.path || activePanelNav.path, message.index, message.status);
       if (message.status === 'stopped') setNavStatus(activePanelNav.ui, 'Đã dừng điều hướng.');
-      if (message.status === 'done') setNavStatus(activePanelNav.ui, 'Đã tới chức năng cần mở.');
+      if (message.status === 'done') { setNavStatus(activePanelNav.ui, 'Đã tới chức năng cần mở. Các ô bắt buộc cần nhập đã được highlight; nhập xong ô nào highlight ô đó tự mất, đủ rồi nút Lưu sẽ sáng.');
+        chrome.tabs.query({currentWindow:true}).then((tabs)=>{const tab=(tabs||[]).find((t)=>t.active&&t.url&&t.url.includes('.vnpthis.vn/'))||(tabs||[]).find((t)=>t.url&&t.url.includes('.vnpthis.vn/')); if(tab?.id) chrome.tabs.sendMessage(tab.id,{type:'his-chatbot-highlight-form'}).catch(()=>{});}).catch(()=>{}); }
     }
     if (message && message.type === 'his-chatbot-popup' && message.text) handleHisPopup(message);
   });

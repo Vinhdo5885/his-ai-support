@@ -1,6 +1,6 @@
 {
-  "version": "1.5.3",
+  "version": "1.5.4",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Điều hướng tới đúng chức năng thì thông báo tự đóng sau 1,5 giây, người dùng không cần bấm Đóng. Kèm hiểu câu nối tiếp sau tiếp nhận.",
-  "publishedAt": "2026-12-15T10:23:00+07:00"
+  "notes": "Highlight theo bước hướng dẫn chi tiết: menu dùng Highlight có dấu !, tới form nhập thì highlight xanh các ô bắt buộc chưa nhập (không dấu !), nhập ô nào mất highlight ô đó, đủ ô thì nút Lưu sáng xanh. Thông báo điều hướng tự đóng.",
+  "publishedAt": "2026-12-15T10:33:00+07:00"
 }
