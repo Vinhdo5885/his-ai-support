@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Highlight ô nhập bắt buộc dấu * màu vàng; dấu ! giữ màu vàng như các bước menu.",
-  "publishedAt": "2026-12-15T14:06:00+07:00"
+  "notes": "Highlight đồng bộ màu vàng, viền ôm trọn nút menu/ô nhập/nút Lưu, dấu ! cùng tông.",
+  "publishedAt": "2026-12-15T14:08:00+07:00"
 }

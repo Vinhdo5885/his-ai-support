@@ -38,9 +38,9 @@
     style.id = STYLE_ID;
     style.textContent = `
       .his-chatbot-highlight-target {
-        outline: 3px solid #e8590c !important;
-        outline-offset: 2px !important;
-        box-shadow: 0 0 0 6px rgba(232, 89, 12, .25) !important;
+        outline: 3px solid #f5c400 !important;
+        outline-offset: 0 !important;
+        box-shadow: 0 0 0 4px rgba(245, 196, 0, .35) !important;
         border-radius: 6px !important;
         position: relative !important;
         z-index: 2147483646 !important;
@@ -921,7 +921,7 @@
   window.__hisChatbotFormHighlightInstalled = true;
   const style = document.createElement('style');
   style.textContent = `.his-form-highlight{outline:3px solid #f5c400!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(245,196,0,.35)!important;background:rgba(255,235,150,.35)!important;border-radius:6px!important}
-  .his-form-next{outline:3px solid #2b8a3e!important;outline-offset:2px!important;box-shadow:0 0 0 6px rgba(43,138,62,.25)!important;border-radius:6px!important}`;
+  .his-form-next{outline:3px solid #f5c400!important;outline-offset:0!important;box-shadow:0 0 0 4px rgba(245,196,0,.35)!important;border-radius:6px!important}`;
   document.documentElement.appendChild(style);
   const visible=(el)=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
   const labelOf=(el)=>{const w=el.closest('label,.form-group,[class*="form-item"],[class*="field"],oh-form-item');return (w?.innerText||el.getAttribute('aria-label')||el.placeholder||'');};
