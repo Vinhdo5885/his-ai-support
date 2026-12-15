@@ -6,6 +6,10 @@
 
 - Nạp HDSD DMS VNPT HIS 4.0 UM 1.0.0 (tài liệu Word 141 MB chuyển Markdown bằng MarkItDown): nguồn sạch `docs/HDSD-DMS-VNPT-HIS4.0-UM-1.0.0.md`, thêm 489 mục chức năng vào kho kiến thức dự phòng (tổng 1.014 mục), bỏ ảnh chụp màn hình và các mục cấu hình nghiệp vụ. Chưa kiểm chứng Chrome/HIS thật.
 
+### Bản 1.4.3 (15/12/2026)
+
+- Phân biệt rõ hướng dẫn người dùng và cấu hình trong HDSD DMS UM 1.0.0: 399 mục gắn `audience=user`, 90 mục Quản trị hệ thống/Danh mục/cấu hình gắn `audience=admin`, chỉ trả lời khi Admin Authenticator đang mở; người thường không thấy các mục cấu hình.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

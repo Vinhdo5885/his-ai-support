@@ -1,6 +1,6 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Nạp HDSD DMS VNPT HIS 4.0 UM 1.0.0: 489 mục chức năng vào kho kiến thức, nguồn sạch tại docs/HDSD-DMS-VNPT-HIS4.0-UM-1.0.0.md, bỏ ảnh và mục cấu hình. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-15T09:45:00+07:00"
+  "notes": "Phân biệt hướng dẫn người dùng và cấu hình trong HDSD DMS: 399 mục người dùng cuối, 90 mục cấu hình/quản trị chỉ hiện khi Admin Authenticator mở. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè thư mục extension rồi Reload.",
+  "publishedAt": "2026-12-15T09:46:00+07:00"
 }

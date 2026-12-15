@@ -1347,7 +1347,7 @@ function chatbotAnswerDetailed(question, forcedKind) {
   }
 
   for (const doc of (typeof CHATBOT_DOCS !== 'undefined' ? CHATBOT_DOCS : [])) {
-    if (!admin && isRestrictedEntry(doc.title, doc.answer)) continue;
+    if (!admin && (doc.audience === 'admin' || isRestrictedEntry(doc.title, doc.answer))) continue;
     const title = noAccent(doc.title);
     const body = noAccent(doc.answer);
     const titleWords = new Set(title.split(/[^a-z0-9]+/).filter(Boolean));
