@@ -64,6 +64,7 @@ const RESTRICTED_PHRASES = [
   'them nhom', 'reset mat khau', 'dat lai mat khau cho', 'tao tai khoan',
   'them tai khoan', 'xoa tai khoan', 'khoa tai khoan', 'mo khoa tai khoan',
   'cai dat driver', 'cai driver', 'cai dat may', 'cai dat phan mem',
+  'danh muc', 'quan ly kinh doanh', 'quan ly nhan vien', 'thiet lap don vi',
   'server', 'may chu', 'database', 'co so du lieu', 'service xml', 'jrxml',
   'dataset', 'import danh muc', 'danh muc he thong', 'nang cap he thong',
   'bao tri he thong', 'thong tin he thong', 'them moi bao cao',
@@ -1365,11 +1366,20 @@ function chatbotAnswerDetailed(question, forcedKind) {
     results.push({ title: null, answer: item.answer, menuPath: item.menuPath, route: item.route, matched: words.length, score: isStub ? Math.min(score, 18) : score });
   }
 
+  // Cache bản không dấu của kho để mỗi câu hỏi không chuẩn hóa lại
+  // toàn bộ tài liệu (tăng tốc rõ rệt khi kho lớn).
+  if (!chatbotAnswerDetailed._docCache) chatbotAnswerDetailed._docCache = new WeakMap();
+  const docCache = chatbotAnswerDetailed._docCache;
   for (const doc of (typeof CHATBOT_DOCS !== 'undefined' ? CHATBOT_DOCS : [])) {
     if (!admin && (doc.audience === 'admin' || isRestrictedEntry(doc.title, doc.answer))) continue;
-    const title = noAccent(doc.title);
-    const body = noAccent(doc.answer);
-    const titleWords = new Set(title.split(/[^a-z0-9]+/).filter(Boolean));
+    let norm = docCache.get(doc);
+    if (!norm) {
+      const title = noAccent(doc.title);
+      norm = { title, body: noAccent(doc.answer),
+        titleWords: new Set(title.split(/[^a-z0-9]+/).filter(Boolean)) };
+      docCache.set(doc, norm);
+    }
+    const { title, body, titleWords } = norm;
     let score = 0;
     let matched = 0;
     for (const word of words) {
