@@ -252,6 +252,20 @@
     const exact = list.filter((c) => c.score >= 90);
     return exact.length ? exact : list;
   }
+
+  function topMenuFallback(label) {
+    const wanted = cleanLabel(label);
+    const found = [];
+    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
+      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 0 || rect.top > 220 || !rect.width || !rect.height) return;
+      const text = cleanLabel(el.textContent);
+      if (text === wanted || (text.startsWith(wanted) && text.length <= wanted.length + 4)) found.push({ el, area: rect.width * rect.height, top: rect.top, left: rect.left });
+    });
+    found.sort((a,b)=>(a.top-b.top)||(a.area-b.area)||(a.left-b.left));
+    return found[0]?.el || null;
+  }
   function chooseCandidate(candidates, path, index, route) {
     let list = candidates;
     if (!list.length) return null;
@@ -296,7 +310,7 @@
     while (!token?.cancelled) {
       let el = null;
       if (index === 0) {
-        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route);
+        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route) || topMenuFallback(ctx.path[0]);
       } else {
         const parent = ctx.resolved[index - 1];
         if (!parent?.isConnected) return null;

@@ -22,6 +22,10 @@
 
 - Sửa lỗi không thấy menu cấp 1 "Ngoại trú" trên thanh ngang: tìm menu cả ngoài vùng nav ở dải trên cùng, trùng tên thì chọn mục trên cùng/trái nhất.
 
+### Bản 1.4.7 (15/12/2026)
+
+- Quét trực tiếp dải menu trên cùng theo chữ hiển thị để nhận diện menu cấp 1 khi bộ lọc vùng nav không khớp.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

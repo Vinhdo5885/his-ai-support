@@ -1,6 +1,6 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Sửa nhận diện menu cấp 1 trên thanh ngang HIS (Ngoại trú...): tìm cả ngoài vùng nav ở dải trên cùng màn hình và chọn mục trên cùng/trái nhất khi trùng tên. Kèm logo robot trong ZIP.",
-  "publishedAt": "2026-12-15T10:02:00+07:00"
+  "notes": "Sửa tiếp nhận diện menu cấp 1: quét trực tiếp dải menu trên cùng theo chữ hiển thị, chọn phần tử nhỏ nhất đúng nhãn. Sau khi Reload extension bắt buộc tải lại trang HIS.",
+  "publishedAt": "2026-12-15T10:05:00+07:00"
 }
