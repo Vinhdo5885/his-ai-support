@@ -30,6 +30,10 @@
 
 - Nhận diện menu con trong dropdown đang mở theo nhãn bản đồ menu, phân biệt menu cha có mũi tên và mục lá trùng tên.
 
+### Bản 1.4.9 (15/12/2026)
+
+- Tiến trình chỉ đường ghi rõ "Điều hướng menu x/y" để phân biệt với các bước hướng dẫn thao tác.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

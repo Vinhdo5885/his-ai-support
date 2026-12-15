@@ -1,6 +1,6 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Sửa nhận diện menu con cấp 2/3 theo bản đồ menu: quét mục hiển thị đúng nhãn trong dropdown đang mở, ưu tiên menu cha có mũi tên ở cấp giữa và mục lá ở cấp cuối.",
-  "publishedAt": "2026-12-15T10:08:00+07:00"
+  "notes": "Làm rõ tiến trình chỉ đường là Điều hướng menu (3 cấp menu), tách khỏi các bước hướng dẫn thao tác trong nội dung trả lời.",
+  "publishedAt": "2026-12-15T10:09:00+07:00"
 }

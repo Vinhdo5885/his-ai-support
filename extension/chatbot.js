@@ -1464,7 +1464,7 @@ function renderNavProgress(ui, path, index, status) {
   ui.progress.innerHTML = '';
   const head = document.createElement('span');
   head.className = 'nav-progress-head';
-  head.textContent = `${shown}/${total} · ${navDisplayLabel(path, current)}`
+  head.textContent = `Điều hướng menu ${shown}/${total} · ${navDisplayLabel(path, current)}`
     + (done ? ' — hoàn thành' : status === 'stopped' ? ' — đã dừng' : status === 'error' ? ' — chưa thấy chắc chắn, đã dừng' : '');
   const track = document.createElement('span');
   track.className = 'nav-track';
