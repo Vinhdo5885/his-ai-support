@@ -1,6 +1,6 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Sửa tiếp nhận diện menu cấp 1: quét trực tiếp dải menu trên cùng theo chữ hiển thị, chọn phần tử nhỏ nhất đúng nhãn. Sau khi Reload extension bắt buộc tải lại trang HIS.",
-  "publishedAt": "2026-12-15T10:05:00+07:00"
+  "notes": "Sửa nhận diện menu con cấp 2/3 theo bản đồ menu: quét mục hiển thị đúng nhãn trong dropdown đang mở, ưu tiên menu cha có mũi tên ở cấp giữa và mục lá ở cấp cuối.",
+  "publishedAt": "2026-12-15T10:08:00+07:00"
 }

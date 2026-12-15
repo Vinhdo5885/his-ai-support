@@ -266,6 +266,23 @@
     found.sort((a,b)=>(a.top-b.top)||(a.area-b.area)||(a.left-b.left));
     return found[0]?.el || null;
   }
+
+  function submenuFallback(label, wantParent) {
+    const wanted = cleanLabel(label); const found = [];
+    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
+      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
+      if (!isVisible(el)) return;
+      const text = cleanLabel(el.textContent);
+      if (text !== wanted && !(text.startsWith(wanted) && text.length <= wanted.length + 4)) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 60 || rect.width > 420) return;
+      found.push({ el, parent: hasSubmenu(el), area: rect.width*rect.height, left: rect.left, top: rect.top });
+    });
+    const filtered = found.filter((c)=> wantParent ? c.parent : !c.parent);
+    const list = filtered.length ? filtered : found;
+    list.sort((a,b)=>(a.left-b.left)||(a.area-b.area)||(a.top-b.top));
+    return list[0]?.el || null;
+  }
   function chooseCandidate(candidates, path, index, route) {
     let list = candidates;
     if (!list.length) return null;
@@ -322,6 +339,7 @@
           el = chooseCandidate(menuCandidates(container, ctx.path[index]), ctx.path, index, ctx.route);
         }
       }
+      if (!el && index > 0) el = submenuFallback(ctx.path[index], index < ctx.path.length - 1);
       if (el) { ctx.resolved[index] = el; return el; }
       if (Date.now() - started >= timeoutMs) return null;
       await wait(100);

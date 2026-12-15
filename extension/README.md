@@ -28,6 +28,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Quét trực tiếp dải menu trên cùng theo chữ hiển thị để nhận diện menu cấp 1 khi bộ lọc vùng nav không khớp.
 
+### Bản 1.4.8 (15/12/2026)
+
+- Nhận diện menu con trong dropdown đang mở theo nhãn bản đồ menu, phân biệt menu cha có mũi tên và mục lá trùng tên.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.
