@@ -56,6 +56,10 @@
 
 - Nút Lưu bước tiếp theo highlight ngay cùng các ô nhập, không đợi nhập hết.
 
+### Bản 1.5.6 (15/12/2026)
+
+- Admin dạy kiến thức bằng lệnh "Học: [câu hỏi] => [câu trả lời]", dùng ngay trên máy, xuất file đồng bộ Git.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

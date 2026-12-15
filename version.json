@@ -1,6 +1,6 @@
 {
-  "version": "1.5.5",
+  "version": "1.5.6",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Nút Lưu bước 5 hiện highlight xanh ngay cùng lúc với các ô nhập bước 4, không đợi nhập hết.",
-  "publishedAt": "2026-12-15T10:36:00+07:00"
+  "notes": "Chế độ Admin dạy kiến thức: gõ \"Học: [câu hỏi] => [câu trả lời]\", chatbot lưu và dùng ngay trên máy, xuất file trong Cài đặt để đồng bộ Git.",
+  "publishedAt": "2026-12-15T10:46:00+07:00"
 }

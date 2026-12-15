@@ -1661,8 +1661,8 @@ function appendChat(who, text, action) {
 
 async function recordFeedback(item) {
   try {
-    const data = await chrome.storage.local.get('hisFeedback');
-    const list = Array.isArray(data.hisFeedback) ? data.hisFeedback : [];
+    const data = await chrome.storage.local.get(['hisFeedback','hisLearned']);
+    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [] };
     list.push({ ...item, at: new Date().toISOString(), version: '1.5.0' });
     await chrome.storage.local.set({ hisFeedback: list.slice(-500) });
   } catch (error) { /* lưu góp ý là phụ, không chặn chat */ }
@@ -1872,6 +1872,29 @@ async function askChatbot(question, options = {}) {
   }
 
 
+
+  if (!options.forcedKind && /^hoc\s*:/i.test(qNorm)) {
+    if (!adminUnlocked()) { appendChat('His 4.0', 'Chức năng dạy kiến thức chỉ dùng ở chế độ Admin. Bạn mở Admin Authenticator trước nhé.'); return; }
+    const body = q.replace(/^[^:]+:/, '').trim();
+    const parts = body.split(/=>|->/);
+    if (parts.length < 2 || !parts[0].trim() || !parts.slice(1).join(' ').trim()) {
+      appendChat('His 4.0', 'Bạn dạy theo mẫu: Học: [câu hỏi] => [câu trả lời]'); return;
+    }
+    const item = { question: parts[0].trim(), answer: parts.slice(1).join('=>').trim(), at: new Date().toISOString() };
+    try {
+      const data = await chrome.storage.local.get('hisLearned');
+      const list = Array.isArray(data.hisLearned) ? data.hisLearned : [];
+      list.push(item); await chrome.storage.local.set({ hisLearned: list.slice(-1000) });
+    } catch (error) {}
+    appendChat('His 4.0', `Đã học kiến thức mới: “${item.question}”. Chatbot sẽ dùng ngay trên máy này; vào Cài đặt xuất file kiến thức đã học để đồng bộ Git.`);
+    return;
+  }
+  try {
+    const learnedData = await chrome.storage.local.get('hisLearned');
+    const learned = Array.isArray(learnedData.hisLearned) ? learnedData.hisLearned : [];
+    const hit = learned.find((item) => noAccent(item.question) === qNorm || qNorm.includes(noAccent(item.question)) || noAccent(item.question).includes(qNorm));
+    if (hit && qNorm.length >= 4) { appendChat('His 4.0', hit.answer); return; }
+  } catch (error) {}
   if (!options.forcedKind && /(kham benh|bac si.*kham|bac sy.*kham)/.test(qNorm) && /(thao tac|ntn|nhu the nao|lam sao|huong dan|roi|sau do|tiep theo)/.test(qNorm)) {
     appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\nBước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\nBước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\nBước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\nBước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\nBước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\nBước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?');
     return;
@@ -2363,8 +2386,8 @@ Hãy trả lời dựa trên thông tin trên, bổ sung giải thích dễ hi�
   });
   const feedbackButton = document.getElementById('btn-feedback-export');
   if (feedbackButton) feedbackButton.addEventListener('click', async () => {
-    const data = await chrome.storage.local.get('hisFeedback');
-    const list = Array.isArray(data.hisFeedback) ? data.hisFeedback : [];
+    const data = await chrome.storage.local.get(['hisFeedback','hisLearned']);
+    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [] };
     const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'his-chatbot-gop-y.json'; a.click();
