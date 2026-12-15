@@ -1896,6 +1896,19 @@ async function askChatbot(question, options = {}) {
     const hit = learned.find((item) => noAccent(item.question) === qNorm || qNorm.includes(noAccent(item.question)) || noAccent(item.question).includes(qNorm));
     if (hit && qNorm.length >= 4) { appendChat('His 4.0', hit.answer); return; }
   } catch (error) {}
+
+  try {
+    const filesData = await chrome.storage.local.get('hisLearnedFiles');
+    const files = Array.isArray(filesData.hisLearnedFiles) ? filesData.hisLearnedFiles : [];
+    const words = qNorm.split(/\s+/).filter((w)=>w.length>2);
+    let bestFile=null,bestScore=0;
+    for(const f of files){ const body=noAccent(f.content||''); const score=words.filter((w)=>body.includes(w)).length; if(score>bestScore){bestScore=score;bestFile=f;} }
+    if(bestFile && words.length && bestScore>=Math.ceil(words.length*0.6)){
+      const lines=(bestFile.content||'').split(/\n+/).filter((line)=>words.some((w)=>noAccent(line).includes(w))).slice(0,8);
+      appendChat('His 4.0',`Theo học liệu “${bestFile.name}”:\n${lines.join('\n')}`);
+      return;
+    }
+  } catch (error) {}
   if (!options.forcedKind && /(kham benh|bac si.*kham|bac sy.*kham)/.test(qNorm) && /(thao tac|ntn|nhu the nao|lam sao|huong dan|roi|sau do|tiep theo)/.test(qNorm)) {
     appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\nBước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\nBước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\nBước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\nBước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\nBước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\nBước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?');
     return;

@@ -70,6 +70,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Chế độ Admin hiện nút + cạnh khung chat để thêm file học liệu, xuất kèm file góp ý nạp Git.
 
+### Bản 1.5.8 (15/12/2026)
+
+- Chatbot tự tìm trong học liệu Admin đã thêm và trích dòng liên quan; học liệu phức tạp vẫn cần agent phân tích nạp kho Git.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

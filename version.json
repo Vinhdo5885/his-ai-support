@@ -1,6 +1,6 @@
 {
-  "version": "1.5.7",
+  "version": "1.5.8",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Admin có nút + cạnh khung chat để thêm file học liệu .md/.txt/.json/.csv, lưu trên máy và xuất kèm file góp ý để nạp Git.",
-  "publishedAt": "2026-12-15T10:49:00+07:00"
+  "notes": "Chatbot tự đọc học liệu Admin đã thêm: tìm theo từ khóa không dấu/viết tắt trong file và trích các dòng liên quan để trả lời. Học liệu phức tạp vẫn cần agent phân tích, tách ý định và nạp kho Git.",
+  "publishedAt": "2026-12-15T10:52:00+07:00"
 }
