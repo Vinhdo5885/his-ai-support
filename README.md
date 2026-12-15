@@ -76,6 +76,10 @@
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.7.0 (15/12/2026)
+
+- Nạp toàn bộ ngân hàng FAQ **946 mục** (`extension/chatbot-faq.js`, nguồn sạch `docs/NGAN-HANG-FAQ-CHATBOT.md`): 2.839 cách hỏi có dấu/không dấu/viết tắt khớp chính xác sau chuẩn hóa; 821 FAQ người dùng cuối trả lời theo HDSD kèm ranh giới không suy diễn và nguồn, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator, người thường bị từ chối lịch sự. Các bước dạng “1) …; 2) …” được trình bày gạch đầu dòng “- Bước 1: …”. Kiểm thử offline toàn bộ 2.839 cách hỏi + 22 ca BOT.
+
 ### Bản 1.6.9 (15/12/2026)
 
 - Nạp ngân hàng FAQ 21 mục (FAQ-001..021) và kịch bản hội thoại BOT-01..22 vào bot: phân nhánh tiếp nhận BHYT/viện phí, thẻ BHYT sai/hết hạn (không suy diễn chặn lưu), thiếu ngày sinh, trùng CCCD/tên, gọi lại STT, khám lâm sàng/cân nặng/BMI, chỉ định CLS tại tiếp nhận, thanh toán/không tìm thấy bệnh nhân, đổi công khám đã thanh toán, đồng bộ EMR, báo cáo xuất nhập tồn, heading thiếu bước thì nêu giới hạn và đề nghị BA bổ sung. Hiểu cách hỏi có dấu/không dấu/viết tắt (hd, bn, dv, ko, bc, stt...). Nguồn sạch: `docs/NGAN-HANG-FAQ-CHATBOT.md`, `docs/KICH-BAN-HOI-THOAI-BOT22.md`.

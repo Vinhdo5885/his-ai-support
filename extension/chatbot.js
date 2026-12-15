@@ -1302,8 +1302,37 @@ function paramResult(p) {
     menuPath: nav.menuPath, route: nav.route, title: p.child };
 }
 
+// Ngân hàng FAQ 946 mục (chatbot-faq.js): khớp đúng cách hỏi đã chuẩn hóa.
+function matchFaqBank(question, admin) {
+  if (typeof FAQ_BANK === 'undefined') return null;
+  if (!matchFaqBank._map) {
+    matchFaqBank._map = new Map();
+    for (const f of FAQ_BANK) { if (Number(f.id.slice(4)) <= 21) continue; for (const q of f.q) {
+      const key = normalizeQuestion(q);
+      if (key && !matchFaqBank._map.has(key)) matchFaqBank._map.set(key, f);
+    } }
+  }
+  const f = matchFaqBank._map.get(normalizeQuestion(question));
+  if (!f) return null;
+  if (f.audience === 'admin' && !admin) {
+    return { text: 'Nội dung này thuộc cấu hình, tài khoản hoặc quản trị hệ thống nên chatbot không hướng dẫn cho người dùng cuối. Anh/chị liên hệ quản trị viên HIS của đơn vị nhé.', kind: 'guide', title: f.title, faq: f.id, refused: true };
+  }
+  let answer = f.a;
+  // "1) ...; 2) ..." -> gạch đầu dòng từng bước
+  if (/\b1\)/.test(answer)) {
+    const head = answer.split(/\b1\)/)[0].trim();
+    const steps = [...answer.matchAll(/\d+\)\s*([^;]+?)(?=;\s*\d+\)|\.\s*$|$)/g)]
+      .map((m) => m[1].trim().replace(/\.$/, '')).filter(Boolean);
+    if (steps.length > 1) answer = [head, ...steps.map((x, i) => `- Bước ${i + 1}: ${x}.`)].filter(Boolean).join('\n');
+  }
+  const text = [f.title, answer, f.b ? `Lưu ý: ${f.b}` : '', `Nguồn: HDSD DMS VNPT HIS 4.0 (${f.src})`]
+    .filter(Boolean).join('\n');
+  return { text, html: richText(text), curated: true, kind: 'guide', title: f.title, faq: f.id };
+}
 function chatbotAnswerDetailed(question, forcedKind) {
   const admin = adminUnlocked();
+  const faqHit = matchFaqBank(question, admin);
+  if (faqHit) return faqHit;
   const preIntent = matchStepIntent(question, forcedKind);
   if (preIntent && preIntent.id.startsWith('bot22-') && !/msg\s?\d/i.test(question)
       && (admin || !restrictedTopic(question) || preIntent.allowRestricted)) {
