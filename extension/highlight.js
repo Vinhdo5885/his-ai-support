@@ -360,6 +360,9 @@
       reportProgress(path.length, 'done');
       clearHighlight();
       showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 5, clientY: 5 }));
+      setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       state.waitingFor = null;
       return;
     }
@@ -467,6 +470,9 @@
       reportProgress(path.length, 'done');
       clearHighlight();
       showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 5, clientY: 5 }));
+      setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       return { ok: true, steps: path.length, pace };
     } finally { if (autoNav === token) autoNav = null; if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; } }
   }
@@ -921,6 +927,11 @@
   const labelOf=(el)=>{const w=el.closest('label,.form-group,[class*="form-item"],[class*="field"],oh-form-item');return (w?.innerText||el.getAttribute('aria-label')||el.placeholder||'');};
   const isRequired=(el)=> el.required||el.getAttribute('aria-required')==='true'||labelOf(el).includes('*');
   const isEmpty=(el)=> !String(el.value||'').trim();
+  function showSaveWarning(btn){
+    let icon=document.getElementById('his-save-warning');
+    if(!icon){icon=document.createElement('div');icon.id='his-save-warning';icon.innerHTML='<svg viewBox="0 0 48 44" width="36" height="33"><path d="M24 4.5 44 39.5H4Z" fill="#ffc400" stroke="#111" stroke-width="4.5" stroke-linejoin="round"/><path d="M21.4 15h5.2l-.7 13h-3.8Z" fill="#111"/><circle cx="24" cy="33.6" r="2.7" fill="#111"/></svg>';icon.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))';document.body.appendChild(icon);}
+    const r=btn.getBoundingClientRect(); icon.style.left=Math.round(r.right-26)+'px'; icon.style.top=Math.round(Math.max(4,r.top-28))+'px';
+  }
   function refresh(){
     let remaining=0;
     document.querySelectorAll('input,select,textarea').forEach((el)=>{
@@ -931,12 +942,15 @@
     });
     document.querySelectorAll('button,[role="button"]').forEach((b)=>{
       const t=(b.innerText||b.textContent||'').trim();
-      b.classList.toggle('his-form-next', /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b));
+      const isSave = /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b);
+      b.classList.toggle('his-form-next', isSave);
+      if (isSave) showSaveWarning(b);
     });
     return remaining;
   }
   document.addEventListener('input',()=>setTimeout(refresh,50),true);
   document.addEventListener('change',()=>setTimeout(refresh,50),true);
+  window.addEventListener('his-chatbot-highlight-form-now',()=>setTimeout(refresh,300));
   chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
     if(!message||message.type!=='his-chatbot-highlight-form')return false;
     setTimeout(()=>sendResponse({ok:true,remaining:refresh()}),600);

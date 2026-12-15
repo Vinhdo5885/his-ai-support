@@ -74,6 +74,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Chatbot tự tìm trong học liệu Admin đã thêm và trích dòng liên quan; học liệu phức tạp vẫn cần agent phân tích nạp kho Git.
 
+### Bản 1.6.0 (15/12/2026)
+
+- Vào đúng form menu tự tắt, highlight form nhập, nút Lưu kèm dấu !.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

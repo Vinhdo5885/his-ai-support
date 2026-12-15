@@ -1,6 +1,6 @@
 {
-  "version": "1.5.8",
+  "version": "1.6.0",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Chatbot tự đọc học liệu Admin đã thêm: tìm theo từ khóa không dấu/viết tắt trong file và trích các dòng liên quan để trả lời. Học liệu phức tạp vẫn cần agent phân tích, tách ý định và nạp kho Git.",
-  "publishedAt": "2026-12-15T10:52:00+07:00"
+  "notes": "Vào đúng form menu tự tắt, highlight form nhập, nút Lưu bước 5 highlight xanh kèm dấu ! vàng.",
+  "publishedAt": "2026-12-15T11:39:00+07:00"
 }
