@@ -12,6 +12,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Phân biệt rõ hướng dẫn người dùng và cấu hình trong HDSD DMS UM 1.0.0: 399 mục gắn `audience=user`, 90 mục Quản trị hệ thống/Danh mục/cấu hình gắn `audience=admin`, chỉ trả lời khi Admin Authenticator đang mở; người thường không thấy các mục cấu hình.
 
+### Bản 1.4.4 (15/12/2026)
+
+- Biểu tượng trạng thái bệnh nhân trong chat: 🔴 Chờ khám, 🟠 Đang khám, 🟢 Kết thúc khám, 🚩 Chưa thực hiện CLS, 🟧 Đang thực hiện CLS, 🟩 Đã thực hiện CLS, 🔵 BN ưu tiên, 🔴 BN cấp cứu. Hỏi "trạng thái bệnh nhân" để chatbot nhận biết và đếm biểu tượng trên màn hình danh sách hiện tại (chỉ đếm, không đọc thông tin bệnh nhân).
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

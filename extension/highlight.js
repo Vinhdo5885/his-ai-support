@@ -664,6 +664,37 @@
     if (text && text.length <= 80) return text;
     return (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Chưa nhận diện';
   };
+
+  // Patient status icons: count colored dots/flags only, no patient data.
+  const patientStatuses = () => {
+    const counts = { choKham: 0, dangKham: 0, ketThucKham: 0, chuaCls: 0, dangCls: 0, daCls: 0, uuTien: 0, capCuu: 0 };
+    const legend = /Chờ khám|Đang khám|Kết thúc khám|Chưa thực hiện CLS|Đang thực hiện CLS|Đã thực hiện CLS/.test(document.body.innerText || '');
+    const rows = document.querySelectorAll('table tbody tr, [role="row"]');
+    rows.forEach((row) => {
+      const text = row.innerText || '';
+      if (/BN ưu tiên/i.test(text)) counts.uuTien += 1;
+      if (/BN cấp cứu/i.test(text)) counts.capCuu += 1;
+      row.querySelectorAll('span, i, svg, [class*="icon"], [class*="flag"], [class*="dot"], [class*="status"]').forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || rect.width > 28 || !rect.height || rect.height > 28) return;
+        const st = window.getComputedStyle(el);
+        const color = (st.color + ' ' + st.backgroundColor + ' ' + (el.getAttribute('fill') || '')).toLowerCase();
+        const cls = (el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').toLowerCase();
+        const title = (el.getAttribute('title') || '').toLowerCase();
+        const isFlag = /flag|cls/.test(cls + title);
+        const rgb = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+        let kind = '';
+        if (/red|#f00|#ff0000/.test(color)) kind = 'red';
+        else if (/orange|#fa8c16|#ff7a00|#f5a623/.test(color)) kind = 'orange';
+        else if (/green|#52c41a|#00a651/.test(color)) kind = 'green';
+        else if (rgb) { const [r,g,b]=rgb.slice(1).map(Number); if (r>180&&g<110&&b<110) kind='red'; else if (r>200&&g>90&&g<190&&b<110) kind='orange'; else if (g>130&&r<170&&b<170) kind='green'; }
+        if (!kind) return;
+        if (isFlag) counts[kind==='red'?'chuaCls':kind==='orange'?'dangCls':'daCls'] += 1;
+        else counts[kind==='red'?'choKham':kind==='orange'?'dangKham':'ketThucKham'] += 1;
+      });
+    });
+    return { legend, counts };
+  };
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-analyze-screen') return false;
     const started = performance.now();
@@ -677,6 +708,7 @@
       inputs: visibleCount('input, select, textarea, [contenteditable="true"]'),
       buttons: visibleCount('button, [role="button"], input[type="button"], input[type="submit"]'),
       tables: visibleCount('table, [role="table"], [role="grid"]'),
+      patientStatuses: patientStatuses(),
       elapsedMs: Math.round(performance.now() - started),
       at: new Date().toLocaleTimeString('vi-VN'),
     };

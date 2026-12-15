@@ -10,6 +10,10 @@
 
 - Phân biệt rõ hướng dẫn người dùng và cấu hình trong HDSD DMS UM 1.0.0: 399 mục gắn `audience=user`, 90 mục Quản trị hệ thống/Danh mục/cấu hình gắn `audience=admin`, chỉ trả lời khi Admin Authenticator đang mở; người thường không thấy các mục cấu hình.
 
+### Bản 1.4.4 (15/12/2026)
+
+- Biểu tượng trạng thái bệnh nhân trong chat: 🔴 Chờ khám, 🟠 Đang khám, 🟢 Kết thúc khám, 🚩 Chưa thực hiện CLS, 🟧 Đang thực hiện CLS, 🟩 Đã thực hiện CLS, 🔵 BN ưu tiên, 🔴 BN cấp cứu. Hỏi "trạng thái bệnh nhân" để chatbot nhận biết và đếm biểu tượng trên màn hình danh sách hiện tại (chỉ đếm, không đọc thông tin bệnh nhân).
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

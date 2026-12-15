@@ -1852,6 +1852,19 @@ async function askChatbot(question, options = {}) {
     const adminFlow = await adminGate.handleMessage(q);
     if (adminFlow) { handleAdminFlow(adminFlow); return; }
   }
+
+  if (!options.forcedKind && /(trang thai.*(benh nhan|bn)|bn.*trang thai|cham do|cham cam|cham xanh|bieu tuong.*trang thai|ghi chu.*trang thai)/.test(qNorm)) {
+    const screen = await detectHisScreen();
+    const c = screen?.patientStatuses?.counts;
+    let text = 'Trạng thái bệnh nhân trên màn hình:\n🔴 Chờ khám\n🟠 Đang khám\n🟢 Kết thúc khám\n🚩 Chưa thực hiện CLS\n🟧 Đang thực hiện CLS\n🟩 Đã thực hiện CLS\n🔵 BN ưu tiên\n🔴 BN cấp cứu';
+    if (c && Object.values(c).some(Boolean)) {
+      text += `\n\nTrên màn hình hiện tại tôi đếm được: 🔴 ${c.choKham} chờ khám · 🟠 ${c.dangKham} đang khám · 🟢 ${c.ketThucKham} kết thúc khám · 🚩 ${c.chuaCls} chưa thực hiện CLS · 🟧 ${c.dangCls} đang thực hiện CLS · 🟩 ${c.daCls} đã thực hiện CLS. Chỉ đếm biểu tượng, không đọc thông tin bệnh nhân.`;
+    } else {
+      text += '\n\nTôi chưa đếm được biểu tượng trên màn hình hiện tại. Bạn mở danh sách bệnh nhân/khám bệnh, tải lại trang một lần rồi hỏi lại nhé.';
+    }
+    appendChat('His 4.0', text);
+    return;
+  }
   if (!options.forcedKind && /(man hinh nay|chuc nang nay|dang o dau|day la man hinh|man hinh gi|toi dang o)/.test(qNorm)) {
     const screen = hisCurrentScreen || await detectHisScreen();
     if (screen && screen.entry) {
