@@ -20,6 +20,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Cập nhật logo robot HIS 4.0 (icon16/32/48/128) cho thẻ extension, biểu tượng thanh công cụ, header khung chat và bong bóng nổi.
 
+### Bản 1.4.6 (15/12/2026)
+
+- Sửa lỗi không thấy menu cấp 1 "Ngoại trú" trên thanh ngang: tìm menu cả ngoài vùng nav ở dải trên cùng, trùng tên thì chọn mục trên cùng/trái nhất.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

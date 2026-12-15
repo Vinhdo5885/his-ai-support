@@ -230,7 +230,7 @@
     const byItem = new Map();
     for (const el of root.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"], [role="treeitem"]')) {
       if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, [role="tablist"], [role="tab"], table, [role="grid"]`)) continue;
-      if (root === document && !el.closest(NAV_SCOPE) && !el.matches('[role="menuitem"], [role="treeitem"]')) continue;
+      if (root === document && !el.closest(NAV_SCOPE) && !el.matches('[role="menuitem"], [role="treeitem"]') && !(topLevel && el.getBoundingClientRect().top < 200)) continue;
       if (!isVisible(el)) continue;
       const own = cleanLabel(ownText(el)); const full = cleanLabel(el.textContent);
       let score = 0;
@@ -273,7 +273,12 @@
         if (byRoute.length) list = byRoute;
       }
     }
-    return list.length === 1 ? list[0].el : null; // còn mơ hồ thì dừng tại cấp này
+    if (list.length === 1) return list[0].el;
+    if (index === 0) { // menu cấp 1 trên thanh ngang: lấy mục trên cùng, trái nhất
+      const sorted = [...list].sort((a,b)=>{const ra=a.el.getBoundingClientRect(),rb=b.el.getBoundingClientRect();return (ra.top-rb.top)||(ra.left-rb.left);});
+      if (sorted[0].el.getBoundingClientRect().top < 200) return sorted[0].el;
+    }
+    return null; // còn mơ hồ thì dừng tại cấp này
   }
   function findSubmenu(parent, snapshot, label) {
     const dom = submenuDom(parent);

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Cập nhật logo robot HIS 4.0: icon16/32/48/128 cho thẻ extension và thanh công cụ, logo trong header chat và bong bóng nổi. Chưa kiểm chứng Chrome/HIS thật.",
-  "publishedAt": "2026-12-15T09:59:00+07:00"
+  "notes": "Sửa nhận diện menu cấp 1 trên thanh ngang HIS (Ngoại trú...): tìm cả ngoài vùng nav ở dải trên cùng màn hình và chọn mục trên cùng/trái nhất khi trùng tên. Kèm logo robot trong ZIP.",
+  "publishedAt": "2026-12-15T10:02:00+07:00"
 }
