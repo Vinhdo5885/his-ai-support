@@ -50,6 +50,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Hiểu câu nối tiếp "rồi thao tác khám bệnh ntn" sau tiếp nhận; câu mơ hồ thì hỏi lại chọn phần cần hướng dẫn.
 
+### Bản 1.5.3 (15/12/2026)
+
+- Tới đúng chức năng thì thông báo điều hướng tự đóng sau 1,5 giây.
+
 ## Mới ở v1.4.1
 
 Câu lỗi nêu đúng menu từ đường dẫn trang (không chọn bừa khi route trùng, cấu hình chỉ khi Admin mở) và nhãn ô đang nhập/gần nhất — chỉ nhãn, không giá trị hay vị trí ký tự. Chưa kiểm chứng Chrome/HIS thật.

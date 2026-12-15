@@ -359,7 +359,7 @@
     if (index >= path.length) {
       reportProgress(path.length, 'done');
       clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>');
+      showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
       state.waitingFor = null;
       return;
     }
@@ -466,7 +466,7 @@
       if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
       reportProgress(path.length, 'done');
       clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>');
+      showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
       return { ok: true, steps: path.length, pace };
     } finally { if (autoNav === token) autoNav = null; if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; } }
   }
