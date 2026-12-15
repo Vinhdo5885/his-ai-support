@@ -1130,7 +1130,7 @@ const MENU_MAP_ENTRIES = [
 function normalizeQuestion(question) {
   return ` ${noAccent(question).replace(/[^a-z0-9*]+/g, ' ')} `
     .replace(/\b(bn|nb)\b/g, 'benh nhan').replace(/\bhd\b/g, 'huong dan')
-    .replace(/\bpk\b/g, 'phong kham').replace(/\bck\b/g, 'cong kham')
+    .replace(/\bpk\b/g, 'phong kham').replace(/\bko\b/g, 'khong').replace(/\bbc\b/g, 'bao cao').replace(/\bck\b/g, 'cong kham')
     .replace(/tiep nan|tieps nhan|tiep nhann/g, 'tiep nhan')
     .replace(/nhap lieu/g, 'nhap').replace(/bao hiem y te/g, 'bhyt')
     .replace(/benh ann? (ngoai tru )?dai (ngay|ngya|ngai)/g, 'badn')
@@ -1304,6 +1304,11 @@ function paramResult(p) {
 
 function chatbotAnswerDetailed(question, forcedKind) {
   const admin = adminUnlocked();
+  const preIntent = matchStepIntent(question, forcedKind);
+  if (preIntent && preIntent.id.startsWith('bot22-') && !/msg\s?\d/i.test(question)
+      && (admin || !restrictedTopic(question) || preIntent.allowRestricted)) {
+    return stepIntentResult(preIntent, 0, question);
+  }
   const msg = forcedKind === 'guide' ? undefined : matchHisMessage(question);
   if (msg) return msgResult(msg);
   if (msg === null && !matchStepIntent(question, forcedKind)) return { kind: 'error', text: 'Mã MSG này chưa có trong tài liệu chatbot hiện có (H005/H006/H013-H014 và kho cũ), nên tôi không tự suy ra ý nghĩa. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
@@ -1314,6 +1319,10 @@ function chatbotAnswerDetailed(question, forcedKind) {
     if (adminIntent) return stepIntentResult(adminIntent, 0, question);
   }
   const bare = BARE_TOPICS[normalizeQuestion(question)];
+  if (bare === 'tiep-nhan-moi' && !forcedKind) {
+    const branch = STEP_INTENTS.find((item) => item.id === 'bot22-tiep-nhan-phan-nhanh');
+    if (branch) return stepIntentResult(branch, 0, question);
+  }
   if (bare && !forcedKind) {
     return { ambiguous: true, question, text: 'Anh/chị cần cách thao tác hay đang gặp lỗi ở phần này?' };
   }

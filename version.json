@@ -1,6 +1,6 @@
 {
-  "version": "1.6.8",
+  "version": "1.6.9",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Gạch đầu dòng mỗi bước hướng dẫn: - Bước 1: ... - Bước 2: ...",
-  "publishedAt": "2026-12-15T16:30:00+07:00"
+  "notes": "Nạp ngân hàng FAQ 21 mục và kịch bản hội thoại BOT-01..22: phân nhánh tiếp nhận BHYT/viện phí, thẻ BHYT, ngày sinh, trùng CCCD, gọi lại STT, khám lâm sàng/BMI/cân nặng, CLS tại tiếp nhận, thanh toán, đổi công khám, đồng bộ EMR, báo cáo xuất nhập tồn; không suy diễn phần HDSD chưa mô tả.",
+  "publishedAt": "2026-12-15T16:45:00+07:00"
 }

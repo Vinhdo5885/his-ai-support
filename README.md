@@ -76,6 +76,10 @@
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.9 (15/12/2026)
+
+- Nạp ngân hàng FAQ 21 mục (FAQ-001..021) và kịch bản hội thoại BOT-01..22 vào bot: phân nhánh tiếp nhận BHYT/viện phí, thẻ BHYT sai/hết hạn (không suy diễn chặn lưu), thiếu ngày sinh, trùng CCCD/tên, gọi lại STT, khám lâm sàng/cân nặng/BMI, chỉ định CLS tại tiếp nhận, thanh toán/không tìm thấy bệnh nhân, đổi công khám đã thanh toán, đồng bộ EMR, báo cáo xuất nhập tồn, heading thiếu bước thì nêu giới hạn và đề nghị BA bổ sung. Hiểu cách hỏi có dấu/không dấu/viết tắt (hd, bn, dv, ko, bc, stt...). Nguồn sạch: `docs/NGAN-HANG-FAQ-CHATBOT.md`, `docs/KICH-BAN-HOI-THOAI-BOT22.md`.
+
 ### Bản 1.6.8 (15/12/2026)
 
 - Gạch đầu dòng mỗi bước hướng dẫn theo mẫu “- Bước 1: …”, “- Bước 2: …”.
