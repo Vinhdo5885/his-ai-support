@@ -2,6 +2,10 @@
 
 > Phiên bản addon hiện tại: **1.4.1-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
 
+### Bản 1.4.2 (15/12/2026)
+
+- Nạp HDSD DMS VNPT HIS 4.0 UM 1.0.0 (tài liệu Word 141 MB chuyển Markdown bằng MarkItDown): nguồn sạch `docs/HDSD-DMS-VNPT-HIS4.0-UM-1.0.0.md`, thêm 489 mục chức năng vào kho kiến thức dự phòng (tổng 1.014 mục), bỏ ảnh chụp màn hình và các mục cấu hình nghiệp vụ. Chưa kiểm chứng Chrome/HIS thật.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

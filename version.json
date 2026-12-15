@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Luồng lỗi nêu đúng menu từ đường dẫn trang (màn hình con/mã đã che vẫn nhận lá dài nhất, route trùng không chọn bừa, cấu hình chỉ hiện khi Admin mở) và nhãn ô đang nhập/gần nhất, chỉ nhãn không giá trị. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
-  "publishedAt": "2026-12-15T06:18:26+07:00"
+  "notes": "Nạp HDSD DMS VNPT HIS 4.0 UM 1.0.0: 489 mục chức năng vào kho kiến thức, nguồn sạch tại docs/HDSD-DMS-VNPT-HIS4.0-UM-1.0.0.md, bỏ ảnh và mục cấu hình. Chưa kiểm chứng Chrome/HIS thật. Giải nén, ghi đè nội dung thư mục extension vào thư mục addon cũ rồi bấm Reload.",
+  "publishedAt": "2026-12-15T09:45:00+07:00"
 }
