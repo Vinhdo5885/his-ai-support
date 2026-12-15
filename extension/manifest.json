@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "His 4.0 Chatbox Support",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Bản kiểm tra: hướng dẫn Tiếp nhận, Khám bệnh, Điều trị ngoại trú, Cận lâm sàng/PACS, BADN, XML, Dashboard, CV BHXH, tra mã MSG, điều hướng menu cha-con và kiểm tra bản mới trên GitHub.",
   "permissions": [
     "sidePanel",
@@ -12,7 +12,13 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Mở His 4.0 Chatbox Support"
+    "default_title": "Mở His 4.0 Chatbox Support",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   },
   "side_panel": {
     "default_path": "sidepanel.html"
@@ -42,11 +48,18 @@
     {
       "resources": [
         "sidepanel.html",
-        "icon.svg"
+        "icon128.png",
+        "logo.png"
       ],
       "matches": [
         "https://*.vnpthis.vn/*"
       ]
     }
-  ]
+  ],
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
 }

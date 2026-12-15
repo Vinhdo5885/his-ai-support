@@ -576,7 +576,7 @@
     bubble.type = 'button';
     bubble.title = 'His 4.0 Chatbot — hướng dẫn sử dụng VNPT HIS';
     bubble.setAttribute('aria-label', 'Mở His 4.0 Chatbot');
-    bubble.innerHTML = `<img src="${chrome.runtime.getURL('icon.svg')}" alt="" width="128" height="128">`;
+    bubble.innerHTML = `<img src="${chrome.runtime.getURL('icon128.png')}" alt="" width="128" height="128">`;
     bubble.style.cssText = [
       'position:fixed', 'right:14px', 'bottom:14px', 'width:46px', 'height:46px',
       'border-radius:50%', 'border:2px solid #0b5cad', 'background:#fff',

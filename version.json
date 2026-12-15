@@ -1,6 +1,6 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Thêm biểu tượng trạng thái bệnh nhân vào chat (🔴 chờ khám, 🟠 đang khám, 🟢 kết thúc, 🚩/🟧/🟩 CLS, ưu tiên/cấp cứu) và nhận biết, đếm biểu tượng trạng thái trên màn hình danh sách bệnh nhân, chỉ đếm không đọc thông tin bệnh nhân. Chưa kiểm chứng Chrome/HIS thật.",
-  "publishedAt": "2026-12-15T09:49:00+07:00"
+  "notes": "Cập nhật logo robot HIS 4.0: icon16/32/48/128 cho thẻ extension và thanh công cụ, logo trong header chat và bong bóng nổi. Chưa kiểm chứng Chrome/HIS thật.",
+  "publishedAt": "2026-12-15T09:59:00+07:00"
 }
