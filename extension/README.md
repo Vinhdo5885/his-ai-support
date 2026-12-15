@@ -82,6 +82,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 - Highlight ô nhập dấu * màu vàng, dấu ! cùng tông vàng.
 
+### Bản 1.6.5 (15/12/2026)
+
+- Học 4 dạng câu hỏi gợi ý trong bộ kiểm thử: “Hướng dẫn tôi X”, “Tôi làm X thế nào?”, “Chức năng X ở đâu?” đều hiểu là hỏi hướng dẫn chức năng X; “Chỗ này bị sai, chỉ tôi cách sửa” thì hỏi lại màn hình/ảnh lỗi thay vì đoán.
+
 ### Bản 1.6.4 (15/12/2026)
 
 - Hỏi “khám bệnh / khám bệnh ngoại trú thì sao” trả hướng dẫn khám bệnh từng bước (vào menu, chọn bệnh nhân chờ khám, khám lâm sàng, chỉ định CLS/kê đơn, xử trí và Lưu) kèm nút chỉ đường, thay vì mục danh sách chờ khám/màn hình LCD.

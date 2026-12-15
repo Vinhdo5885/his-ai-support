@@ -1,6 +1,6 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Hỏi khám bệnh trả hướng dẫn khám bệnh ngoại trú từng bước; trình bày câu trả lời DMS sạch, bỏ ####/bảng, trích đúng mô tả, đường dẫn và các bước.",
-  "publishedAt": "2026-12-15T14:50:00+07:00"
+  "notes": "Học 4 dạng câu hỏi gợi ý: Hướng dẫn tôi X / Tôi làm X thế nào / Chức năng X ở đâu / Chỗ này bị sai chỉ tôi cách sửa.",
+  "publishedAt": "2026-12-15T15:05:00+07:00"
 }

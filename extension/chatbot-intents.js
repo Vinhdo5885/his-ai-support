@@ -1628,6 +1628,10 @@ const ADMIN_MENU_ENTRIES = [
 ];
 
 const STEP_INTENTS = [...CV_BHXH_USER_INTENTS, ...DASHBOARD_USER_INTENTS, ...XML_INTENTS, ...H006_USER_INTENTS, ...H013_USER_INTENTS, ...H005_USER_INTENTS, ...SHARED_CLS_INTENTS, ...LT_USER_INTENTS, ...BADN_INTENTS,
+{ id:'cho-nay-bi-sai', title:'Sửa lỗi theo màn hình đang mở', clarify:true,
+  patterns:['^cho nay bi sai','chi toi cach sua$','^sai roi sua sao','^cho nay sai'],
+  examples:['Chỗ này bị sai, chỉ tôi cách sửa.'],
+  text:'Anh/chị đang ở chức năng nào và chỗ nào bị sai ạ? Anh/chị gửi ảnh màn hình (che thông tin bệnh nhân) hoặc nêu tên menu đang mở kèm nguyên văn thông báo lỗi, tôi chỉ đúng cách sửa theo màn hình đó, không đoán mò.' },
 { id:'kham-benh-tong-quat', title:'Khám bệnh ngoại trú', nav:'khamBenh', menuSteps:1,
   patterns:['^(huong dan )?(kham benh|kham ngoai tru|kham benh ngoai tru)( thi sao| the nao| ra sao| nhu the nao)?$','^(huong dan )?kham benh (cho benh nhan|bn)( the nao| ra sao)?$'],
   examples:['khám bệnh ngoại trú thì sao','hướng dẫn khám bệnh','khám bệnh thế nào'],

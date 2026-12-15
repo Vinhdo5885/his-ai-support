@@ -1134,7 +1134,12 @@ function normalizeQuestion(question) {
     .replace(/nhap lieu/g, 'nhap').replace(/bao hiem y te/g, 'bhyt')
     .replace(/benh ann? (ngoai tru )?dai (ngay|ngya|ngai)/g, 'badn')
     .replace(/\bba dai ngay\b/g, 'badn').replace(/\bbadnn?\b/g, 'badn')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/\s+/g, ' ').trim()
+    // Dạng câu hỏi gợi ý trong bộ kiểm thử: bỏ khung hỏi, giữ tên chức năng.
+    .replace(/^huong dan (toi|cho toi|giup toi) /, '')
+    .replace(/^toi (lam|thuc hien|muon lam) /, '')
+    .replace(/^chuc nang (.+) o dau$/, '$1')
+    .replace(/ (the nao|ra sao|nhu the nao|thi sao)$/, '');
 }
 // Chatbox tự nhận biết loại câu hỏi; người dùng không phải chọn chế độ.
 const ERROR_INTENT_IDS = new Set(['mat-ket-noi-khi-luu','trung-ho-so','da-kham-trong-ngay',
