@@ -60,6 +60,10 @@
 
 - Admin dạy kiến thức bằng lệnh "Học: [câu hỏi] => [câu trả lời]", dùng ngay trên máy, xuất file đồng bộ Git.
 
+### Bản 1.5.7 (15/12/2026)
+
+- Chế độ Admin hiện nút + cạnh khung chat để thêm file học liệu, xuất kèm file góp ý nạp Git.
+
 ## 1. Mục tiêu và phạm vi
 
 HIS AI Support là addon Chrome hỗ trợ nhân viên sử dụng VNPT HIS 4.0 bằng câu trả lời tiếng Việt ngắn, theo từng thao tác. Addon chỉ hướng dẫn và điều hướng menu; không tự thực hiện nghiệp vụ, không tư vấn hay quyết định lâm sàng.

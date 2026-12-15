@@ -1661,8 +1661,8 @@ function appendChat(who, text, action) {
 
 async function recordFeedback(item) {
   try {
-    const data = await chrome.storage.local.get(['hisFeedback','hisLearned']);
-    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [] };
+    const data = await chrome.storage.local.get(['hisFeedback','hisLearned','hisLearnedFiles']);
+    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
     list.push({ ...item, at: new Date().toISOString(), version: '1.5.0' });
     await chrome.storage.local.set({ hisFeedback: list.slice(-500) });
   } catch (error) { /* lưu góp ý là phụ, không chặn chat */ }
@@ -1772,6 +1772,7 @@ function renderAdminBadge() {
   if (!bar) return;
   const unlocked = adminUnlocked();
   bar.hidden = !unlocked;
+  const attach = $('chat-attach'); if (attach) attach.hidden = !unlocked;
   if (unlocked) {
     const minutes = Math.max(1, Math.ceil((adminGate.unlockedUntil - Date.now()) / 60000));
     $('admin-badge-text').textContent = `Chế độ Admin đang mở — còn khoảng ${minutes} phút`;
@@ -2023,6 +2024,22 @@ async function askChatbot(question, options = {}) {
   appendChat('His 4.0', result.text, result);
 }
 
+
+(function initAdminFile(){
+  const btn=document.getElementById('chat-attach'), input=document.getElementById('chat-file');
+  if(!btn||!input)return;
+  btn.addEventListener('click',()=>{ if(!adminUnlocked()){appendChat('His 4.0','Thêm file học liệu chỉ dùng ở chế độ Admin.');return;} input.click(); });
+  input.addEventListener('change', async ()=>{
+    const file=input.files?.[0]; if(!file)return;
+    const text=await file.text();
+    const data=await chrome.storage.local.get('hisLearnedFiles');
+    const list=Array.isArray(data.hisLearnedFiles)?data.hisLearnedFiles:[];
+    list.push({name:file.name,content:text.slice(0,500000),at:new Date().toISOString()});
+    await chrome.storage.local.set({hisLearnedFiles:list.slice(-50)});
+    appendChat('His 4.0',`Đã nhận file học liệu “${file.name}” (${Math.round(file.size/1024)} KB). File đã lưu trên máy này; vào Cài đặt xuất file góp ý/học liệu để gửi đội phát triển nạp lên Git. Addon không tự đẩy GitHub vì không chứa token.`);
+    input.value='';
+  });
+})();
 $('chat-send').addEventListener('click', () => askChatbot($('chat-input').value));
 $('chat-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') askChatbot(event.target.value); });
 document.querySelectorAll('[data-chat-q]').forEach((button) => button.addEventListener('click', () => askChatbot(button.dataset.chatQ)));
@@ -2386,8 +2403,8 @@ Hãy trả lời dựa trên thông tin trên, bổ sung giải thích dễ hi�
   });
   const feedbackButton = document.getElementById('btn-feedback-export');
   if (feedbackButton) feedbackButton.addEventListener('click', async () => {
-    const data = await chrome.storage.local.get(['hisFeedback','hisLearned']);
-    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [] };
+    const data = await chrome.storage.local.get(['hisFeedback','hisLearned','hisLearnedFiles']);
+    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
     const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'his-chatbot-gop-y.json'; a.click();
