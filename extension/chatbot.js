@@ -276,6 +276,65 @@ const MENU_MAP_ENTRIES = [
   "answer": "Chức năng Khám bệnh nằm ở menu Ngoại trú → Khám bệnh. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước hoặc tự mở chức năng (theo Cách chỉ đường đã chọn trong cấu hình)."
  },
  {
+  "title": "Chỉ định dịch vụ CLS",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "Chỉ định dịch vụ CLS"
+  ],
+  "answer": "Chức năng Chỉ định dịch vụ CLS nằm trong Khám bệnh: vào Ngoại trú → Khám bệnh, mở lượt khám của bệnh nhân rồi chọn Chỉ định dịch vụ CLS ở menu trái. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước."
+ },
+ {
+  "title": "Danh sách phiếu",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "Danh sách phiếu"
+  ],
+  "group": true,
+  "answer": "Danh sách phiếu là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Danh sách phiếu). Nhóm này còn mục con bên trong: đưa chuột vào Danh sách phiếu để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
+ },
+ {
+  "title": "CSSK Bà mẹ & Trẻ em",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "CSSK Bà mẹ & Trẻ em"
+  ],
+  "group": true,
+  "answer": "CSSK Bà mẹ & Trẻ em là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → CSSK Bà mẹ & Trẻ em). Nhóm này còn mục con bên trong: đưa chuột vào CSSK Bà mẹ & Trẻ em để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
+ },
+ {
+  "title": "Khám sức khỏe",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "Khám sức khỏe"
+  ],
+  "group": true,
+  "answer": "Khám sức khỏe là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Khám sức khỏe). Nhóm này còn mục con bên trong: đưa chuột vào Khám sức khỏe để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
+ },
+ {
+  "title": "Khác",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "Khác"
+  ],
+  "group": true,
+  "answer": "Khác là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Khác). Nhóm này còn mục con bên trong: đưa chuột vào Khác để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
+ },
+ {
+  "title": "Lịch sử khám",
+  "menuPath": [
+   "Ngoại trú",
+   "Khám bệnh",
+   "Lịch sử khám"
+  ],
+  "group": true,
+  "answer": "Lịch sử khám là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Lịch sử khám). Nhóm này còn mục con bên trong: đưa chuột vào Lịch sử khám để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
+ },
+ {
   "title": "Quản lý thông tin hành chính bệnh nhân",
   "menuPath": [
    "Ngoại trú",
@@ -1780,6 +1839,9 @@ function verifiedMenuLocation(question) {
   // danh sách trong phiên Admin đang mở.
   const entries = adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined'
     ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+  const core = q.replace(/\b(o dau|nam o dau|vao dau|duong dan|chi duong|dieu huong|tim menu|mo chuc nang)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const exact = entries.filter((entry) => noAccent(entry.title).replace(/[^a-z0-9]+/g, ' ').trim() === core);
+  if (exact.length === 1) return exact[0];
   return verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
 }
 function menuLocationResult(entry, question, hasFormGuide = false) {
@@ -3006,6 +3068,28 @@ function recognizeHisRoute(route, navLabels) {
   const system = !adminUnlocked() && admin.entries.length > 0 && admin.depth >= user.depth;
   const entry = errorMenuEntry(route);
   if (entry) return { entry, system, matchedBy: 'route' };
+  // Dự phòng Khám bệnh: form Chỉ định dịch vụ CLS và các nhóm menu trái
+  // trong lượt khám có route con chưa có trong bản đồ. Tín hiệu: menu
+  // trái đang chọn / tiêu đề form (allowlist trong content script),
+  // hoặc route thuộc nhánh ngoaitru/kb.
+  if (!system) {
+    const khamLabel = navLabels?.leftMenu || navLabels?.formTitle || '';
+    if (khamLabel) {
+      const hit = MENU_MAP_ENTRIES.find((item) => item.title === khamLabel
+        && item.menuPath[0] === 'Ngoại trú' && item.menuPath[1] === 'Khám bệnh');
+      if (hit) return { entry: hit, system, matchedBy: navLabels?.leftMenu ? 'left-menu' : 'form-title' };
+    }
+    const segs = routeSegments(route);
+    if (segs.includes('dieu-tri-ngoai-tru')) {
+      const dtnt = MENU_MAP_ENTRIES.find((item) => item.menuPath.join('|') === 'Điều trị ngoại trú|Điều trị ngoại trú');
+      if (dtnt) return { entry: dtnt, system, matchedBy: 'route-prefix' };
+    }
+    const kbAt = segs.indexOf('ngoaitru');
+    if (kbAt >= 0 && segs[kbAt + 1] === 'kb') {
+      const kham = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/ngoaitru/kb/ds-khambenh');
+      if (kham) return { entry: kham, system, matchedBy: 'route-prefix' };
+    }
+  }
   if (!system && navLabels?.topMenu === 'Ngoại trú' && TIEP_NHAN_TABS.includes(navLabels?.tab)) {
     const tiepNhan = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/ngoaitru/tnkb/tiepnhan');
     if (tiepNhan) return { entry: tiepNhan, system, matchedBy: 'tab' };
@@ -3018,7 +3102,7 @@ function renderScreenDiagnostic(screen) {
   if (moduleEl) moduleEl.innerHTML = screen?.entry
     ? `<b>Chức năng:</b> ${escapeHtml(screen.entry.title)}<br><b>Menu:</b> ${escapeHtml(screen.entry.menuPath.join(' → '))}`
     : `<b>Chức năng:</b> ${screen?.system ? 'màn hình hệ thống' : 'chưa nhận diện'}`;
-  if (urlEl) urlEl.innerHTML = `<b>Route an toàn:</b> ${escapeHtml(screen?.route || '—')} • ${screen?.matchedBy === 'route' ? 'khớp route' : screen?.matchedBy === 'tab' ? 'khớp tab' : screen?.system ? 'màn hình hệ thống' : 'chưa khớp'} • <b>Menu đang chọn:</b> ${escapeHtml(screen?.navLabels?.topMenu || '—')} • <b>Tab đang chọn:</b> ${escapeHtml(screen?.navLabels?.tab || '—')}`;
+  if (urlEl) urlEl.innerHTML = `<b>Route an toàn:</b> ${escapeHtml(screen?.route || '—')} • ${screen?.matchedBy === 'route' ? 'khớp route' : screen?.matchedBy === 'tab' ? 'khớp tab' : screen?.matchedBy === 'left-menu' ? 'khớp menu trái' : screen?.matchedBy === 'form-title' ? 'khớp tiêu đề form' : screen?.matchedBy === 'route-prefix' ? 'khớp nhánh route Khám bệnh' : screen?.system ? 'màn hình hệ thống' : 'chưa khớp'} • <b>Menu đang chọn:</b> ${escapeHtml(screen?.navLabels?.topMenu || '—')} • <b>Tab đang chọn:</b> ${escapeHtml(screen?.navLabels?.tab || '—')}`;
 }
 // Mặc định content script chỉ trả route sạch/module. Đếm cấu trúc chỉ
 // khi structure:true (nút Phân tích màn hình), đếm trạng thái bệnh nhân

@@ -815,7 +815,28 @@
     }
     return '';
   };
+  // Menu trái trong lượt khám + tiêu đề form: allowlist cứng các nhãn
+  // đã quan sát trên HIS thật (Khám bệnh > Chỉ định dịch vụ CLS...).
+  const KHAM_LEFT = ['Chỉ định dịch vụ CLS', 'Danh sách phiếu',
+    'CSSK Bà mẹ & Trẻ em', 'Khám sức khỏe', 'Khác', 'Lịch sử khám'];
+  const leftMenu = () => pickLabel([
+    'aside [aria-current="page"]', 'aside [aria-current="true"]',
+    '[class*="sidebar"] [class*="active"]', '[class*="side-menu"] [class*="active"]',
+    '[class*="left-menu"] [class*="active"]', 'aside .active',
+    '[role="tree"] [aria-selected="true"]', '[role="menu"] [aria-current="true"]',
+  ], KHAM_LEFT);
+  const formTitle = () => {
+    for (const el of document.querySelectorAll('h1, h2, [class*="form-title"], [class*="page-title"], [class*="card-title"]')) {
+      if (!isVisibleEl(el)) continue;
+      const text = navLabel(el);
+      const hit = KHAM_LEFT.find((label) => text.toLocaleUpperCase('vi-VN') === label.toLocaleUpperCase('vi-VN'));
+      if (hit) return hit;
+    }
+    return '';
+  };
   const navLabels = () => ({
+    leftMenu: leftMenu(),
+    formTitle: formTitle(),
     topMenu: pickLabel(['nav [aria-current="page"]', 'nav [aria-current="true"]',
       '[role="menubar"] [aria-current="page"]', '[role="navigation"] [aria-current="true"]',
       'nav .active', 'header nav .active', 'header .active',

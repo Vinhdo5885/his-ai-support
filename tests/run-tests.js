@@ -1126,8 +1126,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const EXCEPTIONS = ['admin-lt-tram-dms', 'admin-lt-tram-menu', 'admin-lt-tram-tong', 'badn-ban-giao', 'bao-ho-tro'];
     const certain = all.filter(i => !i.shared && ga.intentNav(i));
     const shared = all.filter(i => i.shared);
-    t('1.8.9 kiểm kê ý định có bước: 288 = 248 nav chắc chắn (gồm 2 bổ sung) + 35 shared + 5 ngoại lệ từng mã',
-      all.length === 288 && certain.length === 248 && shared.length === 35
+    t('1.8.9 kiểm kê ý định có bước: 291 = 251 nav chắc chắn (gồm bổ sung 1.9.0: xuất dược BHYT/nhập thuốc/điều trị ngoại trú) + 35 shared + 5 ngoại lệ từng mã',
+      all.length === 291 && certain.length === 251 && shared.length === 35
       && all.filter(i => !i.shared && !ga.intentNav(i)).map(i => i.id).sort().join() === EXCEPTIONS.join()
       && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-kho-tuyen-duoi')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục kho'
       && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-dong-bo-danh-muc')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục thuốc vật tư',
@@ -1202,8 +1202,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       if (/chưa có hướng dẫn trong form/.test(m.text)
           && JSON.stringify(bodies(m.text)) !== JSON.stringify(ga.menuLevelSteps(e.menuPath))) suggBad.push(`${e.title}: bước menu lệch`);
     }
-    t('1.8.9 TOÀN BỘ 188 gợi ý menu: bước liên tục, 0 mũi tên/Đường menu; chưa có form thì đúng từng cấp menuPath',
-      entries.length === 188 && suggBad.length === 0, suggBad.slice(0, 5));
+    t('1.8.9 TOÀN BỘ 194 gợi ý menu: bước liên tục, 0 mũi tên/Đường menu; chưa có form thì đúng từng cấp menuPath',
+      entries.length === 194 && suggBad.length === 0, suggBad.slice(0, 5));
     const u = load(); u.ctx.document.getElementById('chat-log');
     const bh = u.api.MENU_MAP_ENTRIES.find(e => e.title === 'Duyệt bảo hiểm');
     u.api.showMenuSuggestion({ ...bh }, 'câu giả');
@@ -1228,8 +1228,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const locNormal = load(); const locBadNormal = locNormal.api.MENU_MAP_ENTRIES
       .map(e => checkLocation(locNormal.api, e)).filter(Boolean);
     const locBadAdmin = ga.ADMIN_MENU_ENTRIES.map(e => checkLocation(ga, e)).filter(Boolean);
-    t('1.8.9 sửa nốt TOÀN BỘ vị trí: 101 menu thường (phiên thường) + 87 Admin (phiên Admin giả) hỏi "<tên> ở đâu" đều từng cấp một Bước khớp menuPath, liên tục, 0 mũi tên/Đường dẫn',
-      locNormal.api.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
+    t('1.8.9 sửa nốt TOÀN BỘ vị trí: 107 menu thường (phiên thường, gồm 5 nhóm menu con Khám bệnh + Chỉ định dịch vụ CLS) + 87 Admin (phiên Admin giả) hỏi "<tên> ở đâu" đều từng cấp một Bước khớp menuPath, liên tục, 0 mũi tên/Đường dẫn',
+      locNormal.api.MENU_MAP_ENTRIES.length === 107 && ga.ADMIN_MENU_ENTRIES.length === 87
       && locBadNormal.length === 0 && locBadAdmin.length === 0,
       [...locBadNormal, ...locBadAdmin].slice(0, 5));
     t('1.8.9 sửa nốt cổng Admin: người thường hỏi vị trí cả 87 menu Admin không nhận menuPath Admin nào; mục thường bị heuristic chặn oan nay ra đúng mục',
@@ -1311,7 +1311,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && /'screen-section', 'ai-section', 'unanswered-section', 'feedback-section'/
         .test(fs.readFileSync(path.join(EXT, 'chatbot.js'), 'utf8')));
     t('1.8.9 dữ liệu menu/chatbot giữ nguyên sau khi bỏ mục Bản đồ trong Cài đặt',
-      ga.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
+      ga.MENU_MAP_ENTRIES.length === 107 && ga.ADMIN_MENU_ENTRIES.length === 87
       && fs.existsSync(path.join(EXT, 'BAN-DO-MENU-HIS.md'))
       && !fs.existsSync(path.join(EXT, 'ban-do.html')) && !fs.existsSync(path.join(EXT, 'ban-do.js')));
   }

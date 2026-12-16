@@ -4,6 +4,12 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
 
+### Bản 1.9.0-test (16/12/2026) — sửa ca khớp sai Emma test video + nhận diện màn hình Khám
+
+- “xuất dược bhyt” ra Duyệt phát thuốc ngoại trú (Dược → Duyệt thuốc, vật tư bệnh nhân → Duyệt phát thuốc ngoại trú: danh sách phiếu, chọn phiếu, Duyệt phiếu → Chấp nhận, in phiếu); “nhập thuốc” ra Nhập kho từ nhà cung cấp có bước; “xuất thuốc” hỏi làm rõ 3 trường hợp; “xử lý lỗi” phân biệt popup đang hiện (đọc màn hình trực tiếp, không xin ảnh) với lỗi cụ thể; “điều trị ngoại trú” có bước thao tác thật. “đơn thuốc” giữ nguyên.
+- Nhận diện màn hình: menu trái đang chọn + tiêu đề form (allowlist Chỉ định dịch vụ CLS và 5 nhóm menu con Khám: Danh sách phiếu, CSSK Bà mẹ & Trẻ em, Khám sức khỏe, Khác, Lịch sử khám) và dự phòng nhánh route ngoaitru/kb, dieu-tri-ngoai-tru. Chưa nghiệm thu HIS thật.
+- Test giả/mock: run-tests 208 đạt, test-menu-suggestions 21 đạt.
+
 ### Bản 1.8.2-test (15/12/2026) — gói cài thử API Mac, CHƯA phát hành
 
 Chủ dự án yêu cầu đóng gói để cài thử API. Bản này gồm các sửa sau gói 1.8.1: chào/cảm ơn/ok/tạm biệt đứng một mình; một cửa gửi chống Enter của bộ gõ tiếng Việt/phím lặp/trùng kích hoạt; không thẻ “chưa rõ” thừa; thanh điều hướng thành công tự tắt sau 2 giây; lựa chọn **API HIS trên Mac của tôi**. Khi lưu endpoint localhost, addon xin đúng mẫu quyền `http://127.0.0.1/*` đã khai trong manifest (không gắn cổng vào mẫu quyền; URL gọi vẫn `http://127.0.0.1:8787/v1/chat`). ZIP chỉ addon là `HIS-AI-1.8.2.zip`, thư mục `HIS-AI/`. Chưa đẩy GitHub; API trên Mac đã hiện health thật, nhưng bản addon này chưa được cài/thử Gemini/Groq thật khi đóng gói.
