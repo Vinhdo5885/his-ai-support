@@ -4051,7 +4051,20 @@ async function askAi(question) {
       return;
     }
     const data = await chrome.storage.local.get(['hisFeedback','hisLearned','hisLearnedFiles']);
-    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
+    const safeFeedback = (data.hisFeedback || []).map((item) => {
+      const safe = { ...item };
+      for (const [key, value] of Object.entries(safe)) {
+        if (typeof value !== 'string') continue;
+        const privacy = globalThis.HisUnanswered;
+        const scrubbed = scrubSensitiveText(value);
+        if (privacy?.hasSecret?.(value) || privacy?.suspectSignals?.(value)?.length
+            || scrubbed.found.length || privacy?.scrubQuestion?.(value)?.found?.length) {
+          safe[key] = '[đã ẩn nội dung có thể nhạy cảm]';
+        }
+      }
+      return safe;
+    });
+    const list = { feedback: safeFeedback, learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
     const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'his-chatbot-gop-y.json'; a.click();
