@@ -386,3 +386,5 @@ Các mục ở phần này là đề xuất. Không tự biến đề xuất, gi
 - [ ] `manifest.json`, giao diện, README và `version.json` cùng phiên bản.
 - [ ] ZIP tải về có `extension/manifest.json` đúng phiên bản.
 - [ ] Ghi riêng kiểm thử giả và kiểm chứng Chrome/HIS thật; không gọi kiểm thử giả là nghiệm thu thật.
+
+Kho công khai đã đổi tên ngày 16/12/2026 thành `his-chatbot` (https://github.com/Vinhdo5885/his-chatbot); link cũ tự chuyển hướng. Kho riêng giữ nguyên tên.

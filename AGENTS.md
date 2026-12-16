@@ -59,3 +59,5 @@ Chrome Extension (Manifest V3, Side Panel) hỗ trợ nhân viên dùng HIS VNPT
 - Addon: giải nén ZIP chỉ-addon, ghi đè nội dung `HIS-AI` mới lên đúng thư mục `HIS-AI` cũ Chrome đang chạy (xem đường dẫn trong `chrome://extensions`, Developer mode), bấm Reload, **tải lại tab HIS** (Command+R, không làm khi đang nhập dở), mở lại panel. Load unpacked thư mục mới có thể làm mất cài đặt/khóa API cũ.
 - API Mac: xem `mac-api/HUONG-DAN-API-MAC.md`. API cũ còn chiếm cổng 8787 (`EADDRINUSE`) thì dừng bản cũ trước (Control+C ở cửa sổ cũ, hoặc `kill $(lsof -ti tcp:8787)`), rồi chạy lại `Chay-API-HIS.command` và giữ Terminal mở.
 - Test: `node tests/run-tests.js` và `node tests/test-mac-api.js` (dữ liệu giả/mock, không gọi AI thật).
+
+Kho công khai đã đổi tên ngày 16/12/2026 thành `his-chatbot` (https://github.com/Vinhdo5885/his-chatbot); link cũ tự chuyển hướng. Kho riêng giữ nguyên tên.
