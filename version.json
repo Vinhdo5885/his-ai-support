@@ -1,11 +1,11 @@
 {
-  "version": "1.8.7",
+  "version": "1.8.9",
   "zipUrl": "https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip",
   "highlights": [
-    "Câu chưa rõ được gợi ý tối đa 5 menu thật trong bản đồ để bấm chọn, không tự đoán menu không có.",
-    "Mỗi bong bóng chat có Sao chép, Trả lời, Gửi AI tin đã chọn và Phản hồi câu trả lời.",
-    "Phiên Admin đã xác thực đổi màu hổ phách-đỏ kèm chữ ADMIN và đồng hồ đếm ngược."
+    "Mọi hướng dẫn có menu đã xác minh đều tách từng cấp menu thành một Bước riêng.",
+    "Bấm gợi ý menu chưa có hướng dẫn trong form vẫn có các bước mở menu.",
+    "Cài đặt gọn: bỏ Quick Actions, Bản đồ menu và ghi chú giải thích; mục quản trị chỉ hiện trong phiên Admin."
   ],
-  "notes": "Ban test 1.8.7-test local: Smart Menu cuc bo toi da 5 menu that, thao tac mot bong bong, hang cho Feedback tren may (Sheets/relay chua noi that), theme Admin sau xac thuc. main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js sau khi tai). Chua nghiem thu HIS that/AI that, khong phai production.",
-  "publishedAt": "2026-12-16T13:11:00+07:00"
+  "notes": "Ban test 1.8.9-test LOCAL: tach tung cap menu hoan thien (248 y dinh nav + 35 shared co ngu canh + 14 FAQ khop ban do + 188 goi y + 101/87 cau vi tri truc tiep va reply tung cap, sua not sau probe web trong cung dot; 5 ngoai le tung ma trong AGENTS), Cai dat gon (bo Quick Actions/Ban do/ghi chu, muc quan tri chi phien Admin, chi che giao dien). Web da dong bo lai dung source 1.8.9 sau sua not (17/17 assets khop, chatbot.js 12b093568bd5, chatbot-intents.js 6eb20b369a0d; probe gia lap duyet bao hiem Buoc 1-2 khong mui ten, Tiep nhan 1-5, Xet nghiem 1-2, Cai dat chi Cau hinh ho tro, 0 loi console/mang ngoai); Git/Mac dong bo trong cung dot, tai thoi diem viet dong nay chua xac minh xong; ZIP/Release chua co; Chrome that con 1.8.7, nhan dien Trang chu dung (anh 14:02 +07 16/12/2026, route /new/his/trang-chu/ khop route), Tiep nhan/Highlight that chua nghiem thu. main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js sau khi tai). Khong phai production.",
+  "publishedAt": "2026-12-16T14:04:00+07:00"
 }

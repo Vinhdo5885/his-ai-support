@@ -1,4 +1,4 @@
-# His 4.0 Chatbox Support — tài liệu lịch sử addon (bản hiện tại 1.8.7-test, xem `../AGENTS.md` và `../README.md`)
+# His 4.0 Chatbox Support — tài liệu lịch sử addon (bản hiện tại 1.8.9-test local/web kiểm tra, xem `../AGENTS.md` và `../README.md`)
 
 Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, 271 ý định thường, 50 Admin, kho 1.015 mục, FAQ 946 mục thô (857 khóa duy nhất), 1.077 mã MSG, bản đồ 101+87 chức năng, Highlight menu từng bước.
 
@@ -175,14 +175,14 @@ Rà 88 ý định, 534 mục kho dự phòng, 48 mục chọn lọc/chỉ dẫn 
 ## Mới ở v1.3.4 — bản đồ menu HIS trong addon
 
 - `BAN-DO-MENU-HIS.md` là file bản đồ duy nhất đi kèm source: đường menu cha-con, route sạch, tab, nhãn ô/nút kể cả mờ, cột đã nhìn thấy và Phần J danh sách chưa rõ/không thấy.
-- Mở từ Cấu hình > Bản đồ menu HIS > Mở xem bản đồ, hoặc bấm Tải file bản đồ.
+- 1.8.9: không còn mục Bản đồ trong Cài đặt; file BAN-DO-MENU-HIS.md giữ trong source cho agent.
 - Danh mục chung (22) và Danh mục dược (20) chỉ ghi tên menu theo yêu cầu người dùng. Quản trị hệ thống đã mở 11/11 lá; Hồ Sơ Bệnh Án mở 9/9 nhưng cả 9 trang trắng/xám nên chỉ có tên + route. Form khám chi tiết, form cần hồ sơ/phiếu giả, tham số 73+164 báo cáo và validation vẫn chưa khảo sát — không coi bản đồ là đầy đủ chi tiết form.
 
 ## Mới ở v1.3.3 — thông báo bản mới và tải ZIP
 
-- Từ v1.3.6, `UPDATE_MANIFEST_URL` trỏ tới `version.json` của kho GitHub công khai; người dùng vẫn có thể dán link HTTPS khác trong Cấu hình > Cập nhật addon để ghi đè.
+- Từ v1.3.6, `UPDATE_MANIFEST_URL` trỏ tới `version.json` của kho GitHub công khai; 1.8.9 không còn mục Cập nhật trong Cài đặt, chỉ dòng báo bản mới tự động.
 - File mẫu `version.example.json` gồm `version`, `zipUrl`, `notes`, `publishedAt`, `sha256` tùy chọn. ZIP và JSON phải là HTTPS.
-- Khi đã cấu hình, mở panel chỉ kiểm tra tối đa 1 lần/24 giờ; có nút Kiểm tra ngay. Chỉ GET JSON, không gửi dữ liệu người dùng/bệnh nhân. Quyền đọc được xin riêng cho đúng origin đã cấu hình qua optional host permission.
+- Khi đã cấu hình, mở panel chỉ kiểm tra tối đa 1 lần/24 giờ; Chỉ GET JSON, không gửi dữ liệu người dùng/bệnh nhân. Quyền đọc được xin riêng cho đúng origin đã cấu hình qua optional host permission.
 - (Lịch sử v1.3.3; từ 1.8.6-test bỏ banner/Để sau: chỉ một dòng chú ý nhỏ dưới tiêu đề chat, bấm Tải về mới mở hộp giới thiệu `highlights` với Tải/Hủy; mạng tự động 1 lần/24 giờ + cache bản mới đã biết.) Có bản mới thì hiện banner, ghi chú dạng chữ thuần, nút Tải ZIP và Để sau. Người dùng giải nén ghi đè đúng thư mục cũ rồi bấm Reload trong `chrome://extensions`; Chrome ngoài Web Store không tự cài bản mới.
 - ZIP kho có thư mục `extension/`; khi cập nhật chỉ ghi đè nội dung thư mục này vào thư mục addon cũ.
 

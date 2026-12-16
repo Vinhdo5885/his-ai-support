@@ -1,4 +1,4 @@
-// Bộ stub dùng chung cho test 1.8.7-test: DOM/chrome/storage giả trong
+// Bộ stub dùng chung cho test 1.8.9-test: DOM/chrome/storage giả trong
 // bộ nhớ, fetch toàn cục bị chặn và đếm số lần gọi. Không dữ liệu thật,
 // không Chrome, không HIS, không mạng.
 const fs=require('fs'),path=require('path'),vm=require('vm');
@@ -19,7 +19,7 @@ function load(opts={}){
   get(keys,cb){const ks=Array.isArray(keys)?keys:[keys];const o={};ks.forEach(k=>{if(k in state.store)o[k]=structuredClone(state.store[k])});if(cb)cb(o);return Promise.resolve(o)},
   set(v,cb){Object.assign(state.store,structuredClone(v));if(cb)cb();return Promise.resolve()},
   remove(k){delete state.store[k];return Promise.resolve()},onChanged:{addListener(){}}}};
- const chrome={storage,runtime:{getManifest:()=>({version:'1.8.7'}),onMessage:{addListener(){}},getURL:x=>x},
+ const chrome={storage,runtime:{getManifest:()=>({version:'1.8.9'}),onMessage:{addListener(){}},getURL:x=>x},
   permissions:{request:async()=>true,contains:async()=>true},
   tabs:{query(q,cb){if(cb)cb(state.tabs);return Promise.resolve(state.tabs)},
    sendMessage:async(id,m)=>{state.messages.push(m);if(!state.contentScript)throw new Error('no receiver (fake)');
@@ -34,7 +34,7 @@ function load(opts={}){
  ctx.globalThis=ctx; vm.createContext(ctx);
  for(const f of ['chatbot-kb.js','chatbot-faq.js','chatbot-intents.js','chatbot-data.js','chatbot.js','menu-suggestions.js','unanswered.js'])
    vm.runInContext(fs.readFileSync(path.join(EXT,f),'utf8'),ctx,{filename:f});
- vm.runInContext(`globalThis.__api={chatbotAnswerDetailed,askChatbot,recordFeedback,aiKeyScope,aiKeyMatchesScope,faqIndex,normalizeQuestion,FAQ_BANK,STEP_INTENTS,ADMIN_INTENTS,STEP_NAV,stepIntentResult,withVerifiedNav,findHisTab,appendChat,CHAT_RESPONSE_MIN_MS,scrubSensitiveText,restrictedTopic,isSystemError,ensureHisContentScript,sendHisMessage,refreshHisStatus,detectHisScreen,startMenuHighlight,cleanHisRouteFromUrl,handleHisPopup,clinicalTopic,validHisMacEndpoint,hostPermissionPattern,HIS_MAC_SYSTEM_PROMPT,HIS_MAC_DEFAULT_ENDPOINT,menuSuggestionsFor,buildSendToAiQuestion,sendToAiBlockReason,chatMessages,submitChatInput,setReplyTo,refreshFeedbackQueue,MENU_MAP_ENTRIES,ADMIN_MENU_ENTRIES,showMenuSuggestion,replyContextResult,renderAdminBadge,copyChatMessage,openFeedbackPanel,openSendToAiPanel,sendMessageToAi}`,ctx);
+ vm.runInContext(`globalThis.__api={chatbotAnswerDetailed,askChatbot,recordFeedback,aiKeyScope,aiKeyMatchesScope,faqIndex,normalizeQuestion,FAQ_BANK,STEP_INTENTS,ADMIN_INTENTS,STEP_NAV,stepIntentResult,withVerifiedNav,findHisTab,appendChat,CHAT_RESPONSE_MIN_MS,scrubSensitiveText,restrictedTopic,isSystemError,ensureHisContentScript,sendHisMessage,refreshHisStatus,detectHisScreen,startMenuHighlight,cleanHisRouteFromUrl,handleHisPopup,clinicalTopic,validHisMacEndpoint,hostPermissionPattern,HIS_MAC_SYSTEM_PROMPT,HIS_MAC_DEFAULT_ENDPOINT,menuSuggestionsFor,buildSendToAiQuestion,sendToAiBlockReason,chatMessages,submitChatInput,setReplyTo,refreshFeedbackQueue,MENU_MAP_ENTRIES,ADMIN_MENU_ENTRIES,showMenuSuggestion,replyContextResult,renderAdminBadge,copyChatMessage,openFeedbackPanel,openSendToAiPanel,sendMessageToAi,currentScreenNote,showIntentBranch,menuLevelSteps,expandStepsForMenu,shortKbParts,CHATBOT_DOCS,matchFaqBank,intentNav,verifiedMenuLocation,menuGuideResult,errorMenuLabel,HIS_MESSAGES,HIS_PARAMS,msgResult,paramResult,formatKbAnswer}`,ctx);
  return {ctx,state,els,api:ctx.__api,log:()=>els['chat-log']};
 }
 module.exports={load,El};

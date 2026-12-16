@@ -1284,15 +1284,127 @@ function classifyQuestion(question, intent) {
   if (GUIDE_SIGNALS.test(q)) return 'guide';
   return 'guide';
 }
-function stepIntentText(intent, skipMenuSteps = 0) {
+// Chuẩn trình bày bước (chủ dự án chốt): mỗi bước một dòng
+// "Bước 1. ..." (không "- Bước 1:", không đoạn văn đường menu thay
+// cho bước). Dùng chung cho ý định, FAQ có bước thật và KB có bước thật.
+function numberedSteps(steps) {
+  return steps.map((step, i) => `Bước ${i + 1}. ${String(step).replace(/^[.:)\s]+/, '')}`);
+}
+// Tách từng cấp menu thành một Bước riêng (1.8.9, chủ dự án yêu cầu làm
+// hoàn thiện toàn bộ, không chỉ Tiếp nhận). Biến đổi tập trung lúc chạy
+// từ đúng menuPath đã xác minh (STEP_NAV/intentNav/bản đồ) cộng phần còn
+// lại của bước menu cũ, nên ý định mới có nav cũng tự tách và test toàn
+// bộ bắt được bước không khớp mẫu. Không bịa menu/nút: chỉ tách khi bước
+// gốc chứa đúng toàn bộ đường menu (đủ cấp, đúng thứ tự, nối bằng
+// mũi tên); không khớp thì giữ nguyên bước gốc để test/báo cáo liệt kê.
+// Điều kiện/phần form dính trong bước menu cũ (trước đường menu như
+// "Đăng nhập tài khoản ở trạm chính", sau đường menu như "chọn hồ sơ đã
+// duyệt rồi nhấn Cập nhật XML", "mở tab Danh sách...", "bệnh nhân phải
+// đã được tiếp nhận...") được giữ thành bước riêng, kể cả khi đang ở
+// đúng màn hình (skipMenuSteps chỉ bỏ đúng các bước cấp menu).
+function menuLevelSteps(menuPath, leafNote = '') {
+  return menuPath.map((label, i) => {
+    if (i > 0 && i < menuPath.length - 1) {
+      return `Đưa chuột vào ${label} ▸ (menu cha có mũi tên) để mở menu con bên phải.`;
+    }
+    const leaf = i === menuPath.length - 1 && i > 0;
+    const where = leaf && menuPath.slice(0, i).includes(label) ? ' trong menu con đó' : '';
+    const note = leaf && leafNote ? ` (${leafNote})` : '';
+    return `Bấm ${label}${where}${note}.`;
+  });
+}
+function cleanStepFragment(text) {
+  let value = String(text || '').trim().replace(/^[,;.:\s]+/, '').replace(/[,;\s]+$/, '');
+  if (!value) return '';
+  value = value[0].toLocaleUpperCase('vi') + value.slice(1);
+  return /[.!?…]$/.test(value) ? value : `${value}.`;
+}
+// Phân tích một bước chứa đúng đường menu: trả phần trước (điều kiện),
+// ghi chú lá cần giữ (vd "Danh sách khám bệnh") và phần form phía sau,
+// hoặc null khi bước không chứa đúng toàn bộ đường menu đã xác minh.
+function parseMenuStep(step, menuPath) {
+  if (!menuPath?.length || menuPath.length < 2) return null;
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(menuPath.map(esc).join('\\s*(?:▸\\s*)?(?:→|->|>)\\s*')
+    + '(?:\\s*\\((menu con|lá trùng tên menu cha|Danh sách khám bệnh|danh sách bệnh nhân)\\))?', 'i');
+  const m = String(step).match(re);
+  if (!m) return null;
+  let before = String(step).slice(0, m.index)
+    .replace(/\s*(?:vào chức năng|vào|ở|trong)\s*$/i, '').trim();
+  if (/^người d[ùu]ng$/i.test(before)) before = '';
+  let after = String(step).slice(m.index + m[0].length).trim()
+    .replace(/^[,;.:\s]+/, '');
+  after = after.replace(/^(?:rồi|và|để)\s+/i, '');
+  const leafNote = m[1] && !/^(menu con|lá trùng tên menu cha)$/i.test(m[1]) ? m[1] : '';
+  return { before: cleanStepFragment(before), leafNote, after: cleanStepFragment(after) };
+}
+// Mở rộng danh sách bước theo nav đã xác minh. strictStart (FAQ/KB trích
+// tài liệu): chỉ tách bước mở đầu bằng đường menu (không có điều kiện
+// trước) để không xé câu văn tài liệu bị cắt/trộn. Trả null nếu không có
+// bước nào khớp chắc chắn.
+function expandStepsForMenu(steps, menuPath, strictStart = false) {
+  for (let i = 0; i < (steps || []).length; i++) {
+    const parsed = parseMenuStep(steps[i], menuPath);
+    if (!parsed || (strictStart && parsed.before)) continue;
+    const menu = menuLevelSteps(menuPath, parsed.leafNote);
+    const head = [...steps.slice(0, i), ...(parsed.before ? [parsed.before] : [])];
+    return { steps: [...head, ...menu, ...(parsed.after ? [parsed.after] : []), ...steps.slice(i + 1)],
+      menuStart: head.length, menuCount: menu.length };
+  }
+  return null;
+}
+// Đường menu ghi ngay trong bước tài liệu FAQ/KB ("Đường dẫn: A/ B",
+// "Nhấn menu A/B" trong form) cũng tách từng cấp, không hiện một dòng
+// đường dẫn thay bước. Nhãn giữ đúng chữ tài liệu và KHÔNG tự gắn nav:
+// nav/Highlight chỉ đến từ menuPath đã xác minh trong bản đồ. Đoạn sau
+// đường menu là thao tác form (Chọn BN, Nhấn ...) giữ nguyên văn thành
+// bước riêng. Mũi tên kết quả/chuyển trạng thái trong bước form không
+// phải đường menu nên không đụng vào ở đây.
+function documentPathSteps(segments) {
+  const list = segments.map((x) => String(x).trim().replace(/\.$/, '')).filter(Boolean);
+  const actionAt = list.findIndex((x) => /^(chọn|nhấn|click|bấm|vào form|hủy|huỷ)/i.test(x));
+  if (actionAt < 0) return menuLevelSteps(list);
+  return [...(actionAt ? menuLevelSteps(list.slice(0, actionAt)) : []),
+    ...list.slice(actionAt).map(cleanStepFragment)];
+}
+function expandDocumentPathSteps(steps) {
+  return (steps || []).flatMap((step) => {
+    const text = String(step).trim();
+    const path = text.match(/^Đường dẫn:\s*(.+?)\.?$/i);
+    if (path && /\/|→|🡪/.test(path[1])) return documentPathSteps(path[1].split(/\/|→|🡪/));
+    const menu = text.match(/^(?:Nhấn|Vào) menu\s+(.+\/.+?)\.?$/i);
+    if (menu) return documentPathSteps(menu[1].split('/'));
+    // "(Đường dẫn: A -> B)" cuối bước: mở menu trước, rồi thao tác.
+    // "Đường dẫn:" trộn giữa bước là phần mục sau bị cắt/tràn khi trích
+    // tài liệu (thường cụt bằng "…") nên bỏ phần cụt đó, giữ bước chính.
+    const inline = text.match(/^(.*?)\s*\(Đường dẫn:\s*([^)]+)\)\.?$/i);
+    if (inline) return [...documentPathSteps(inline[2].split(/\s*(?:->|→|🡪|\/)\s*/)),
+      cleanStepFragment(inline[1].replace(/^[.:\s]+/, ''))].filter(Boolean);
+    if (/Đường dẫn\s*:/.test(text)) {
+      const head = text.split(/Đường dẫn\s*:/)[0].trim();
+      return head ? [head] : [];
+    }
+    const into = text.match(/^(.*?)\bvào chức năng\s+(.+🡪.+?)\.?$/i);
+    if (into) return documentPathSteps(into[2].split(/\s*🡪\s*/));
+    return [step];
+  });
+}
+function stepIntentText(intent, skipMenuSteps = 0, nav = null) {
   if (intent.clarify) return intent.text;
-  const steps = intent.steps.slice(skipMenuSteps);
+  // Ý định đã tách sẵn trong dữ liệu (Tiếp nhận, menuSteps 3) giữ nguyên
+  // vẹn từng chữ; còn lại tách tập trung từ nav đã xác minh.
+  const expanded = nav?.menuPath && !(intent.menuSteps > 1)
+    ? expandStepsForMenu(intent.steps, nav.menuPath) : null;
+  const all = expanded ? expanded.steps : intent.steps;
+  const steps = !skipMenuSteps ? all
+    : expanded ? all.filter((_, i) => i < expanded.menuStart || i >= expanded.menuStart + expanded.menuCount)
+    : all.slice(skipMenuSteps);
   const opening = skipMenuSteps
     ? 'Anh/chị đang ở đúng màn hình. Anh/chị làm tiếp như sau:'
     : intentKind(intent) === 'error'
       ? `Dấu hiệu: ${intent.title}. Để ${intent.task}, anh/chị làm như sau:`
       : `Để ${intent.task}, anh/chị làm như sau:`;
-  let text = opening + '\n' + steps.map((step, i) => `- Bước ${i + 1}: ${step}`).join('\n');
+  let text = opening + '\n' + numberedSteps(steps).join('\n');
   if (intent.note) text += `\nLưu ý: ${intent.note}`;
   return text;
 }
@@ -1309,15 +1421,22 @@ function intentNav(intent) {
   return entry ? { menuPath: entry.menuPath, route: entry.route } : null;
 }
 function stepIntentResult(intent, skipMenuSteps = 0, question = '') {
+  // Ý định câu chung trỏ về ý định có bước chung đã có (vd Tiếp nhận ->
+  // tiep-nhan-moi) để trả hướng dẫn dùng được ngay, không chép bước và
+  // không chặn người dùng ở câu hỏi phân nhánh.
+  if (intent.baseIntent && typeof STEP_INTENTS !== 'undefined') {
+    const base = STEP_INTENTS.find((item) => item.id === intent.baseIntent);
+    if (base) intent = base;
+  }
   if (intent.shared) {
     const key = sharedContext(question);
     const menuText = key === 'dtntDs' ? 'Vào Điều trị ngoại trú → Điều trị ngoại trú, mở đúng bệnh nhân và đợt điều trị.'
       : key === 'khamBenh' ? 'Vào Ngoại trú → Khám bệnh, mở đúng bệnh nhân/lượt khám.'
-      : 'Chức năng này có ở cả hai nơi: khám bệnh thì vào Ngoại trú → Khám bệnh; điều trị ngoại trú thì vào Điều trị ngoại trú → Điều trị ngoại trú. Gõ thêm “khi khám” hoặc “điều trị ngoại trú” nếu muốn nút chỉ đường.';
+      : 'Chức năng này có ở cả hai nơi: khám bệnh thì bấm Ngoại trú rồi bấm Khám bệnh; điều trị ngoại trú thì bấm Điều trị ngoại trú rồi bấm Điều trị ngoại trú trong menu đó. Gõ thêm “khi khám” hoặc “điều trị ngoại trú” nếu muốn nút chỉ đường.';
     intent = { ...intent, nav: key || undefined, steps: intent.steps.map((x) => x.replace('{menu}', menuText)) };
   }
   const nav = intentNav(intent);
-  const text = stepIntentText(intent, skipMenuSteps);
+  const text = stepIntentText(intent, skipMenuSteps, nav);
   // Đang ở đúng màn hình vẫn giữ menuPath để luôn có nút Highlight/Tự mở
   // (người dùng có thể đã chuyển tab hoặc muốn chỉ đường lại); tiến trình
   // hoàn thành chỉ là thông tin thêm, không thay nút.
@@ -1325,8 +1444,9 @@ function stepIntentResult(intent, skipMenuSteps = 0, question = '') {
     status: /(chua-co-kb|ngoai-tai-lieu|heading-thieu-buoc)$/.test(intent.id || '') ? 'miss'
       : intent.clarify ? 'ambiguous' : 'answered',
     menuPath: nav?.menuPath,
+    branches: Array.isArray(intent.branches) ? intent.branches : undefined,
     completedPath: skipMenuSteps && nav ? nav.menuPath : undefined,
-    route: nav?.route,
+    route: nav?.route, hasSteps: Boolean(intent.steps?.length && !intent.clarify),
     title: intent.title };
 }
 function truncateAtWord(text, max) {
@@ -1355,7 +1475,18 @@ function shortKbParts(best) {
     if (!summary) summary = truncateAtWord(splitSentences(parts[0] || '')[0] || '', 240);
   }
   summary = summary.replace(/^Hướng dẫn sử dụng chức năng\s*/i, '');
-  return { path: truncateAtWord(path, 120), summary: truncateAtWord(summary, 240), steps };
+  // Tóm tắt trích nhầm cả dòng "Đường dẫn: ..." của tài liệu thì bỏ
+  // phần đó: đường dẫn thô bị cắt/trộn form/khác nhãn bản đồ (kiểm kê
+  // 1.8.9) không hiện cho người dùng; vị trí chỉ đến từ menuPath chắc
+  // chắn hoặc bước tài liệu đã tách ở trên.
+  if (/Đường dẫn\s*:?/.test(summary)) {
+    const described = summary.match(/Mô tả:\s*(.+)$/);
+    summary = summary.split(/❖?\s*Đường dẫn\s*:?/)[0].trim()
+      || (described ? described[1].trim() : '');
+  }
+  summary = summary.replace(/^[\d.]+\s+[^:]{0,60}$/, '').trim();
+  return { path: truncateAtWord(path, 120), summary: truncateAtWord(summary, 240),
+    steps: expandDocumentPathSteps(steps) };
 }
 
 // ---- Bảng MSG/tham số H005/H006/H013-H014 (chatbot-data.js) + ngữ cảnh
@@ -1424,8 +1555,8 @@ function matchHisParam(question) {
 function paramResult(p) {
   const nav = STEP_NAV.cauHinhNghiepVu;
   const lines = [`Tham số ${p.parent ? p.parent + '.' : ''}${p.child} (${p.src || ''} ${p.group})`,
-    'Bước 1. Vào Danh mục → Cấu hình hệ thống → Cấu hình nghiệp vụ.',
-    `Bước 2. Tìm cấu hình cha ${p.parent || '(tài liệu không ghi cha)'}, tham số con ${p.child}.`];
+    ...numberedSteps([...menuLevelSteps(nav.menuPath),
+      `Tìm cấu hình cha ${p.parent || '(tài liệu không ghi cha)'}, tham số con ${p.child}.`])];
   if (p.def) lines.push(`Mặc định trong tài liệu: ${p.def}.`);
   if (p.desc) lines.push(`Mô tả/giá trị: ${p.desc}`);
   if (p.old) lines.push(`Mã cũ/đối chiếu: ${p.old}.`);
@@ -1482,18 +1613,58 @@ function matchFaqBank(question, admin) {
   }
   const f = allowed[0];
   let answer = f.a;
-  // "1) ...; 2) ..." -> gạch đầu dòng từng bước
+  let hasSteps = false;
+  let faqNav = null;
+  // "1) ...; 2) ..." -> mỗi bước thật trong FAQ một dòng "Bước n. ...".
+  // FAQ không có danh sách bước thật (mục lập chỉ mục đều là thẻ nói rõ
+  // chưa có đủ các bước) thì giữ nguyên chữ đó, không bịa bước.
   if (/\b1\)/.test(answer)) {
-    const head = answer.split(/\b1\)/)[0].trim();
+    let head = answer.split(/\b1\)/)[0].trim();
     const steps = [...answer.matchAll(/\d+\)\s*([^;]+?)(?=;\s*\d+\)|\.\s*$|$)/g)]
       .map((m) => m[1].trim().replace(/\.$/, '')).filter(Boolean);
-    if (steps.length > 1) answer = [head, ...steps.map((x, i) => `- Bước ${i + 1}: ${x}.`)].filter(Boolean).join('\n');
+    if (steps.length > 1) {
+      hasSteps = true;
+      let list = steps.map((x) => `${x}.`);
+      // FAQ có bước thật chứa đúng toàn bộ một đường menu trong bản đồ
+      // (đủ cấp, đúng thứ tự; người thường chỉ xét menu thường) thì tách
+      // từng cấp và gắn đúng nav đó. Đường menu chỉ suy từ tiêu đề/câu
+      // hỏi không đủ chắc để viết lại bước tài liệu nên giữ nguyên.
+      const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
+        ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+      const paths = [...new Map(entries.filter((e) => e.menuPath?.length > 1)
+        .map((e) => [e.menuPath.join('→'), e])).values()]
+        .sort((a2, b2) => b2.menuPath.length - a2.menuPath.length);
+      for (const entry of paths) {
+        const expanded = expandStepsForMenu(list, entry.menuPath, true);
+        if (expanded) { list = expanded.steps; faqNav = entry; break; }
+      }
+      // Đường menu ở đầu FAQ ("Theo HDSD: Dược 🡪 Tra cứu 🡪 ..., các
+      // bước được mô tả:" hoặc "Từ màn hình chính ... 🡪 Chọn ...") từng
+      // hiện nguyên một dòng mũi tên trước các bước. Nay tách thành bước
+      // mở đầu: khớp đúng một đường trong bản đồ thì dùng đúng menuPath
+      // đó + nav; còn lại giữ đúng nhãn HDSD, không tự gắn nav, đoạn
+      // "Từ màn hình.../Chọn..." là thao tác form giữ nguyên văn.
+      const headPath = head.match(/^Theo HDSD: (.+), các bước được mô tả:$/);
+      if (headPath && /→|🡪/.test(headPath[1])) {
+        const segments = headPath[1].split(/\s*(?:→|🡪)\s*/).map((x) => x.trim()).filter(Boolean);
+        const exact = entries.find((e) => e.menuPath.join('|') === segments.join('|'));
+        const opening = exact ? menuLevelSteps(exact.menuPath)
+          : /^(từ|vào chức năng$)/i.test(segments[0])
+            ? segments.map(cleanStepFragment) : menuLevelSteps(segments);
+        if (exact && !faqNav) faqNav = exact;
+        list = [...opening, ...list];
+        head = 'Theo HDSD, các bước được mô tả:';
+      }
+      list = expandDocumentPathSteps(list);
+      answer = [head, ...numberedSteps(list)].filter(Boolean).join('\n');
+    }
   }
   const text = [f.title, answer, f.b ? `Lưu ý: ${f.b}` : '', `Nguồn: HDSD DMS VNPT HIS 4.0 (${f.src})`]
     .filter(Boolean).join('\n');
   const key = normalizeQuestion(question);
   const faqByTitle = !(f.q || []).some((q) => normalizeQuestion(q) === key);
-  return { text, html: richText(text), curated: true, kind: 'guide', status: 'answered', title: f.title, faq: f.id, faqByTitle };
+  return { text, html: richText(text), curated: true, kind: 'guide', status: 'answered', title: f.title, faq: f.id, faqByTitle, hasSteps,
+    ...(faqNav ? { menuPath: faqNav.menuPath, route: faqNav.route } : {}) };
 }
 
 // Cổng audience chạy trước mọi kho (FAQ/KB/ý định/học liệu/lối tắt):
@@ -1504,6 +1675,13 @@ function matchFaqBank(question, admin) {
 // đó, không xuống FAQ/KB.
 function audienceGate(question, forcedKind, preIntent) {
   if (adminUnlocked()) return null;
+  // Hỏi vị trí đúng một mục trong bản đồ người dùng cuối (MENU_MAP_ENTRIES
+  // đã loại Danh mục/Quản trị/cấu hình) không bị heuristic cụm từ chặn
+  // oan (vd "Quản lý phòng thực hiện CLS ở đâu", "Ký số và xuất danh mục
+  // BHYT ở đâu"): đường vị trí ngay sau cổng này chỉ trả đúng mục đó,
+  // không xuống kho Admin. Menu Admin không bao giờ vào danh sách xét
+  // cho người thường nên cổng Admin giữ nguyên.
+  if (forcedKind !== 'error' && verifiedMenuLocation(question)) return null;
   const intent = preIntent === undefined ? matchStepIntent(question, forcedKind) : preIntent;
   const strong = strongRestrictedTopic(question);
   if (strong === 'account-help') {
@@ -1583,6 +1761,67 @@ function verifiedMenuForQuestion(q, words, entries) {
   return null;
 }
 
+// ---- Đáp án vị trí menu (sửa nốt 1.8.9 sau probe web) ----
+// Probe web 1.8.9 bắt được lỗ hổng: bấm gợi ý đã tách từng cấp nhưng hỏi
+// thẳng "duyet bao hiem o dau" vẫn xuống kho dự phòng, mục bản đồ menu
+// thắng điểm rồi bị trình bày như tài liệu KB (câu "nằm ở menu A → B"
+// ghi sẵn trong dữ liệu + "không ghi các bước"). Nay mọi đáp án vị trí
+// có menuPath chắc chắn đi qua đúng một hàm tập trung ở đây: ý định
+// hướng dẫn tương ứng đã đối chiếu (giữ nguyên vẹn, vd Tiếp nhận 5
+// bước) hoặc Bước 1..n từng cấp bằng menuLevelSteps + nút
+// Highlight/Tự mở như cũ. Chưa có hướng dẫn trong form thì nói ngắn như
+// bấm gợi ý, không bịa bước form.
+const MENU_LOCATION_SIGNALS = /(^| )(o dau|vao dau|nam o|cho nao|muc nao|duong dan|chi duong|dieu huong|mo chuc nang|tim menu|tim chuc nang|vao menu|mo menu|highlight|tu mo)( |$)|^menu |(cach|lam sao|lam the nao)( de)? vao |(^| )vao .+ (nhu the nao|the nao|ra sao)$/;
+function verifiedMenuLocation(question) {
+  if (/msg\s?\d/i.test(question)) return null;
+  const q = noAccent(question).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!MENU_LOCATION_SIGNALS.test(q)) return null;
+  // Người thường chỉ xét bản đồ người dùng cuối; menu Admin chỉ vào
+  // danh sách trong phiên Admin đang mở.
+  const entries = adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined'
+    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+  return verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
+}
+function menuLocationResult(entry, question, hasFormGuide = false) {
+  const note = hasFormGuide
+    ? 'Anh/chị hỏi cụ thể thao tác cần làm trong form để tôi hướng dẫn tiếp, hoặc bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.'
+    : `Tôi chưa có hướng dẫn trong form đã xác minh cho mục này nên không tự viết bước trong form.${entry.route ? '' : ' Bản đồ hiện chỉ ghi tên và đường menu, chưa khảo sát route/form của mục này.'} Anh/chị hỏi cụ thể thao tác cần làm để tôi đối chiếu lại kho hướng dẫn, hoặc bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.`;
+  const text = [entry.title, ...numberedSteps(menuLevelSteps(entry.menuPath)), note].join('\n');
+  return { text, html: richText(text), status: 'answered', kind: 'guide',
+    question: question || '', menuPath: entry.menuPath, route: entry.route,
+    title: entry.title, hasSteps: true, menuOnly: true };
+}
+let menuGuideLookup = false;
+// Dùng chung cho bấm gợi ý Smart Menu, hỏi vị trí trực tiếp và mục bản
+// đồ thắng điểm trong kho dự phòng. location=true: câu hỏi là vị trí nên
+// không thay bước mở menu bằng bước form của FAQ/KB (bước form không
+// nói menu ở đâu); chỉ ý định tương ứng đã đối chiếu mới giữ nguyên vì
+// ý định đó đã gồm từng cấp menu + form.
+function menuGuideResult(entry, question, location = false) {
+  const intent = menuIntentForSuggestion(entry);
+  if (intent) {
+    const result = stepIntentResult(intent, 0, question || entry.title);
+    return { ...result, question: question || '',
+      menuPath: entry.menuPath, route: entry.route, title: entry.title };
+  }
+  let guide = null;
+  if (!menuGuideLookup) {
+    menuGuideLookup = true;
+    try { guide = chatbotAnswerDetailed(`Hướng dẫn ${entry.title}`, 'guide'); }
+    finally { menuGuideLookup = false; }
+  }
+  const samePath = guide?.menuPath?.join('→') === entry.menuPath.join('→');
+  // Kho chỉ có thẻ không bước thật (vd Xét nghiệm) không được che các
+  // bước mở menu đã biết; thẻ vị trí menuOnly của chính hàm này cũng vậy.
+  const usable = guide?.status === 'answered' && guide.hasSteps && !guide.menuOnly
+    && (samePath || (!guide.menuPath && guide.title === entry.title));
+  if (usable && !location) {
+    return { ...guide, question: question || guide.question || '',
+      menuPath: entry.menuPath, route: entry.route, title: entry.title };
+  }
+  return menuLocationResult(entry, question, Boolean(usable));
+}
+
 // Trạng thái nhất quán cho hàng chờ câu chưa trả lời đợt sau:
 // answered | blocked | ambiguous | miss. Nguồn nào đã tự ghi status thì
 // giữ nguyên; còn lại suy từ cờ/nội dung kết quả, không đổi giao diện.
@@ -1631,6 +1870,14 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   if (gate?.intentOnly && !/msg\s?\d/i.test(question)) {
     return stepIntentResult(gate.intentOnly, 0, question);
   }
+  // Hỏi vị trí/tìm menu trực tiếp với menuPath chắc chắn: trả ngay từng
+  // cấp menu, không để ý định khớp nhầm (vd "Sửa thông tin file XML ở
+  // đâu" từng ra Sửa hành chính), FAQ hay kho dự phòng che mất vị trí.
+  // Câu lỗi cưỡng bức và mã MSG không đi đường này.
+  if (forcedKind !== 'error') {
+    const location = verifiedMenuLocation(question);
+    if (location) return menuGuideResult(location, question, true);
+  }
   // Mã MSG nêu rõ thắng FAQ; FAQ là hướng dẫn nên không trả khi người
   // dùng đã nói rõ đang gặp lỗi.
   if (/msg\s?\d/i.test(question) && forcedKind !== 'guide') {
@@ -1651,6 +1898,27 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   // Riêng FAQ chọn bằng tiêu đề đầy đủ (nút chọn phân hệ) thì tên phân hệ
   // có thể làm ý định chung khớp nhầm, nên chỉ nhận menu khớp đủ tên.
   if (faqHit) {
+    // FAQ không có bước thật (thẻ "chưa có đủ các bước") không được che
+    // ý định hướng dẫn có bước đã khớp cùng câu hỏi. Chỉ nhận ý định
+    // hướng dẫn có bước, qua đúng cổng phân quyền như đường ý định ở
+    // dưới, và nếu câu hỏi khớp chắc một menu đã xác minh thì nav của
+    // ý định (khi có) phải đúng menu đó, tránh ý định chung khớp nhầm
+    // tên phân hệ. FAQ có bước thật vẫn giữ nguyên vì cụ thể hơn.
+    if (!faqHit.hasSteps && faqHit.status === 'answered' && preIntent) {
+      const base = preIntent.baseIntent && typeof STEP_INTENTS !== 'undefined'
+        ? STEP_INTENTS.find((item) => item.id === preIntent.baseIntent) || preIntent : preIntent;
+      const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
+        ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+      const menu = verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
+      const nav = intentNav(base);
+      if (!base.clarify && base.steps?.length && intentKind(base) === 'guide'
+          && (admin || !matchAdminIntent(question))
+          && (admin || !strongRestrictedTopic(question) || base.allowRestricted)
+          && (admin || !isSystemError(question) || base.allowSystem)
+          && (!menu || !nav || nav.menuPath.join('→') === menu.menuPath.join('→'))) {
+        return stepIntentResult(base, 0, question);
+      }
+    }
     const withIntent = faqHit.faqByTitle ? faqHit
       : withVerifiedNav(faqHit, question, forcedKind, preIntent);
     if (withIntent.menuPath?.length) return withIntent;
@@ -1801,11 +2069,11 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     for (const word of words) {
       if (title.includes(word)) { score += 9; matched += 1; }
     }
-    const asksLocation = /(o dau|vao dau|nam o|duong dan|mo chuc nang|chi duong|dieu huong)/.test(q);
+    const asksLocation = MENU_LOCATION_SIGNALS.test(q.replace(/[^a-z0-9]+/g, ' ').trim());
     if (VERIFIED_MENU_SYNONYMS.some(([phrase, name]) => q.includes(phrase) && name === verifiedMenu.title)) score += 30;
     if (asksLocation) score += 25;
     if (admin && title.length > 8 && q.includes(title)) score += 20;
-    results.push({ title: verifiedMenu.title, answer: verifiedMenu.answer, source: 'Bản đồ menu HIS', menuPath: verifiedMenu.menuPath, route: verifiedMenu.route, matched: Math.max(matched, Math.min(words.length, 2)), score: Math.max(score, 18) });
+    results.push({ title: verifiedMenu.title, answer: verifiedMenu.answer, source: 'Bản đồ menu HIS', menuEntry: verifiedMenu, menuPath: verifiedMenu.menuPath, route: verifiedMenu.route, matched: Math.max(matched, Math.min(words.length, 2)), score: Math.max(score, 18) });
   }
 
   results.sort((a, b) => b.score - a.score);
@@ -1827,18 +2095,31 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   if (kind === 'error' && (best.score < 34 || !/(loi|canh bao|khong|trung|bi chan|het han)/.test(noAccent(`${best.title || ''} ${best.answer}`)))) {
     return { kind, text: 'Tôi chưa có hướng dẫn lỗi này. Anh/chị gửi nguyên văn thông báo lỗi, đã che dữ liệu bệnh nhân, tôi kiểm tra tiếp.' };
   }
+  // Mục bản đồ menu thắng điểm trong kho dự phòng (kể cả câu không có
+  // chữ "ở đâu", vd "mở Duyệt bảo hiểm") cũng là đáp án vị trí: từng cấp
+  // menu, không trình bày câu "nằm ở menu A → B" ghi sẵn trong dữ liệu
+  // như tài liệu KB.
+  if (best.menuEntry) return menuGuideResult(best.menuEntry, question, true);
   const short = shortKbParts(best);
-  let text = [best.title, short.path ? `Đường dẫn: ${short.path}` : '', short.summary,
-    ...short.steps.map((step, i) => `- Bước ${i + 1}: ${step}`)].filter(Boolean).join('\n');
-  if (!short.steps.length) text += '\nAnh/chị hỏi cụ thể thao tác cần làm, tôi sẽ chỉ từng bước ngắn gọn.';
-  if (best.source) text += `\nNguồn: ${best.source}.`;
   let menuPath = best.menuPath; let route = best.route;
   if (!menuPath) {
     const nav = verifiedIntentNav(question, forcedKind, preIntent)
       || (verifiedMenu ? { menuPath: verifiedMenu.menuPath, route: verifiedMenu.route } : null);
     if (nav) { menuPath = nav.menuPath; route = nav.route; }
   }
-  return { text, html: formatKbAnswer(best), menuPath, route, title: best.title, kind, status: 'answered' };
+  // KB có bước thật + nav đã xác minh: chỉ tách từng cấp khi một bước
+  // chứa đúng toàn bộ đường menu đó ngay đầu bước. Bước tài liệu bị
+  // cắt/trộn, mũi tên trong form (ba chấm, tab, kết quả) hay đường menu
+  // chỉ ở dòng Đường dẫn thì giữ nguyên, không đoán là cùng đường.
+  const kbSteps = (menuPath && expandStepsForMenu(short.steps, menuPath, true)?.steps) || short.steps;
+  // Không hiện dòng "Đường dẫn:" thô trích tài liệu (489/1.015 doc có,
+  // nhiều dòng bị cắt 120 ký tự, trộn thao tác form hoặc khác nhãn bản
+  // đồ đã khảo sát): vị trí chỉ từ menuPath chắc chắn/bước đã tách.
+  let text = [best.title, short.summary,
+    ...numberedSteps(kbSteps)].filter(Boolean).join('\n');
+  if (!short.steps.length) text += '\nPhần tài liệu này không ghi các bước thao tác đã xác minh nên tôi không tự viết bước. Anh/chị hỏi cụ thể thao tác cần làm, tôi đối chiếu lại kho hướng dẫn.';
+  if (best.source) text += `\nNguồn: ${best.source}.`;
+  return { text, html: formatKbAnswer(best, kbSteps), menuPath, route, title: best.title, kind, status: 'answered', hasSteps: Boolean(short.steps.length) };
 }
 
 function chatbotAnswer(question) {
@@ -2067,15 +2348,15 @@ function scrubAnswerText(text) {
     .replace(/\s+/g, ' ').trim();
 }
 
-function formatKbAnswer(best) {
+function formatKbAnswer(best, stepsOverride) {
   const short = shortKbParts(best);
+  if (stepsOverride) short.steps = stepsOverride;
   let html = '';
   if (best.title) html += `<span class="ans-title">${escapeHtml(best.title)}</span>`;
-  if (short.path) html += `<span class="ans-path">Đường dẫn: ${escapeHtml(short.path)}</span>`;
   if (short.summary) html += `<span class="ans-block">${escapeHtml(short.summary)}</span>`;
   if (short.steps.length) html +=  '<span class="ans-head">Các bước thực hiện:</span><ul class="ans-steps">'
-    + short.steps.map((step, i) => `<li>Bước ${i + 1}: ${escapeHtml(step)}</li>`).join('') + '</ul>';
-  else html += '<span class="ans-block">Anh/chị hỏi cụ thể thao tác cần làm, tôi sẽ chỉ từng bước ngắn gọn.</span>';
+    + numberedSteps(short.steps).map((step) => `<li>${escapeHtml(step)}</li>`).join('') + '</ul>';
+  else html += '<span class="ans-block">Phần tài liệu này không ghi các bước thao tác đã xác minh nên tôi không tự viết bước. Anh/chị hỏi cụ thể thao tác cần làm, tôi đối chiếu lại kho hướng dẫn.</span>';
   if (best.source) html += `<span class="src">Nguồn: ${escapeHtml(best.source)}</span>`;
   return html;
 }
@@ -2244,7 +2525,7 @@ async function sendMessageToAi(msg, request) {
   if (blocked) { setChatActionStatus(msg, blocked); return false; }
   await aiSettingsReady;
   if (!aiIsConfigured()) {
-    setChatActionStatus(msg, 'AI chưa được cấu hình trên bản cài này nên chưa gửi đi đâu. Anh/chị mở Cấu hình > AI hỗ trợ thêm nếu muốn bật.');
+    setChatActionStatus(msg, 'AI chưa được bật trên bản cài này.');
     return false;
   }
   setChatActionStatus(msg, 'Đang gửi đúng tin đã chọn cho AI…');
@@ -2266,9 +2547,6 @@ async function sendMessageToAi(msg, request) {
 }
 function openSendToAiPanel(msg) {
   const box = document.createElement('div');
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Chỉ nội dung tin này và yêu cầu dưới đây được gửi AI đã cấu hình; không gửi cả lịch sử, route, popup, hồ sơ hay nội dung Admin.';
   const label = document.createElement('label');
   label.htmlFor = `${msg.id}-ai-request`; label.textContent = 'Yêu cầu AI';
   const select = document.createElement('select');
@@ -2284,7 +2562,7 @@ function openSendToAiPanel(msg) {
     makeChatButton('Gửi tin này cho AI', 'chat-action send-ai-confirm', () => sendMessageToAi(msg, select.value)),
     makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)),
   );
-  box.append(note, label, select, actions);
+  box.append(label, select, actions);
   setChatPanel(msg, box);
   select.focus();
 }
@@ -2292,7 +2570,7 @@ function openFeedbackPanel(msg) {
   const box = document.createElement('div');
   const note = document.createElement('p');
   note.className = 'muted';
-  note.textContent = 'Không nhập thông tin bệnh nhân, mã hồ sơ hay bí mật. Anh/chị xem trước đúng nội dung đã che trước khi lưu; phản hồi không tự thành kiến thức chính thức.';
+  note.textContent = 'Không nhập thông tin bệnh nhân hay mật khẩu.';
   const typeLabel = document.createElement('label');
   typeLabel.htmlFor = `${msg.id}-feedback-type`; typeLabel.textContent = 'Loại phản hồi';
   const select = document.createElement('select');
@@ -2318,7 +2596,7 @@ function openFeedbackPanel(msg) {
     const queue = globalThis.HisUnanswered;
     const outcome = await queue.enqueueFeedback(record);
     if (outcome?.full || outcome?.reason === 'full') {
-      setChatActionStatus(msg, 'Hàng chờ phản hồi đã đầy nên chưa lưu thêm. Admin cần gửi hoặc xóa bớt trước.');
+      setChatActionStatus(msg, 'Chưa lưu được phản hồi lúc này. Anh/chị thử lại sau.');
       return;
     }
     if (outcome?.ok === false && !outcome?.duplicate) {
@@ -2328,17 +2606,17 @@ function openFeedbackPanel(msg) {
     const config = await queue.configStatus?.().catch(() => null);
     setChatPanel(msg, null);
     setChatActionStatus(msg, outcome?.duplicate
-      ? 'Phản hồi giống hệt đã có trong hàng chờ nên không tạo bản trùng.'
+      ? 'Phản hồi này đã được ghi nhận.'
       : record.status === 'suspect'
-        ? 'Đã lưu bản đã che trên máy này. Nội dung nghi nhạy cảm nên không gửi ra ngoài.'
+        ? 'Cảm ơn anh/chị, đã ghi nhận phản hồi.'
         : config?.configured
-          ? 'Đã lưu phản hồi trên máy. Admin xem trước và gửi lô trong Cấu hình > Phản hồi câu trả lời.'
-          : 'Đã lưu phản hồi chỉ trên máy này. Chưa nối Google Sheets/relay nên chưa gửi đi đâu.');
+          ? 'Cảm ơn anh/chị, đã ghi nhận phản hồi.'
+          : 'Cảm ơn anh/chị, đã ghi nhận phản hồi.');
   });
   save.disabled = true;
   const showPreview = makeChatButton('Xem trước nội dung sẽ lưu', 'chat-action feedback-preview-button', () => {
     const queue = globalThis.HisUnanswered;
-    if (!queue?.buildFeedback) { setChatActionStatus(msg, 'Hàng chờ phản hồi chưa sẵn sàng.'); return; }
+    if (!queue?.buildFeedback) { setChatActionStatus(msg, 'Chưa gửi được phản hồi lúc này.'); return; }
     const built = queue.buildFeedback({
       type: select.value, question: msg.question || '',
       answer: msg.hasPopup ? '' : msg.text, comment: comment.value,
@@ -2356,8 +2634,8 @@ function openFeedbackPanel(msg) {
     preview.textContent = JSON.stringify(record, null, 2);
     preview.hidden = false; save.disabled = false;
     setChatActionStatus(msg, record.status === 'suspect'
-      ? 'Bản xem trước đã che nhưng vẫn nghi nhạy cảm: chỉ lưu trên máy, không gửi ra ngoài.'
-      : 'Đúng nội dung trên sẽ được lưu trên máy; chỉ gửi tới trung gian Admin đã cấu hình sau khi Admin xem trước lô.');
+      ? 'Kiểm tra nội dung trên rồi bấm Lưu.'
+      : 'Kiểm tra nội dung trên rồi bấm Lưu.');
   });
   actions.append(showPreview, save, makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)));
   box.append(note, typeLabel, select, commentLabel, comment, preview, actions);
@@ -2387,7 +2665,44 @@ function renderChatActions(p, msg) {
   msg._panel = panel; msg._status = status;
   p.append(actions, panel, status);
 }
+// Ghi chú màn hình hiện tại cho đáp án điều hướng: chỉ để HIỂN THỊ trong
+// bong bóng (action.screenNote), cố ý không ghép vào result.text/tin đã
+// đăng ký, để Sao chép/Gửi AI một tin/hàng chờ không mang theo màn hình
+// hay route. Chỉ nêu tên khi nhận diện chắc chắn (entry duy nhất của
+// recognizeHisRoute); màn hình hệ thống không lộ tên; còn lại nói rõ
+// chưa nhận diện, không đoán.
+function currentScreenNote(screen) {
+  const current = screen === undefined ? hisCurrentScreen : screen;
+  if (current?.entry?.title) return `Anh/chị đang ở ${current.entry.title}.`;
+  if (current?.system) return 'Anh/chị đang ở một màn hình hệ thống.';
+  return 'Tôi chưa nhận diện màn hình hiện tại nên chỉ đường từ đầu.';
+}
+// Bấm nút nhánh (vd BHYT/viện phí sau bước chung Tiếp nhận): ra đúng ý
+// định nhánh đã có trong kho, kèm Highlight/Tự mở; không viết bước mới.
+async function showIntentBranch(branch) {
+  const intent = typeof STEP_INTENTS !== 'undefined'
+    ? STEP_INTENTS.find((item) => item.id === branch?.intentId) : null;
+  if (!intent) return;
+  const screen = await detectHisScreen();
+  let result = stepIntentResult(intent, 0, branch.question || '');
+  const current = (screen?.route || '').replace(/\/$/, '');
+  if (result.route && intent.menuSteps && current && current === result.route.replace(/\/$/, '')) {
+    result = stepIntentResult(intent, intent.menuSteps, branch.question || '');
+  }
+  appendChat('His 4.0', result.text,
+    { ...result, question: branch.question || intent.title, screenNote: currentScreenNote(screen) });
+}
 function menuSuggestionsFor(question, result) {
+  // Smart Menu chỉ cho miss/ambiguous thật chưa có ý định/menu rõ. Đã có
+  // ý định chọn lọc (kể cả clarify XML/BADN/import/xóa lịch với lựa chọn
+  // cụ thể trong chữ, hay ý định có nav), đã có menuPath, FAQ tranh chấp
+  // chọn phân hệ, nút cách thao tác/lỗi, clarify ambiguous cụ thể (câu
+  // ngắn) hoặc nút nhánh thì không chồng "chưa xác định chính xác" lên.
+  // Clarify của miss kho yếu không tính là lựa chọn cụ thể: Smart Menu
+  // vẫn thay danh sách đó như 1.8.7 (vd "xét nghien").
+  if (result?.intent || result?.menuPath?.length || result?.faqDisputed
+      || result?.ambiguous || result?.branches?.length
+      || (result?.status === 'ambiguous' && result?.clarify?.length)) return [];
   if (!['ambiguous', 'miss'].includes(result?.status) || result.kind === 'error'
       || clinicalTopic(question) || isSystemError(question)
       || (!adminUnlocked() && restrictedTopic(question))
@@ -2401,18 +2716,48 @@ function menuSuggestionsFor(question, result) {
     }) || [];
   } catch (error) { return []; }
 }
+// Ý định hướng dẫn chung đã đối chiếu tay theo đúng đường menu trong
+// code (tiêu đề/việc/bước của ý định khớp chức năng của menu). Cố ý
+// không suy từ nav dùng chung: một nav có rất nhiều ý định cụ thể
+// (Tiếp nhận, Duyệt bảo hiểm, Xét nghiệm...) và có menu chỉ có ý định
+// cụ thể hẹp, chọn bừa một ý định cùng nav là chỉ sai thao tác.
+const MENU_GENERAL_INTENTS = {
+  'Ngoại trú→Tiếp nhận khám bệnh→Tiếp nhận khám bệnh': 'tiep-nhan-moi',
+  'Ngoại trú→Khám bệnh': 'kham-benh-tong-quat',
+  'Viện phí và bảo hiểm→Thu viện phí bệnh nhân': 'bot22-thanh-toan',
+  'Điều trị ngoại trú→Mở điều trị ngoại trú': 'h006-mo-dot',
+  'Dược→Liên thông dược→Dự trù, hoàn trả liên thông His 4.0 - His 4.0': 'lt-tram-du-tru-hoan-tra',
+  'Dược→Liên thông dược→Duyệt phiếu dự trù, hoàn trả liên thông His 4.0 - His 4.0': 'lt-tram-duyet',
+};
+function menuIntentForSuggestion(suggestion) {
+  if (!suggestion?.menuPath?.length || typeof STEP_INTENTS === 'undefined') return null;
+  // Người thường không bao giờ nhận ý định Admin, kể cả khi gợi ý bị
+  // dựng tay; ý định Admin chỉ vào danh sách trong phiên Admin.
+  const intents = adminUnlocked() && typeof ADMIN_INTENTS !== 'undefined'
+    ? [...STEP_INTENTS, ...ADMIN_INTENTS] : STEP_INTENTS;
+  const path = suggestion.menuPath.join('→');
+  const usable = (intent) => intent && !intent.clarify && intent.steps?.length
+    && intentKind(intent) === 'guide'
+    && (!intentNav(intent) || intentNav(intent).menuPath.join('→') === path)
+    ? intent : null;
+  const curated = usable(intents.find((item) => item.id === MENU_GENERAL_INTENTS[path]));
+  if (curated) return curated;
+  // Tên ý định trùng đúng tên menu và nav (khi có) đúng đường menu này
+  // (vd Thiết lập khung giờ khám, Tra cứu nhập xuất tồn liên thông —
+  // câu "Hướng dẫn <tên>" của mục sau từng bị clarify báo cáo che).
+  return usable(intents.find((item) =>
+    normalizeQuestion(item.title || '') === normalizeQuestion(suggestion.title || '')));
+}
 function showMenuSuggestion(suggestion, question) {
-  const guide = chatbotAnswerDetailed(`Hướng dẫn ${suggestion.title}`, 'guide');
-  const samePath = guide?.menuPath?.join('→') === suggestion.menuPath.join('→');
-  if (guide?.status === 'answered' && (samePath || (!guide.menuPath && guide.title === suggestion.title))) {
-    appendChat('His 4.0', guide.text, { ...guide, question: question || guide.question || '',
-      menuPath: suggestion.menuPath, route: suggestion.route, title: suggestion.title });
-    return;
-  }
-  appendChat('His 4.0',
-    `${suggestion.title}\nĐường menu: ${suggestion.menuPath.join(' → ')}\nTôi chưa có hướng dẫn chi tiết đã xác minh cho mục này nên không tự viết bước trong form.${suggestion.route ? '' : ' Bản đồ hiện chỉ ghi tên và đường menu, chưa khảo sát route/form của mục này.'} Anh/chị bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.`,
-    { status: 'answered', kind: 'guide', question: question || '',
-      menuPath: suggestion.menuPath, route: suggestion.route, title: suggestion.title });
+  // Bấm gợi ý đi qua đúng hàm tập trung của đáp án vị trí menu
+  // (menuGuideResult): ý định hướng dẫn tương ứng trước (bảng đường menu
+  // đã xác minh / tên trùng đúng), rồi kho có bước thật đúng mục, cuối
+  // cùng từng cấp menu + nói rõ chưa có hướng dẫn trong form. Trước đây
+  // đường này chỉ hỏi lại "Hướng dẫn <tên>" và đòi status answered, nên
+  // ý định Tiếp nhận dạng clarify phân nhánh (1.8.7) bị coi như không có
+  // hướng dẫn.
+  const result = menuGuideResult(suggestion, question || '');
+  appendChat('His 4.0', result.text, result);
 }
 function renderMenuSuggestions(p, action) {
   const suggestions = Array.isArray(action?.menuSuggestions) ? action.menuSuggestions.slice(0, 5) : [];
@@ -2443,12 +2788,17 @@ function renderMenuSuggestions(p, action) {
 }
 function replyContextResult(question, replyTo) {
   if (!replyTo?.menuPath?.length) return null;
+  // Tin đã trích trong phiên Admin không mở lại đường menu đó khi phiên
+  // đã khóa.
+  if (replyTo.admin && !adminUnlocked()) return null;
   if (!/(khong thay|menu nay|chuc nang nay|o dau|chi duong|highlight|mo lai|nam o)/.test(noAccent(question))) return null;
   const title = replyTo.title || replyTo.menuPath.at(-1);
+  const text = [`Menu anh/chị đang nói là ${title}.`,
+    ...numberedSteps(menuLevelSteps(replyTo.menuPath)),
+    'Anh/chị bấm nút điều hướng bên dưới để addon chỉ từng cấp. Nếu vẫn không thấy menu, có thể tài khoản chưa được cấp chức năng này hoặc menu của cơ sở khác bản đồ đã khảo sát; anh/chị liên hệ quản trị HIS của đơn vị, tôi không tự đoán đường khác.'].join('\n');
   return {
     status: 'answered', kind: 'guide', question, title,
-    menuPath: replyTo.menuPath, route: replyTo.route,
-    text: `Menu anh/chị đang nói là ${title} (${replyTo.menuPath.join(' → ')}). Anh/chị bấm nút điều hướng bên dưới để addon chỉ từng cấp. Nếu vẫn không thấy menu, có thể tài khoản chưa được cấp chức năng này hoặc menu của cơ sở khác bản đồ đã khảo sát; anh/chị liên hệ quản trị HIS của đơn vị, tôi không tự đoán đường khác.`,
+    menuPath: replyTo.menuPath, route: replyTo.route, hasSteps: true, text,
   };
 }
 
@@ -2456,7 +2806,13 @@ function appendChat(who, text, action) {
   const log = $('chat-log');
   const p = document.createElement('p');
   p.className = who === 'Bạn' ? 'chat-msg user' : 'chat-msg';
-  p.innerHTML = action && action.html ? `<b>${escapeHtml(who)}:</b> ${action.html}` : `<b>${escapeHtml(who)}:</b> ${who === 'Bạn' ? escapeHtml(text) : richText(text)}`;
+  // screenNote chỉ hiển thị (xem currentScreenNote): không vào text/tin
+  // đã đăng ký nên không lọt sang Gửi AI. Đáp án lỗi đã có nhãn màn hình
+  // riêng trong tiền tố lỗi nên không gắn thêm.
+  const screenNote = who !== 'Bạn' && action?.menuPath?.length && action.kind !== 'error'
+    ? (action.screenNote ?? currentScreenNote()) : '';
+  const screenHtml = screenNote ? `<span class="screen-note">${escapeHtml(screenNote)}</span>` : '';
+  p.innerHTML = action && action.html ? `<b>${escapeHtml(who)}:</b> ${screenHtml}${action.html}` : `<b>${escapeHtml(who)}:</b> ${screenHtml}${who === 'Bạn' ? escapeHtml(text) : richText(text)}`;
   const msg = registerChatMessage(who, text, action);
   if (action?.replyQuote) {
     const quote = document.createElement('span');
@@ -2500,6 +2856,17 @@ function appendChat(who, text, action) {
     progress.className = 'nav-progress';
     p.appendChild(progress);
     renderNavProgress({ progress }, action.completedPath, action.completedPath.length, 'done');
+  }
+  if (who !== 'Bạn' && Array.isArray(action?.branches) && action.branches.length) {
+    const box = document.createElement('div'); box.className = 'branch-choices';
+    const head = document.createElement('span'); head.className = 'branch-choices-head';
+    head.textContent = 'Cần bước riêng theo đối tượng?';
+    box.appendChild(head);
+    action.branches.forEach((branch) => {
+      box.appendChild(makeChatButton(branch.label, 'kind-switch branch-choice',
+        () => showIntentBranch(branch)));
+    });
+    p.appendChild(box);
   }
   // Một danh sách cho một lượt: có gợi ý menu thật thì bỏ clarify tiêu
   // đề kho cũ của cùng lượt để không rối và không trùng.
@@ -2592,13 +2959,13 @@ function bestMenuMatches(route, entries) {
 function menuMatchesLabel(matches) {
   const entries = matches?.entries || [];
   if (!entries.length) return '';
-  if (entries.length === 1) return `Bạn đang ở: ${entries[0].menuPath.join(' → ')}.`;
+  if (entries.length === 1) return `Bạn đang ở chức năng ${entries[0].title}.`;
   const common = [];
   for (let i = 0; entries.every((entry) => entry.menuPath[i] && entry.menuPath[i] === entries[0].menuPath[i]); i++) {
     common.push(entries[0].menuPath[i]);
   }
   const reason = 'chưa xác định đúng chức năng vì nhiều chức năng dùng chung đường dẫn này';
-  return common.length ? `Bạn đang ở: ${common.join(' → ')} (${reason}).`
+  return common.length ? `Bạn đang ở nhóm ${common.at(-1)} (${reason}).`
     : `Chưa xác định đúng chức năng vì nhiều chức năng dùng chung đường dẫn này.`;
 }
 function errorMenuLabel(route) {
@@ -2707,6 +3074,13 @@ function renderAdminBadge() {
   document.body?.classList.toggle('admin-mode', unlocked);
   bar.hidden = !unlocked;
   const attach = $('chat-attach'); if (attach) attach.hidden = !unlocked;
+  // Mục quản trị/kỹ thuật trong Cài đặt (Screen Intelligence, cấu hình
+  // AI/API, Câu chưa trả lời, Phản hồi câu trả lời) chỉ hiện trong phiên
+  // Admin đang mở; người thường không thấy thẻ/nút gợi ý Admin nào. Đây
+  // chỉ che giao diện, không phải bảo mật; hàng chờ/AI phía sau giữ nguyên.
+  for (const id of ['screen-section', 'ai-section', 'unanswered-section', 'feedback-section']) {
+    const section = $(id); if (section) section.hidden = !unlocked;
+  }
   if (unlocked) {
     const seconds = Math.max(0, Math.ceil((adminGate.unlockedUntil - Date.now()) / 1000));
     const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
@@ -2718,6 +3092,7 @@ function renderAdminBadge() {
   adminWasUnlocked = unlocked;
 }
 if (typeof document !== 'undefined' && $('admin-bar')) {
+  renderAdminBadge();
   setInterval(renderAdminBadge, 1000);
   $('admin-lock').addEventListener('click', () => {
     adminGate?.lock();
@@ -2898,7 +3273,7 @@ async function processChatbotQuestion(q, options = {}) {
   // luôn kèm menu/route Khám bệnh đã xác minh trong STEP_NAV.
   if (!options.forcedKind && !matchStepIntent(q) && /(kham benh|bac si.*kham|bac sy.*kham)/.test(qNorm) && /(thao tac|ntn|nhu the nao|lam sao|huong dan|roi|sau do|tiep theo)/.test(qNorm)) {
     const nav = typeof STEP_NAV !== 'undefined' ? STEP_NAV.khamBenh : null;
-    appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\n- Bước 1. Vào Ngoại trú → Khám bệnh, chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\n- Bước 2. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\n- Bước 3. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\n- Bước 4. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\n- Bước 5. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\n- Bước 6. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?',
+    appendChat('His 4.0', 'Sau tiếp nhận, bác sĩ thao tác khám bệnh như sau:\nBước 1. Bấm Ngoại trú.\nBước 2. Bấm Khám bệnh.\nBước 3. Chọn đúng bệnh nhân đang chờ khám (🔴 Chờ khám).\nBước 4. Mở Khám lâm sàng, nhập lý do vào viện, quá trình bệnh lý, tiền sử.\nBước 5. Nhập sinh tồn: mạch, nhiệt độ, huyết áp, nhịp thở, SpO₂, cân nặng, chiều cao.\nBước 6. Khám toàn thân/bộ phận, nhập chẩn đoán chính và chẩn đoán kèm theo.\nBước 7. Chỉ định CLS/dịch vụ khác nếu cần, kê thuốc/vật tư.\nBước 8. Xử trí: cấp toa cho về, hẹn khám, điều trị ngoại trú, nhập viện hoặc chuyển viện, rồi Lưu.\nBạn đang ở bước nào trong các bước trên, tôi hướng dẫn chi tiết bước đó nhé?',
       { status: 'answered', kind: 'guide', question: q, menuPath: nav?.menuPath, route: nav?.route, title: 'Khám bệnh' });
     return;
   }
@@ -2934,7 +3309,7 @@ async function processChatbotQuestion(q, options = {}) {
     const entry = screen?.entry || (ctx?.route ? matchMenuByRoute(ctx.route) : null);
     const seen = [...(ctx?.popups || []), ...(ctx?.validation || [])];
     let text = entry
-      ? `Tôi đọc trực tiếp màn hình của anh/chị: đang ở chức năng ${entry.title} (menu ${entry.menuPath.join(' → ')}).`
+      ? `Tôi đọc trực tiếp màn hình của anh/chị: đang ở chức năng ${entry.title}.`
       : 'Tôi chưa nhận diện được chức năng trên tab HIS đang mở.';
     if (seen.length) text += `\nThông báo/lỗi đang hiện: “${seen[0]}”`;
     if (ctx?.invalidLabels?.length) text += `\nTrường bị đánh dấu lỗi: ${ctx.invalidLabels.join(', ')}.`;
@@ -2954,7 +3329,7 @@ async function processChatbotQuestion(q, options = {}) {
   if (!options.forcedKind && /(man hinh nay|chuc nang nay|dang o dau|day la man hinh|man hinh gi|toi dang o)/.test(qNorm)) {
     const screen = await detectHisScreen();
     if (screen && screen.entry) {
-      appendChat('His 4.0', `Bạn đang ở chức năng ${screen.entry.title} (menu ${screen.entry.menuPath.join(' → ')}). Bạn hỏi cụ thể thao tác cần làm trên màn hình này, tôi hướng dẫn từng bước nhé.`, { menuPath: screen.entry.menuPath, route: screen.entry.route });
+      appendChat('His 4.0', `Bạn đang ở chức năng ${screen.entry.title}. Bạn hỏi cụ thể thao tác cần làm trên màn hình này, tôi hướng dẫn từng bước nhé.`, { menuPath: screen.entry.menuPath, route: screen.entry.route });
     } else if (screen) {
       appendChat('His 4.0', screen.system ? 'Bạn đang ở một màn hình hệ thống.' : `Tôi đã kết nối HIS nhưng chưa nhận diện màn hình. Route an toàn: ${screen.route || '—'}.`);
     } else {
@@ -3046,12 +3421,17 @@ async function processChatbotQuestion(q, options = {}) {
       result = { ...result, text: 'Tôi chưa có hướng dẫn khớp lỗi này trong kho nên không kết luận nguyên nhân. Anh/chị giữ nguyên popup, chụp lại phần thông báo đã che thông tin bệnh nhân và báo bộ phận hỗ trợ.' };
     }
   }
-  if (result.curated && result.route && result.intent?.menuSteps) {
+  if (result.menuPath?.length && result.kind !== 'error') {
+    // Đọc lại trạng thái nhận diện sẵn có cho đáp án điều hướng (route
+    // sạch/nhãn allowlist tại máy); ghi chú chỉ hiển thị, không vào
+    // text nên không gửi màn hình/route lên AI hay hàng chờ.
     const screen = await detectHisScreen();
     const current = (screen?.route || '').replace(/\/$/, '');
-    if (current && current === result.route.replace(/\/$/, '')) {
+    if (result.curated && result.route && result.intent?.menuSteps
+        && current && current === result.route.replace(/\/$/, '')) {
       result = { ...stepIntentResult(result.intent, result.intent.menuSteps, q), question: q };
     }
+    result = { ...result, screenNote: currentScreenNote(screen) };
   }
   if (errorPrefix) {
     result = { ...result, text: `${errorPrefix}\n${result.text}` };
@@ -3154,7 +3534,6 @@ $('chat-input').addEventListener('keydown', (event) => {
   event.preventDefault();
   return submitChatInput();
 });
-document.querySelectorAll('[data-chat-q]').forEach((button) => button.addEventListener('click', () => askChatbot(button.dataset.chatQ, { preset: true })));
 
 
 // Navigation mode combobox: Highlight step-by-step or auto-open.
@@ -3603,9 +3982,6 @@ async function askAi(question) {
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setOpen(false);
     });
-    // Quick Actions nằm trong dropdown: chọn xong tự đóng để về khung chat
-    dropdown.querySelectorAll('[data-chat-q]').forEach((item) =>
-      item.addEventListener('click', () => setOpen(false)));
   }
 })();
 
@@ -3618,7 +3994,7 @@ async function refreshFeedbackQueue() {
   const summary = $('feedback-summary');
   if (!summary) return;
   const queue = globalThis.HisUnanswered;
-  if (!queue?.listFeedback) { summary.textContent = 'Hàng chờ phản hồi chưa sẵn sàng.'; return; }
+  if (!queue?.listFeedback) { summary.textContent = 'Chưa gửi được phản hồi lúc này.'; return; }
   const [items, config] = await Promise.all([
     queue.listFeedback(),
     queue.configStatus?.().catch(() => ({ configured: false })) || { configured: false },

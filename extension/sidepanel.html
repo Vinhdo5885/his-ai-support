@@ -67,12 +67,6 @@
   .btn:disabled{opacity:.6;cursor:wait}
   .btn-ghost{background:#fff;color:var(--blue);border:1px solid var(--border);font-weight:500}
   .btn-ghost:hover{background:var(--bg);color:var(--navy)}
-  .quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .quick button{
-    background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);
-    padding:8px;font-size:13px;cursor:pointer;text-align:left;color:var(--text);
-  }
-  .quick button:hover{border-color:var(--blue);color:var(--blue)}
   label{display:block;font-size:13px;margin:8px 0 4px}
   select,input[type="text"],input[type="password"],input[type="url"]{
     width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--radius-sm);
@@ -151,7 +145,7 @@
   .ans-path{display:block;background:#EAF2FA;border-radius:var(--radius-sm);padding:6px 8px;margin:6px 0;font-size:13px}
   .ans-block{display:block;margin:6px 0}
   .ans-head{display:block;font-weight:700;color:var(--navy);margin-top:8px}
-  .ans-steps{margin:4px 0 4px 18px;padding:0;list-style:disc}
+  .ans-steps{margin:4px 0;padding:0;list-style:none}
   .ans-steps li{margin:4px 0}
   .ans-related{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
   .ans-more{margin-top:6px}
@@ -176,7 +170,6 @@
   #chat-send:hover{background:var(--navy)}
   @media (max-width:360px){
     .stats{grid-template-columns:repeat(2,1fr)}
-    .quick{grid-template-columns:1fr}
     header h1{font-size:15px}
   }
   #admin-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:#FDF0DA;border-bottom:1px solid #EBCB8B;color:#6B4A00;font-size:13px;font-weight:600}
@@ -213,6 +206,9 @@
   .chat-panel textarea{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px;background:#fff;color:var(--text);resize:vertical}
   .chat-panel pre{max-height:220px;overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
   .chat-panel .panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .screen-note{display:block;margin:2px 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
+  .branch-choices{margin-top:8px}
+  .branch-choices-head{display:block;font-weight:600;color:var(--navy)}
   .menu-suggestions{margin-top:8px}
   .menu-suggestions-head{display:block;font-weight:600;color:var(--navy)}
   .chat-msg .menu-suggestion{display:block;width:100%;text-align:left;margin-top:6px;background:#fff;color:var(--text);border:1px solid var(--border);padding:8px;touch-action:manipulation}
@@ -242,7 +238,7 @@
 <header>
   <img src="icon128.png" alt="" width="30" height="30">
   <div class="titles">
-    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.7</span></h1>
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.9</span></h1>
     <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
   </div>
   <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
@@ -259,7 +255,7 @@
 </div>
 
 <div id="settings-dropdown" role="menu" aria-label="Cấu hình">
-  <details class="section" open><summary>Screen Intelligence</summary><div class="body">
+  <details class="section" id="screen-section" hidden><summary>Screen Intelligence</summary><div class="body">
   <div class="row">
     <span class="muted">Nhận diện màn hình HIS đang mở</span>
     <span class="badge" id="screen-status">Chưa phân tích</span>
@@ -276,15 +272,6 @@
   <button class="btn" id="btn-feedback-export">Xuất góp ý câu trả lời chưa đúng</button>
   <p class="muted" id="screen-time"></p>
 
-  </div></details><details class="section"><summary>Quick Actions</summary><div class="body">
-  <div class="quick">
-    <button data-chat-q="Hướng dẫn thao tác HIS thường dùng">Hỗ trợ HIS</button>
-    <button data-chat-q="Hướng dẫn kiểm tra thẻ BHYT và quyền lợi bảo hiểm y tế">Hướng dẫn BHYT</button>
-    <button data-chat-q="Hướng dẫn cấp giấy nghỉ việc hưởng BHXH">Giấy nghỉ việc BHXH</button>
-    <button data-chat-q="Hướng dẫn xuất báo cáo ra Excel">Hỗ trợ Excel</button>
-    <button data-chat-q="Tra cứu lỗi HIS thường gặp khi thao tác">Tra cứu lỗi HIS</button>
-  </div>
-
   </div></details><details class="section"><summary>Cấu hình hỗ trợ</summary><div class="body">
   <label for="nav-mode">Cách chỉ đường</label>
   <select id="nav-mode">
@@ -297,13 +284,10 @@
     <option value="normal" selected>Vừa</option>
     <option value="fast">Nhanh</option>
   </select>
-  <p class="muted">Mỗi cấp menu hiện ô sáng và tam giác vàng trước khi bấm để anh/chị kịp theo dõi.</p>
   <label class="check"><input type="checkbox" id="watch-popups" checked> Tự đọc popup lỗi/cảnh báo trên máy này (mặc định bật)</label>
-  <p class="muted">Popup lỗi/cảnh báo được tự đọc và đối chiếu kho ngay trên máy; có thể tắt tại đây. Popup không bao giờ tự gửi AI.</p>
   <label class="check"><input type="checkbox" id="form-highlight"> Highlight ô bắt buộc trên form HIS (mặc định tắt)</label>
-  <p class="muted">Chỉ khi bạn bật, addon mới làm sáng các ô bắt buộc chưa nhập trên form đang mở.</p>
 
-  </div></details><details class="section"><summary>AI hỗ trợ thêm</summary><div class="body">
+  </div></details><details class="section" id="ai-section" hidden><summary>AI hỗ trợ thêm</summary><div class="body">
   <details id="ai-settings">
     <summary>Cấu hình AI hỗ trợ thêm</summary>
     <label for="ai-provider">Nhà cung cấp</label>
@@ -328,28 +312,9 @@
       <option value="fallback">Tự chuyển khi kho kiến thức chưa có</option>
           </select>
     <p><button class="btn" id="ai-save">Lưu cấu hình AI</button></p>
-    <p class="muted">API HIS trên Mac: kho trong addon trả trước; chỉ câu chưa có đáp án, không lỗi/Admin/cấu hình/lâm sàng/nhạy cảm sẽ tự chuyển Mac, không hộp xác nhận. Ô khóa ở đây là khóa truy cập API Mac; khóa Gemini/Groq chỉ nằm trên Mac. Bản thử localhost chỉ dùng trên chính Mac đó; máy nhân viên cần HTTPS/tunnel ở đợt sau và Mac phải bật.</p>
-    <p class="muted">AI mặc định tắt. Câu chưa có trong kho sẽ tự chuyển AI đã cấu hình. Không nhập dữ liệu bệnh nhân, mã hồ sơ hay bí mật; câu nghi nhạy cảm/Admin/lâm sàng/hệ thống và popup không tự gửi. API key lưu trong bộ nhớ extension trên máy này, không phải két bí mật an toàn cho production. Có thể phát sinh chi phí của nhà cung cấp.</p>
   </details>
 
-  </div></details><details class="section"><summary>Cập nhật addon</summary><div class="body">
-  <p class="muted" id="update-current"></p>
-  <label for="update-url">Link version.json (HTTPS)</label>
-  <input type="url" id="update-url" name="update-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/version.json">
-  <p class="muted">Chưa có link hosting thật thì để trống; addon sẽ không gọi mạng. Khi đã cấu hình, addon chỉ đọc file JSON này tự động tối đa 1 lần mỗi 24 giờ; bản mới đã biết được nhớ trên máy để hiện dòng chú ý ngay khi mở panel. Không gửi dữ liệu người dùng hay bệnh nhân.</p>
-  <div class="update-actions">
-    <button type="button" class="btn" id="update-save">Lưu link cập nhật</button>
-    <button type="button" class="btn btn-ghost" id="update-check-now">Kiểm tra ngay</button>
-  </div>
-  <p class="muted" id="update-status" aria-live="polite"></p>
-  </div></details><details class="section"><summary>Bản đồ menu HIS</summary><div class="body">
-  <p class="muted">File duy nhất ghi đường menu, route, tab, nhãn ô/nút đã khảo sát chỉ-đọc và danh sách chưa rõ/không thấy. Danh mục chung và Danh mục dược chỉ có tên menu; form khám chi tiết và các mục cần hồ sơ giả vẫn chưa thấy.</p>
-  <div class="update-actions">
-    <a class="btn btn-link" id="his-map-view" href="ban-do.html" target="_blank" rel="noopener noreferrer">Mở xem bản đồ</a>
-    <a class="btn btn-ghost btn-link" id="his-map-download" href="BAN-DO-MENU-HIS.md" download="BAN-DO-MENU-HIS.md">Tải file bản đồ</a>
-  </div>
-  </div></details><details class="section" id="unanswered-section"><summary>Câu chưa trả lời</summary><div class="body">
-  <p class="muted">Câu kho kiến thức chưa trả lời được lưu trên máy này sau khi che dữ liệu nhạy cảm, tối đa 200 mục. Addon không tự xóa theo thời hạn và không tự gửi đi đâu; hàng chờ đầy thì câu mới không được thêm cho tới khi gửi hoặc xóa bớt. Câu nghi nhạy cảm không gửi đồng bộ được, chỉ xuất file hoặc xóa để Admin xử lý tay.</p>
+  </div></details><details class="section" id="unanswered-section" hidden><summary>Câu chưa trả lời</summary><div class="body">
   <p class="muted" id="unanswered-summary" aria-live="polite"></p>
   <div id="unanswered-list"></div>
   <div class="update-actions">
@@ -357,7 +322,6 @@
     <button type="button" class="btn btn-ghost" id="unanswered-export-json">Xuất JSON</button>
     <button type="button" class="btn btn-ghost" id="unanswered-clear">Xóa tất cả</button>
   </div>
-  <p class="muted" id="unanswered-admin-locked">Cấu hình trung gian đồng bộ và nút gửi chỉ dùng trong phiên Admin đang mở. Danh sách, xuất file và xóa câu vẫn dùng được.</p>
   <div id="unanswered-admin" hidden>
     <label for="unanswered-relay-url">Địa chỉ trung gian đồng bộ (HTTPS)</label>
     <input type="url" id="unanswered-relay-url" name="unanswered-relay-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/unanswered">
@@ -373,8 +337,7 @@
     <button type="button" class="btn" id="unanswered-send" disabled>Gửi đồng bộ</button>
   </div>
   <p class="muted" id="unanswered-status" aria-live="polite"></p>
-  </div></details><details class="section" id="feedback-section"><summary>Phản hồi câu trả lời</summary><div class="body">
-  <p class="muted">Phản hồi dưới mỗi câu trả lời được che dữ liệu nhạy cảm và lưu trên máy này trước. Chưa nối Google Sheets; trung gian relay chưa triển khai thật nên chưa cấu hình thì phản hồi chỉ nằm trên máy. Khi đã cấu hình trung gian ở mục Câu chưa trả lời, chỉ phiên Admin mới xem trước và gửi lô phản hồi. Phản hồi không tự thành kiến thức chính thức.</p>
+  </div></details><details class="section" id="feedback-section" hidden><summary>Phản hồi câu trả lời</summary><div class="body">
   <p class="muted" id="feedback-summary" aria-live="polite"></p>
   <div class="update-actions">
     <button type="button" class="btn btn-ghost" id="feedback-refresh">Xem hàng chờ phản hồi</button>
@@ -400,7 +363,7 @@
 </div>
 <footer>
   <label class="sr-only" for="chat-input">Câu hỏi thao tác HIS</label>
-  <button id="chat-attach" title="Admin: thêm file học liệu" aria-label="Thêm file học liệu" hidden>+</button>
+  <button id="chat-attach" title="Thêm file học liệu" aria-label="Thêm file học liệu" hidden>+</button>
   <input type="file" id="chat-file" accept=".md,.txt,.json,.csv" hidden>
   <textarea id="chat-input" name="chat-input" rows="1" autocomplete="off" placeholder="Nhập câu hỏi thao tác HIS…"></textarea>
   <button id="chat-send" title="Gửi" aria-label="Gửi">&#10148;</button>
@@ -408,7 +371,6 @@
 
 <dialog id="unanswered-send-preview" class="unanswered-dialog" aria-labelledby="unanswered-send-title">
   <h2 id="unanswered-send-title">Xem trước lô câu sẽ gửi</h2>
-  <p class="muted">Đúng nội dung JSON dưới đây được gửi tới trung gian đã cấu hình, kèm mã đồng bộ ở tiêu đề xác thực (mã không hiện tại đây). Câu nghi nhạy cảm không nằm trong lô. Chỉ câu trung gian nhận hoặc đã có mới rời hàng chờ; câu bị từ chối và lỗi mạng đều giữ nguyên.</p>
   <pre id="unanswered-payload" tabindex="0"></pre>
   <label class="check"><input type="checkbox" id="unanswered-send-check"> Tôi đã đọc lô này và nội dung không còn dữ liệu bệnh nhân/bí mật</label>
   <div class="dialog-actions">

@@ -150,11 +150,7 @@
       highlightsFallback: document.getElementById('update-highlights-fallback'),
       download: document.getElementById('update-download'),
       cancel: document.getElementById('update-cancel'),
-      input: document.getElementById('update-url'),
-      save: document.getElementById('update-save'),
-      check: document.getElementById('update-check-now'),
-      status: document.getElementById('update-status'),
-      current: document.getElementById('update-current')
+      status: document.getElementById('update-status')
     };
   }
   function setStatus(text) { const e = els(); if (e.status) e.status.textContent = text; }
@@ -273,7 +269,7 @@
 
     const permitted = manual ? await requestOrigin(url) : await hasOrigin(url);
     if (!permitted) {
-      if (manual) setStatus('Chưa được cấp quyền đọc ' + url.origin + '. Hãy bấm Kiểm tra ngay và chọn Cho phép.');
+      if (manual) setStatus('Chưa được cấp quyền đọc ' + url.origin + '. ');
       return { state: 'no-permission', info: cached || undefined };
     }
 
@@ -296,59 +292,26 @@
       setStatus('Đã có phiên bản tối ưu mới ' + info.version + '. Bấm Tải về ở dòng thông báo trên đầu khung chat để xem giới thiệu.');
       return { state: 'available', info };
     } catch (error) {
-      // Lỗi mạng giữ nguyên dòng chú ý từ cache (nếu có).
+      // Lỗi mạng giữ nguyên dòng chú ý từ cache (nếu có); không cache thì không hiện gì.
+      if (!cached) hideUpdateNotice();
       if (manual) setStatus('Không kiểm tra được bản mới: ' + cleanText(error && error.message ? error.message : 'lỗi mạng', 240) + ' Hãy kiểm tra mạng và link version.json.');
       return { state: 'error', error, info: cached || undefined };
     }
   }
 
-  async function saveUrl() {
-    const e = els();
-    const raw = e.input.value.trim();
-    if (!raw) {
-      await storageSet({ [KEYS.url]: '' });
-      await storageRemove(KEYS.cache);
-      hideUpdateNotice();
-      setStatus('Chưa cấu hình link cập nhật. Addon không gọi mạng để kiểm tra bản mới.');
-      return { state: 'unconfigured' };
-    }
-    const url = httpsUrl(raw);
-    if (!url) {
-      setStatus('Link version.json không hợp lệ. Hãy dán link HTTPS đầy đủ, không kèm tên đăng nhập hay mật khẩu.');
-      e.input.focus();
-      return { state: 'invalid-url' };
-    }
-    if (!(await requestOrigin(url))) {
-      setStatus('Chưa được cấp quyền đọc ' + url.origin + ' nên chưa lưu link.');
-      return { state: 'no-permission' };
-    }
-    await storageSet({ [KEYS.url]: url.href, [KEYS.lastCheck]: 0 });
-    await storageRemove(KEYS.cache);
-    hideUpdateNotice();
-    e.input.value = url.href;
-    setStatus('Đã lưu link cập nhật. Đang kiểm tra…');
-    return checkForUpdate({ manual: true });
-  }
-
   async function init() {
-    const e = els();
-    if (!e.notice || !e.input) return;
-    if (e.current) e.current.textContent = 'Bản đang dùng: v' + currentVersion() + '.';
-    const stored = await storageGet([KEYS.url]);
-    e.input.value = configuredUrl(stored[KEYS.url]);
+    // Không có mục Cập nhật trong Cài đặt (1.8.9): chỉ kiểm tra tự động
+    // tối đa 1 lần/24 giờ + cache; có bản mới hơn mới hiện một dòng nhỏ
+    // dưới tiêu đề chat, không có bản mới/lỗi mạng thì không hiện gì.
+    if (!els().notice) return;
     bindNoticeEvents();
-    e.save.addEventListener('click', () => { saveUrl(); });
-    e.check.addEventListener('click', async () => {
-      e.check.disabled = true;
-      try { await checkForUpdate({ manual: true }); } finally { e.check.disabled = false; }
-    });
     await checkForUpdate({ manual: false });
   }
 
   const api = {
     KEYS, DAY_MS, FALLBACK_HIGHLIGHT, parseSemver, compareSemver, httpsUrl,
     validateManifest, showUpdateNotice, hideUpdateNotice, showUpdateDialog,
-    checkForUpdate, saveUrl, init
+    checkForUpdate, init
   };
   if (typeof window !== 'undefined') window.HIS_UPDATE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

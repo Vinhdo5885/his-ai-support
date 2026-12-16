@@ -1,4 +1,4 @@
-// Test 1.8.7-test — chạy: node tests/run-tests.js
+// Test 1.8.9-test — chạy: node tests/run-tests.js
 // Chỉ dữ liệu giả/stub trong bộ nhớ. fetch toàn cục bị chặn (harness đếm
 // số lần gọi, test đòi bằng 0); lần gửi hàng chờ duy nhất dùng fetch giả
 // tiêm vào, không ra mạng. Không Chrome/HIS thật nên test này KHÔNG chứng
@@ -114,7 +114,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả', kind: 'guide' });
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả 2', kind: 'error' });
   t('recordFeedback ghi mảng hisFeedback + version, không chạm học liệu',
-    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === '1.8.7'
+    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === '1.8.9'
     && x.state.store.hisLearned[0].question === 'giữ nguyên', x.state.store);
 
   // ---- Hàng chờ câu chưa trả lời ----
@@ -184,7 +184,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Manifest / file / giao diện ----
   const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
-  t('Manifest 1.8.7 / 1.8.7-test', man.version === '1.8.7' && man.version_name === '1.8.7-test');
+  t('Manifest 1.8.9 / 1.8.9-test', man.version === '1.8.9' && man.version_name === '1.8.9-test');
   const refs = new Set([man.background.service_worker, man.side_panel.default_path,
     ...Object.values(man.icons), ...Object.values(man.action.default_icon),
     ...man.content_scripts.flatMap(c => c.js),
@@ -339,10 +339,12 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     r.status === 'ambiguous' && r.clarify[0] === 'Tiếp nhận khám bệnh' && !/đăng ký khám\\n/.test(r.text), r);
   t('Chọn Tiếp nhận khám bệnh có menu Highlight 3 cấp',
     a.chatbotAnswerDetailed('Hướng dẫn Tiếp nhận khám bệnh').menuPath.length === 3);
-  t('“tiếp nhận” giữ phân nhánh + nav, không chữ cứng',
-    a.chatbotAnswerDetailed('tiếp nhận').intent.id === 'bot22-tiep-nhan-phan-nhanh'
+  t('“tiếp nhận” ra bước chung + nav + nút nhánh, không chặn phân nhánh/chữ cứng (1.8.8)',
+    a.chatbotAnswerDetailed('tiếp nhận').status === 'answered'
+    && a.chatbotAnswerDetailed('tiếp nhận').intent.id === 'tiep-nhan-moi'
     && a.chatbotAnswerDetailed('tiếp nhận').menuPath.length === 3
-    && !/đang ở màn hình/.test(a.chatbotAnswerDetailed('tiếp nhận').text));
+    && a.chatbotAnswerDetailed('tiếp nhận').branches.length === 2
+    && !/đang ở màn hình|chọn một nhánh/.test(a.chatbotAnswerDetailed('tiếp nhận').text));
   t('“cách tiếp nhận khám bệnh” giữ hướng dẫn từng bước + nav',
     /Bước 1/.test(a.chatbotAnswerDetailed('cách tiếp nhận khám bệnh').text)
     && a.chatbotAnswerDetailed('cách tiếp nhận khám bệnh').menuPath.length === 3);
@@ -684,13 +686,22 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     res = await u.api.checkForUpdate({ manual: false, now: NOW });
     t('Cache bằng bản đang dùng: không hiện và bị dọn, 0 fetch',
       u.calls() === 0 && u.els['update-notice'].hidden === true && !('hisUpdateKnownVersion' in u.store));
-    u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000 },
+    u = loadUpdate({ store: { hisUpdateLastCheckAt: 0 },
       fetchImpl: async () => ({ ok: true, json: async () => info('1.8.9') }) });
-    res = await u.api.checkForUpdate({ manual: true, now: NOW });
-    t('Kiểm tra ngay gọi thật dù chưa tới hạn, cache chỉ version/zip/highlights/ngày',
+    res = await u.api.checkForUpdate({ manual: false, now: NOW });
+    t('1.8.9 tự động có bản mới: hiện một dòng, cache chỉ version/zip/highlights/ngày',
       res.state === 'available' && u.calls() === 1
       && Object.keys(u.store.hisUpdateKnownVersion).sort().join() === 'highlights,publishedAt,version,zipUrl'
-      && u.store.hisUpdateKnownVersion.version === '1.8.9');
+      && u.store.hisUpdateKnownVersion.version === '1.8.9' && u.els['update-notice'].hidden === false);
+    u = loadUpdate({ store: { hisUpdateLastCheckAt: 0 },
+      fetchImpl: async () => ({ ok: true, json: async () => info('1.8.7') }) });
+    res = await u.api.checkForUpdate({ manual: false, now: NOW });
+    const uErr = loadUpdate({ store: { hisUpdateLastCheckAt: 0 },
+      fetchImpl: async () => { throw new Error('mạng giả lỗi'); } });
+    const resErr = await uErr.api.checkForUpdate({ manual: false, now: NOW });
+    t('1.8.9 không có bản mới / lỗi mạng: không hiện gì',
+      res.state === 'current' && u.els['update-notice'].hidden === true
+      && resErr.state === 'error' && uErr.els['update-notice'].hidden !== false);
 
     const html2 = fs.readFileSync(path.join(EXT, 'sidepanel.html'), 'utf8');
     t('Sidepanel: dòng chú ý ngay dưới header, bỏ banner/Để sau, hộp có Tải/Hủy',
@@ -699,10 +710,10 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && !html2.includes('update-banner') && !html2.includes('update-later')
       && html2.includes('id="update-dialog"') && html2.includes('>Tải về</button>')
       && html2.includes('>Hủy</button>') && html2.includes('>Tải</a>')
-      && html2.includes('v1.8.7'));
+      && html2.includes('v1.8.9'));
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-    t('version.json 1.8.7 + highlights + zipUrl main.zip HTTPS',
-      vj.version === '1.8.7' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
+    t('version.json 1.8.9 + highlights + zipUrl main.zip HTTPS',
+      vj.version === '1.8.9' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
       && vj.zipUrl === 'https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip');
   }
 
@@ -823,14 +834,13 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
     // -- Gửi AI một tin: chưa cấu hình / gói tối thiểu / hàng rào chặn --
     byClass(bubble, 'send-ai-action').click();
-    t('1.8.7 hộp Gửi AI nói rõ chỉ tin này, không lịch sử/route/popup/hồ sơ/Admin',
-      bubble.all().some(e => /Chỉ nội dung tin này/.test(e.textContent)
-        && /không gửi cả lịch sử, route, popup, hồ sơ hay nội dung Admin/.test(e.textContent))
+    t('1.8.9 hộp Gửi AI chỉ nhãn/trường/nút, không ghi chú giải thích',
+      !bubble.all().some(e => /Chỉ nội dung tin này|không gửi cả lịch sử/.test(e.textContent))
       && !!byClass(bubble, 'send-ai-confirm'));
     byClass(bubble, 'send-ai-confirm').click(); await tick();
     t('1.8.7 Gửi AI khi chưa cấu hình: 0 fetch và báo rõ chưa gửi đi đâu',
       x.state.fetchCalls === 0
-      && /AI chưa được cấu hình trên bản cài này nên chưa gửi đi đâu/
+      && /AI chưa được bật trên bản cài này/
         .test(byClass(bubble, 'chat-action-status').textContent),
       [x.state.fetchCalls, byClass(bubble, 'chat-action-status').textContent]);
     const aiQuestion = x.api.buildSendToAiQuestion(
@@ -891,8 +901,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     let feedbackQueue = x.state.store.hisFeedbackQueueV1 || [];
     t('1.8.7 Feedback lưu vào hisFeedbackQueueV1 trên máy, chưa cấu hình nên 0 fetch',
       feedbackQueue.length === 1 && feedbackQueue[0].feedback_type === 'wrong-menu'
-      && feedbackQueue[0].addon_version === '1.8.7' && x.state.fetchCalls === 0
-      && /chỉ trên máy này/.test(byClass(bubble, 'chat-action-status').textContent),
+      && feedbackQueue[0].addon_version === '1.8.9' && x.state.fetchCalls === 0
+      && /đã ghi nhận phản hồi/.test(byClass(bubble, 'chat-action-status').textContent),
       feedbackQueue);
     byClass(bubble, 'feedback-action').click();
     typeSelect = byClass(bubble, 'feedback-type'); typeSelect.value = 'wrong-menu';
@@ -900,9 +910,9 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     byClass(bubble, 'feedback-preview-button').click();
     byClass(bubble, 'feedback-save').click(); await tick();
     feedbackQueue = x.state.store.hisFeedbackQueueV1 || [];
-    t('1.8.7 Feedback trùng hệt qua UI không thêm dòng, báo đã có trong hàng chờ',
+    t('1.8.7 Feedback trùng hệt qua UI không thêm dòng, báo ngắn đã ghi nhận',
       feedbackQueue.length === 1 && x.state.fetchCalls === 0
-      && /không tạo bản trùng/.test(byClass(bubble, 'chat-action-status').textContent),
+      && /đã được ghi nhận/.test(byClass(bubble, 'chat-action-status').textContent),
       [feedbackQueue.length, byClass(bubble, 'chat-action-status').textContent]);
 
     // -- Popup / noActions --
@@ -943,6 +953,367 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && html.includes('body.admin-mode #admin-bar')
       && /button:focus-visible/.test(html)
       && html.includes('body.admin-mode button:focus-visible'));
+  }
+
+
+  { // ---- 1.8.8: Tiếp nhận dùng được ngay, Smart Menu không chồng, ghi chú màn hình ----
+    // Hồi quy đúng bằng chứng thật 16/12/2026 (panel 1.8.7 ở Trang chủ,
+    // câu "tiếp nhận khám bệnh" ra clarify phân nhánh không nút nhánh rõ
+    // rồi chồng Smart Menu) — tái hiện/sửa bằng stub giả, không HIS thật.
+    const tick188 = () => new Promise(s => setTimeout(s, 40));
+    const branchBtns = (el) => el.all().filter(e => String(e.className) === 'kind-switch branch-choice');
+    const suggBtns = (el) => el.all().filter(e => String(e.className) === 'menu-suggestion');
+    t('1.8.8 tiếp nhận khám bệnh/cách tiếp nhận khám bệnh/tiếp nhận: answered + bước chung đã có + nav 3 cấp + 2 nhánh, 0 Smart Menu',
+      ['tiếp nhận khám bệnh', 'cách tiếp nhận khám bệnh', 'tiếp nhận'].every(q => {
+        const res = a.chatbotAnswerDetailed(q);
+        return res.status === 'answered' && res.intent.id === 'tiep-nhan-moi'
+          && /Bước 1\. Bấm Ngoại trú/.test(res.text) && /Bước 5\. Bấm Lưu \(F4\)/.test(res.text)
+          && res.menuPath.length === 3 && res.branches.length === 2
+          && !/chưa xác định chính xác|chọn một nhánh/.test(res.text)
+          && a.menuSuggestionsFor(q, res).length === 0;
+      }));
+    x = load({ tabs: [HIS_TAB] }); x.ctx.document.getElementById('chat-log');
+    await x.api.askChatbot('tiếp nhận khám bệnh');
+    const tnBubble = last(x);
+    t('1.8.8 DOM ở Trang chủ: ghi chú "đang ở Trang chủ" + bước + Highlight + 2 nút nhánh, không Smart Menu/chưa xác định',
+      /Anh\/chị đang ở Trang chủ\./.test(tnBubble.innerHTML)
+      && /Bước 1/.test(tnBubble.innerHTML) && navBtns(tnBubble).length === 1
+      && branchBtns(tnBubble).map(b => b.textContent).join('|') === 'Bệnh nhân BHYT|Viện phí / dịch vụ / miễn phí'
+      && suggBtns(tnBubble).length === 0
+      && !tnBubble.all().some(e => /chưa xác định chính xác|Không phải các mục trên/.test(e.textContent || ''))
+      && !/chưa xác định chính xác/.test(tnBubble.innerHTML),
+      tnBubble.innerHTML.slice(0, 240));
+    const tnMsg = [...x.api.chatMessages.values()].find(m => /Bước 1\. Bấm Ngoại trú/.test(m.text));
+    const tnAi = x.api.buildSendToAiQuestion(tnMsg, 'Giải thích kỹ hơn');
+    t('1.8.8 ghi chú màn hình chỉ hiển thị: text tin + gói Gửi AI không có Trang chủ/route',
+      !!tnMsg && !/Trang chủ|trang-chu|\/new\/his/.test(tnMsg.text)
+      && !/Trang chủ|trang-chu|\/new\/his/.test(tnAi), tnAi.slice(0, 240));
+    branchBtns(tnBubble)[0].click(); await tick188();
+    t('1.8.8 bấm nhánh BHYT: đúng hướng dẫn BHYT đã có + nav, không Smart Menu',
+      /tiếp nhận bệnh nhân BHYT/.test(last(x).innerHTML)
+      && /Chọn đối tượng BHYT/.test(last(x).innerHTML)
+      && navBtns(last(x)).length === 1 && suggBtns(last(x)).length === 0,
+      last(x).innerHTML.slice(0, 240));
+    branchBtns(tnBubble)[1].click(); await tick188();
+    t('1.8.8 bấm nhánh viện phí: đúng hướng dẫn viện phí/dịch vụ/miễn phí đã có + nav',
+      /viện phí\/dịch vụ\/miễn phí/.test(last(x).innerHTML)
+      && /Chọn đối tượng Viện phí/.test(last(x).innerHTML)
+      && navBtns(last(x)).length === 1 && suggBtns(last(x)).length === 0,
+      last(x).innerHTML.slice(0, 240));
+    x = load({ tabs: [{ id: 8, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/la-gia/' }],
+      screenRoute: '/new/his/la-gia' });
+    x.ctx.document.getElementById('chat-log');
+    await x.api.askChatbot('tiếp nhận');
+    t('1.8.8 màn hình lạ: nói rõ chưa nhận diện, vẫn bước chung + Highlight, không đoán tên màn hình',
+      /Tôi chưa nhận diện màn hình hiện tại nên chỉ đường từ đầu\./.test(last(x).innerHTML)
+      && /Bước 1/.test(last(x).innerHTML) && navBtns(last(x)).length === 1
+      && !/Anh\/chị đang ở/.test(last(x).innerHTML), last(x).innerHTML.slice(0, 240));
+    t('1.8.8 khám bệnh/xét nghiệm/duyệt bảo hiểm/thu viện phí rõ: có menu, 0 Smart Menu chồng',
+      ['khám bệnh', 'xét nghiệm', 'duyệt bảo hiểm', 'thu viện phí'].every(q => {
+        const res = a.chatbotAnswerDetailed(q);
+        return res.status === 'answered' && res.menuPath?.length
+          && a.menuSuggestionsFor(q, res).length === 0;
+      }),
+      ['khám bệnh', 'xét nghiệm', 'duyệt bảo hiểm', 'thu viện phí']
+        .map(q => [q, a.chatbotAnswerDetailed(q).status, a.chatbotAnswerDetailed(q).menuPath]));
+    t('1.8.8 clarify cụ thể XML/BADN/import/xóa lịch/FAQ phân hệ/lịch hẹn/XML ngắn: 0 Smart Menu; miss yếu "xét nghien" vẫn có gợi ý',
+      ['khôi phục giá trị cũ XML đã lưu sai', 'bệnh án dài ngày', 'import bệnh nhân',
+        'xóa lịch', 'Hướng dẫn danh sách bệnh nhân?', 'lịch hẹn', 'XML',
+        'xóa dữ liệu XML', 'xóa BADN']
+        .every(q => a.menuSuggestionsFor(q, a.chatbotAnswerDetailed(q)).length === 0)
+      && a.menuSuggestionsFor('xét nghien', a.chatbotAnswerDetailed('xét nghien')).length >= 1);
+    t('1.8.8 currentScreenNote: hệ thống không lộ tên, trống thì chưa nhận diện',
+      a.currentScreenNote({ system: true, entry: null }) === 'Anh/chị đang ở một màn hình hệ thống.'
+      && /chưa nhận diện/.test(a.currentScreenNote(null)));
+
+    // -- Bổ sung 1.8.8 sau ảnh thật thứ hai 16/12/2026: bấm gợi ý Tiếp
+    // nhận ở bản 1.8.7 chỉ ra đường menu + "chưa có hướng dẫn chi tiết",
+    // và cách trả lời phải đúng từng Bước 1, Bước 2, ...
+    const tnStepsOk = (text) => ['Bước 1. Bấm Ngoại trú.',
+        'Bước 2. Đưa chuột vào Tiếp nhận khám bệnh ▸ (menu cha có mũi tên) để mở menu con bên phải.',
+        'Bước 3. Bấm Tiếp nhận khám bệnh trong menu con đó.',
+        'Bước 4. Bấm Nhập mới (F5), nhập thông tin bệnh nhân ở các ô bắt buộc có dấu *, chọn yêu cầu khám và phòng khám, rồi kiểm tra thông tin.',
+        'Bước 5. Bấm Lưu (F4).']
+      .every(line => text.split('\n').includes(line))
+      && !/- Bước \d|Bước \d:|Đường menu:|chưa có hướng dẫn chi tiết/.test(text);
+    t('1.8.8 bước chuẩn: tiếp nhận khám bệnh/cách tiếp nhận khám bệnh/nhập tiếp nhận đều đúng 5 dòng Bước 1. đến Bước 5., 0 Smart Menu',
+      ['tiếp nhận khám bệnh', 'cách tiếp nhận khám bệnh', 'nhập tiếp nhận'].every(q => {
+        const res = a.chatbotAnswerDetailed(q);
+        return res.status === 'answered' && res.intent.id === 'tiep-nhan-moi'
+          && tnStepsOk(res.text) && res.branches.length === 2
+          && a.menuSuggestionsFor(q, res).length === 0;
+      }));
+    x = load({ tabs: [HIS_TAB] }); x.ctx.document.getElementById('chat-log');
+    const tnEntry = x.api.MENU_MAP_ENTRIES.find(e => e.title === 'Tiếp nhận khám bệnh');
+    const suggBubble188 = x.api.appendChat('His 4.0', 'Câu hỏi chưa rõ.',
+      { status: 'miss', kind: 'guide', question: 'tiếp nhận khám bệnh',
+        menuSuggestions: [{ ...tnEntry, reason: 'gợi ý giả trong stub' }] });
+    suggBtns(suggBubble188)[0].click();
+    const tnPickMsg = [...x.api.chatMessages.values()].at(-1);
+    t('1.8.8 bấm nút gợi ý Tiếp nhận khám bệnh trong stub: đúng 5 bước đã có + Highlight + 2 nhánh, không đường menu/chưa có hướng dẫn/Smart Menu chồng',
+      tnStepsOk(tnPickMsg.text) && tnPickMsg.knowledgeReference === 'tiep-nhan-moi'
+      && navBtns(last(x)).length === 1 && branchBtns(last(x)).length === 2
+      && suggBtns(last(x)).length === 0,
+      tnPickMsg.text);
+    const clickSuggestion = (h, title) => {
+      const entry = [...h.api.MENU_MAP_ENTRIES, ...h.api.ADMIN_MENU_ENTRIES]
+        .find(e => e.title === title);
+      h.api.showMenuSuggestion({ ...entry, reason: 'gợi ý giả trong stub' }, 'câu giả');
+      return [...h.api.chatMessages.values()].at(-1);
+    };
+    const thuPhiPick = clickSuggestion(x, 'Thu viện phí bệnh nhân');
+    const nxtPick = clickSuggestion(x, 'Tra cứu nhập xuất tồn liên thông');
+    t('1.8.8 bấm gợi ý có ý định chung/tên trùng đúng (Thu viện phí, Tra cứu nhập xuất tồn liên thông): ra bước đã có, không chưa có hướng dẫn chi tiết',
+      thuPhiPick.knowledgeReference === 'bot22-thanh-toan'
+      && /^Bước 1\. Bấm Viện phí và bảo hiểm\./m.test(thuPhiPick.text)
+      && /^Bước 2\. Bấm Thu viện phí bệnh nhân\./m.test(thuPhiPick.text)
+      && /^Bước 5\. Bấm Lưu\./m.test(thuPhiPick.text)
+      && nxtPick.knowledgeReference === 'lt-tra-cuu-nxt'
+      && /^Bước 1\. Bấm Dược\./m.test(nxtPick.text) && /^Bước 3\. Bấm Tra cứu nhập xuất tồn liên thông\./m.test(nxtPick.text) && /^Bước 5\./m.test(nxtPick.text)
+      && ![thuPhiPick, nxtPick].some(m => /chưa có hướng dẫn chi tiết|Đường menu:|- Bước/.test(m.text)),
+      [thuPhiPick.text, nxtPick.text]);
+    const xnPick = clickSuggestion(x, 'Xét nghiệm');
+    const qrPick = clickSuggestion(x, 'Tra cứu thanh toán QR');
+    t('1.8.9 menu không ý định chung: bước mở từng cấp menu đã biết + chưa có hướng dẫn trong form, không bịa bước form/Đường menu',
+      /^Bước 1\. Bấm Cận lâm sàng & Module khác\./m.test(xnPick.text)
+      && /^Bước 2\. Bấm Xét nghiệm\./m.test(xnPick.text)
+      && !/^Bước 3\./m.test(xnPick.text)
+      && /chưa có hướng dẫn trong form đã xác minh/.test(xnPick.text)
+      && /^Bước 1\. Bấm /m.test(qrPick.text)
+      && /chưa có hướng dẫn trong form đã xác minh/.test(qrPick.text)
+      && /hỏi cụ thể thao tác cần làm/.test(qrPick.text)
+      && ![xnPick, qrPick].some(m => /Đường menu:|→/.test(m.text)),
+      [xnPick.text, qrPick.text]);
+    t('1.8.8 FAQ thẻ thiếu bước không che ý định có bước; tên menu hành chính không khớp nhầm bước Sửa, sửa thật vẫn có bước',
+      a.chatbotAnswerDetailed('Hướng dẫn Import Bệnh nhân hợp đồng').intent.id === 'import-ho-so'
+      && /^Bước 7\. Đọc kết quả từng dòng\./m.test(a.chatbotAnswerDetailed('Hướng dẫn Import Bệnh nhân hợp đồng').text)
+      && /chưa có đủ các bước/.test(a.chatbotAnswerDetailed('Hướng dẫn Quản lý thông tin hành chính bệnh nhân').text)
+      && !/Bước 1\./.test(a.chatbotAnswerDetailed('Hướng dẫn Quản lý thông tin hành chính bệnh nhân').text)
+      && a.chatbotAnswerDetailed('sửa thông tin hành chính').intent.id === 'cap-nhat-hanh-chinh'
+      && a.chatbotAnswerDetailed('chỉnh thông tin bệnh nhân').intent.id === 'cap-nhat-hanh-chinh');
+    const faqSteps188 = a.chatbotAnswerDetailed('Hướng dẫn Đăng ký lịch khám');
+    const kbSteps188 = a.chatbotAnswerDetailed('gửi và phát hành hóa đơn điện tử');
+    t('1.8.8 FAQ/KB có bước thật: cùng chuẩn Bước n. mỗi bước một dòng, không "- Bước"/"Bước n:"; KB không bước nói rõ',
+      faqSteps188.hasSteps === true && /^Bước 1\. Truy xuất dữ liệu\./m.test(faqSteps188.text)
+      && /^Bước 2\./m.test(faqSteps188.text)
+      && /^Bước 1\. Mở menu thao tác/m.test(kbSteps188.text)
+      && /<li>Bước 1\. Mở menu thao tác/.test(kbSteps188.html)
+      && ![faqSteps188.text, kbSteps188.text].some(text => /- Bước \d|Bước \d:/.test(text))
+      && /không ghi các bước thao tác đã xác minh/.test(a.chatbotAnswerDetailed('cách đăng ký lịch khám').text),
+      [faqSteps188.text, kbSteps188.text]);
+    x = load({ admin: true }); x.ctx.document.getElementById('chat-log');
+    const mapKhoPick = clickSuggestion(x, 'Map thuốc vật tư vào kho');
+    x = load(); x.ctx.document.getElementById('chat-log');
+    const mapKhoEntry = x.api.ADMIN_MENU_ENTRIES.find(e => e.title === 'Map thuốc vật tư vào kho');
+    x.api.showMenuSuggestion({ ...mapKhoEntry, reason: 'dựng tay trong stub' }, 'câu giả');
+    t('1.8.8 gợi ý Admin: phiên Admin ra bước ý định Admin, người thường dựng tay gợi ý Admin cũng không nhận bước Admin',
+      mapKhoPick.knowledgeReference === 'admin-hmis-map-thuoc-kho'
+      && /^Bước 1\./m.test(mapKhoPick.text)
+      && [...x.api.chatMessages.values()].at(-1).knowledgeReference !== 'admin-hmis-map-thuoc-kho'
+      && !/chọn nhóm thuốc vật tư/.test([...x.api.chatMessages.values()].at(-1).text),
+      [...x.api.chatMessages.values()].at(-1).text);
+  }
+
+  // ---- 1.8.9: tách từng cấp menu hoàn thiện + giao diện gọn ----
+  {
+    const g = load({ admin: true }); const ga = g.api;
+    const all = [...ga.STEP_INTENTS, ...ga.ADMIN_INTENTS].filter(i => i.steps?.length);
+    const stepLines = (text) => text.split('\n').filter(l => /^Bước \d+\./.test(l));
+    const bodies = (text) => stepLines(text).map(l => l.replace(/^Bước \d+\. /, ''));
+    const consecutive = (text) => stepLines(text).every((l, i) => Number(l.match(/^Bước (\d+)/)[1]) === i + 1);
+    // Ngoại lệ duy nhất (từng mã + lý do ở AGENTS.md): tài liệu không có
+    // menu chắc chắn / tổng quan nhiều màn hình / chức năng đang phát triển.
+    const EXCEPTIONS = ['admin-lt-tram-dms', 'admin-lt-tram-menu', 'admin-lt-tram-tong', 'badn-ban-giao', 'bao-ho-tro'];
+    const certain = all.filter(i => !i.shared && ga.intentNav(i));
+    const shared = all.filter(i => i.shared);
+    t('1.8.9 kiểm kê ý định có bước: 288 = 248 nav chắc chắn (gồm 2 bổ sung) + 35 shared + 5 ngoại lệ từng mã',
+      all.length === 288 && certain.length === 248 && shared.length === 35
+      && all.filter(i => !i.shared && !ga.intentNav(i)).map(i => i.id).sort().join() === EXCEPTIONS.join()
+      && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-kho-tuyen-duoi')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục kho'
+      && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-dong-bo-danh-muc')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục thuốc vật tư',
+      [all.length, certain.length, shared.length]);
+    const checkNav = (intent, q) => {
+      const r = ga.stepIntentResult(intent, 0, q);
+      const path = r.menuPath; if (!path) return `${intent.id}: thiếu nav`;
+      const list = bodies(r.text);
+      if (!consecutive(r.text) || stepLines(r.text).some(l => l.includes('→'))) return `${intent.id}: số/mũi tên`;
+      const at = list.indexOf(`Bấm ${path[0]}.`);
+      if (at < 0) return `${intent.id}: thiếu cấp 1`;
+      for (let i = 1; i < path.length; i++) {
+        const line = list[at + i] || '';
+        const ok = i < path.length - 1
+          ? line === `Đưa chuột vào ${path[i]} ▸ (menu cha có mũi tên) để mở menu con bên phải.`
+          : line.startsWith(`Bấm ${path[i]}`) && (!path.slice(0, i).includes(path[i]) || line.includes('trong menu con đó'));
+        if (!ok) return `${intent.id}: cấp ${i + 1} = ${line}`;
+      }
+      const skipped = ga.stepIntentResult(intent, intent.menuSteps || 1, q);
+      const expected = list.filter((_, i) => i < at || i >= at + path.length);
+      if (JSON.stringify(bodies(skipped.text)) !== JSON.stringify(expected) || !consecutive(skipped.text)) {
+        return `${intent.id}: skip mất/thừa phần form`;
+      }
+      return '';
+    };
+    const navErrors = [...certain.map(i => checkNav(i, '')),
+      ...shared.flatMap(i => [checkNav(i, 'khi khám'), checkNav(i, 'điều trị ngoại trú')])].filter(Boolean);
+    t('1.8.9 TOÀN BỘ 248 ý định nav + 35 shared x 2 ngữ cảnh: từng cấp một Bước khớp menuPath, số liên tục, 0 mũi tên, đúng màn hình chỉ bỏ cấp menu',
+      navErrors.length === 0, navErrors.slice(0, 5));
+    t('1.8.9 shared không ngữ cảnh giữ bước gốc hai nơi; 5 ngoại lệ giữ bước gốc, không đoán nav',
+      shared.every(i => { const r = ga.stepIntentResult(i, 0, ''); return !r.menuPath && /có ở cả hai nơi/.test(r.text) && consecutive(r.text); })
+      && EXCEPTIONS.every(id => { const r = ga.stepIntentResult(all.find(i => i.id === id), 0, ''); return !r.menuPath && consecutive(r.text); }));
+    const byId = (id, q = '') => ga.stepIntentResult(all.find(i => i.id === id), 0, q).text;
+    t('1.8.9 mẫu từng phân hệ + điều kiện dính bước menu cũ không mất (Khám/BADN/XML/viện phí/dược/Dashboard/Admin/import/tab/shared)',
+      /Bước 3\. Chọn đúng bệnh nhân rồi bấm Chỉ định dịch vụ\./.test(byId('h005-chi-dinh-cls'))
+      && /Bước 3\. Bệnh nhân phải đã được tiếp nhận/.test(byId('badn-tao-moi'))
+      && /Bước 3\. Tìm kiếm \(F3\) và chọn hồ sơ đã duyệt, rồi nhấn Cập nhật XML\./.test(byId('xml-tong'))
+      && /Bước 2\. Bấm Thu viện phí bệnh nhân\./.test(byId('bot22-thanh-toan'))
+      && /Bước 1\. Đăng nhập tài khoản ở trạm chính\.\nBước 2\. Bấm Dược\./.test(byId('lt-tram-duyet'))
+      && /Bước 1\. Bấm Dashboard\.\nBước 2\. Bấm Báo cáo động\./.test(byId('dashboard-xem'))
+      && /Bước 3\. Bấm Quản lý quyền trong menu con đó\./.test(byId('admin-hmis-quyen-menu'))
+      && /Bước 3\. Bấm Import Bệnh nhân hợp đồng\./.test(byId('import-ho-so'))
+      && /Bước 4\. Mở tab Danh sách bệnh nhân tiếp nhận\./.test(byId('in-phieu'))
+      && /Bước 3\. Mở đúng bệnh nhân\/lượt khám\./.test(byId('cls-suat-an', 'khi khám')),
+      byId('cls-suat-an', 'khi khám'));
+    // FAQ toàn bộ theo tiêu đề (phiên Admin giả) + KB toàn bộ dữ liệu.
+    let faqSteps = 0, faqBad = 0; const faqNav = [];
+    for (const f of ga.FAQ_BANK.filter(f => Number(f.id.slice(4)) > 21)) {
+      const r = ga.matchFaqBank(f.title, true);
+      if (r?.hasSteps && r.faq === f.id) { faqSteps++; if (!consecutive(r.text)) faqBad++; if (r.menuPath) faqNav.push(f.id); }
+    }
+    t('1.8.9 FAQ toàn bộ: bước thật tới được theo tiêu đề đều liên tục; 14 FAQ đường menu đầy đủ trong bước/đầu mục khớp bản đồ được tách từng cấp + nav',
+      faqSteps === 446 && faqBad === 0
+      && faqNav.join() === 'FAQ-265,FAQ-269,FAQ-270,FAQ-303,FAQ-305,FAQ-685,FAQ-686,FAQ-766,FAQ-767,FAQ-768,FAQ-769,FAQ-770,FAQ-771,FAQ-772'
+      && /Bước 2\. Đưa chuột vào Cấu hình hệ thống/.test(ga.matchFaqBank('Hướng dẫn quản lý cấu hình?', true).text),
+      [faqSteps, faqBad, faqNav]);
+    const kb = ga.CHATBOT_DOCS.map(d => ga.shortKbParts(d));
+    t('1.8.9 KB toàn bộ 1015: 387 có bước thật, 628 không bước (không bịa); chỉ tách khi bước chứa đúng đường menu ngay đầu bước',
+      ga.CHATBOT_DOCS.length === 1015 && kb.filter(s => s.steps.length).length === 387
+      && kb.filter(s => !s.steps.length).length === 628
+      && ga.expandStepsForMenu(['Vào Ngoại trú → Khám bệnh, chọn bệnh nhân.'], ['Ngoại trú', 'Khám bệnh'], true).steps.length === 3
+      && ga.expandStepsForMenu(['Có thể quản lý trong Danh mục > Danh mục gói kê nhanh Ảnh minh họa'], ['Danh mục', 'Danh mục gói kê nhanh'], true) === null);
+    // Gợi ý toàn bộ bản đồ (Admin giả thấy cả hai danh sách).
+    g.ctx.document.getElementById('chat-log');
+    const entries = [...ga.MENU_MAP_ENTRIES, ...ga.ADMIN_MENU_ENTRIES];
+    let suggBad = [];
+    for (const e of entries) {
+      ga.showMenuSuggestion({ ...e, reason: 'giả' }, 'câu giả');
+      const m = [...ga.chatMessages.values()].at(-1);
+      if (!stepLines(m.text).length || !consecutive(m.text) || /Đường menu:/.test(m.text)
+          || stepLines(m.text).some(l => l.includes('→'))) suggBad.push(e.title);
+      if (/chưa có hướng dẫn trong form/.test(m.text)
+          && JSON.stringify(bodies(m.text)) !== JSON.stringify(ga.menuLevelSteps(e.menuPath))) suggBad.push(`${e.title}: bước menu lệch`);
+    }
+    t('1.8.9 TOÀN BỘ 188 gợi ý menu: bước liên tục, 0 mũi tên/Đường menu; chưa có form thì đúng từng cấp menuPath',
+      entries.length === 188 && suggBad.length === 0, suggBad.slice(0, 5));
+    const u = load(); u.ctx.document.getElementById('chat-log');
+    const bh = u.api.MENU_MAP_ENTRIES.find(e => e.title === 'Duyệt bảo hiểm');
+    u.api.showMenuSuggestion({ ...bh }, 'câu giả');
+    t('1.8.9 bấm Duyệt bảo hiểm: Bước 1-2 từng cấp + chưa có hướng dẫn trong form, mời hỏi thao tác cụ thể',
+      /Bước 1\. Bấm Viện phí và bảo hiểm\.\nBước 2\. Bấm Duyệt bảo hiểm\./.test([...u.api.chatMessages.values()].at(-1).text)
+      && /chưa có hướng dẫn trong form/.test([...u.api.chatMessages.values()].at(-1).text));
+    // Sửa nốt sau probe web: hỏi vị trí trực tiếp từng bị kho dự phòng
+    // trình bày "nằm ở menu A → B". Lái toàn bộ entries qua đúng câu hỏi
+    // vị trí (không chỉ hàm): 101 thường ở phiên thường, 87 Admin ở
+    // phiên Admin giả.
+    const checkLocation = (api, e) => {
+      const r = api.chatbotAnswerDetailed(`${e.title} ở đâu`);
+      const list = bodies(r.text || ''), ms = api.menuLevelSteps(e.menuPath);
+      const at = list.indexOf(ms[0]);
+      const okMenu = at >= 0 && ms.every((step, i) => list[at + i] === step
+        || (i === ms.length - 1 && list[at + i]?.startsWith(`Bấm ${e.menuPath.at(-1)}`)));
+      return r.status === 'answered' && r.menuPath?.join('|') === e.menuPath.join('|')
+        && okMenu && consecutive(r.text)
+        && !stepLines(r.text).some(l => /→|🡪/.test(l))
+        && !/nằm ở menu|Đường dẫn:/.test(r.text) ? '' : `${e.title}: ${r.status} ${r.menuPath} ${(r.text || '').slice(0, 120)}`;
+    };
+    const locNormal = load(); const locBadNormal = locNormal.api.MENU_MAP_ENTRIES
+      .map(e => checkLocation(locNormal.api, e)).filter(Boolean);
+    const locBadAdmin = ga.ADMIN_MENU_ENTRIES.map(e => checkLocation(ga, e)).filter(Boolean);
+    t('1.8.9 sửa nốt TOÀN BỘ vị trí: 101 menu thường (phiên thường) + 87 Admin (phiên Admin giả) hỏi "<tên> ở đâu" đều từng cấp một Bước khớp menuPath, liên tục, 0 mũi tên/Đường dẫn',
+      locNormal.api.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
+      && locBadNormal.length === 0 && locBadAdmin.length === 0,
+      [...locBadNormal, ...locBadAdmin].slice(0, 5));
+    t('1.8.9 sửa nốt cổng Admin: người thường hỏi vị trí cả 87 menu Admin không nhận menuPath Admin nào; mục thường bị heuristic chặn oan nay ra đúng mục',
+      locNormal.api.ADMIN_MENU_ENTRIES.every(e =>
+        locNormal.api.chatbotAnswerDetailed(`${e.title} ở đâu`).menuPath?.join('|') !== e.menuPath.join('|'))
+      && /Bước 3\. Bấm Quản lý phòng thực hiện CLS\./.test(locNormal.api.chatbotAnswerDetailed('Quản lý phòng thực hiện CLS ở đâu').text)
+      && /Bước 2\. Bấm Ký số và xuất danh mục BHYT\./.test(locNormal.api.chatbotAnswerDetailed('Ký số và xuất danh mục BHYT ở đâu').text));
+    const locSamples = ['duyet bao hiem o dau', 'tìm menu Duyệt bảo hiểm', 'chỉ đường Duyệt bảo hiểm',
+      'cách vào Duyệt bảo hiểm', 'vào Duyệt bảo hiểm như thế nào', 'mở chức năng Duyệt bảo hiểm',
+      'highlight Duyệt bảo hiểm', 'Duyệt bảo hiểm nằm chỗ nào'];
+    locNormal.ctx.document.getElementById('chat-log');
+    const locBubble = locNormal.api.appendChat('His 4.0',
+      locNormal.api.chatbotAnswerDetailed('duyet bao hiem o dau').text,
+      locNormal.api.chatbotAnswerDetailed('duyet bao hiem o dau'));
+    t('1.8.9 sửa nốt mẫu Duyệt bảo hiểm/Xét nghiệm/Tiếp nhận: mọi cách hỏi vị trí ra Bước 1-2 + nút nav, chưa có form nói ngắn; Tiếp nhận nguyên vẹn 5 bước + nhánh',
+      locSamples.every(q => /Bước 1\. Bấm Viện phí và bảo hiểm\.\nBước 2\. Bấm Duyệt bảo hiểm\./.test(locNormal.api.chatbotAnswerDetailed(q).text))
+      && /chưa có hướng dẫn trong form đã xác minh/.test(locNormal.api.chatbotAnswerDetailed('duyet bao hiem o dau').text)
+      && /Bước 1\. Bấm Cận lâm sàng & Module khác\.\nBước 2\. Bấm Xét nghiệm\./.test(locNormal.api.chatbotAnswerDetailed('xét nghiệm ở đâu').text)
+      && navBtns(locBubble).length === 1
+      && (() => { const r = locNormal.api.chatbotAnswerDetailed('tiếp nhận khám bệnh ở đâu');
+        return r.intent.id === 'tiep-nhan-moi' && stepLines(r.text).length === 5
+          && /Bước 4\. Bấm Nhập mới \(F5\)/.test(r.text) && /Bước 5\. Bấm Lưu \(F4\)\./.test(r.text)
+          && r.branches.length === 2; })());
+    const replyLoc = locNormal.api.replyContextResult('tôi không thấy menu này',
+      { title: 'Duyệt bảo hiểm', menuPath: ['Viện phí và bảo hiểm', 'Duyệt bảo hiểm'], route: '/x-gia' });
+    t('1.8.9 sửa nốt replyContextResult: từng cấp một Bước + nav, 0 mũi tên; tin Admin đã trích không mở lại khi phiên khóa',
+      /Bước 1\. Bấm Viện phí và bảo hiểm\.\nBước 2\. Bấm Duyệt bảo hiểm\./.test(replyLoc.text)
+      && !replyLoc.text.includes('→') && replyLoc.route === '/x-gia'
+      && locNormal.api.replyContextResult('không thấy menu này',
+        { title: 'x', menuPath: ['Danh mục', 'x'], admin: true }) === null);
+    const faqById = (id) => ga.matchFaqBank(ga.FAQ_BANK.find(f => f.id === id).title, true);
+    const kbTheKho = locNormal.api.chatbotAnswerDetailed('tra cứu thẻ kho');
+    t('1.8.9 sửa nốt FAQ/KB path: đầu FAQ khớp/không khớp bản đồ và chuỗi form, bước Đường dẫn/Nhấn menu đều tách; KB không hiện Đường dẫn thô/🡪',
+      /Bước 1\. Bấm Dược\.\nBước 2\. Đưa chuột vào Tra cứu/.test(faqById('FAQ-265').text)
+      && faqById('FAQ-265').menuPath.join('>') === 'Dược>Tra cứu>Tra cứu phiếu nhập xuất, đơn thuốc, phiếu lĩnh'
+      && /Bước 1\. Bấm Nội trú\./.test(faqById('FAQ-456').text) && !faqById('FAQ-456').text.includes('→')
+      && /Bước 1\. Từ màn hình danh sách phiếu\.\nBước 2\. Chọn 1 phiếu cần bổ sung\./.test(faqById('FAQ-876').text)
+      && /Bước 1\. Bấm Viện phí và bảo hiểm\.\nBước 2\. Bấm Thu viện phí bệnh nhân\./.test(faqById('FAQ-153').text)
+      && /Bấm Khám sức khỏe\.\nBước 4\. Bấm KSK cán bộ\./.test(faqById('FAQ-146').text)
+      && !/Đường dẫn:|🡪/.test(kbTheKho.text) && !/Đường dẫn:|🡪/.test(kbTheKho.html)
+      && ga.CHATBOT_DOCS.every(d => !/Đường dẫn:/.test(ga.formatKbAnswer(d))));
+    t('1.8.9 sửa nốt MSG/param/screen: MSG có nav không chữ đường menu, toàn bộ param từng cấp, nhãn màn hình trong chat không mũi tên',
+      ga.HIS_MESSAGES.every(m => !ga.msgResult(m).text.includes('→'))
+      && ga.HIS_PARAMS.every(p => { const r = ga.paramResult(p);
+        return /Bước 1\. Bấm Danh mục\./.test(r.text) && !stepLines(r.text).some(l => l.includes('→')); })
+      && locNormal.api.errorMenuLabel('/new/his/vien-phi/duyet-bao-hiem') === 'Bạn đang ở chức năng Duyệt bảo hiểm.'
+      && !locNormal.api.chatbotAnswerDetailed('lịch sử KCB trong tỉnh').text.includes('→'));
+    const screenStub = load({ tabs: [HIS_TAB], screenRoute: '/new/his/vien-phi/duyet-bao-hiem' });
+    await screenStub.api.askChatbot('màn hình này là gì');
+    const shortcutStub = load({ tabs: [HIS_TAB] });
+    await shortcutStub.api.askChatbot('khám bệnh thao tác như thế nào');
+    const metaBubble = locNormal.api.appendChat('His 4.0', 'Câu hỏi chưa rõ.',
+      { status: 'miss', kind: 'guide', question: 'câu giả',
+        menuSuggestions: [{ ...bh, reason: 'giả' }] });
+    t('1.8.9 sửa nốt Screen/lối tắt thật trong stub + mũi tên giữ có lý do (meta Smart Menu, kết quả form HDSD, ngoại lệ admin-lt-tram-menu)',
+      /Bạn đang ở chức năng Duyệt bảo hiểm\./.test(last(screenStub).innerHTML)
+      && !last(screenStub).innerHTML.includes('→') && navBtns(last(screenStub)).length === 1
+      && /Bước 1\. Bấm Ngoại trú\./.test(last(shortcutStub).innerHTML)
+      && /Bước 2\. Bấm Khám bệnh\./.test(last(shortcutStub).innerHTML)
+      && metaBubble.all().some(e => String(e.className).includes('menu-suggestion-meta') && e.textContent.includes(' → '))
+      && /nhập điều kiện tìm kiếm → nhấn Tìm kiếm/.test(faqById('FAQ-224').text)
+      && /Quản trị hệ thống →/.test(byId('admin-lt-tram-menu')));
+    // Giao diện Cài đặt: HTML tĩnh + toggle phiên giả.
+    const html = fs.readFileSync(path.join(EXT, 'sidepanel.html'), 'utf8');
+    const adminIds = ['screen-section', 'ai-section', 'unanswered-section', 'feedback-section'];
+    t('1.8.9 Cài đặt: 0 Quick Actions/Bản đồ menu/ghi chú muted không id; 4 mục quản trị hidden sẵn, người thường chỉ Cấu hình hỗ trợ, 0 mục Cập nhật/Kiểm tra ngay',
+      !/Quick Actions|data-chat-q|Bản đồ menu HIS|his-map|ban-do\.html/.test(html)
+      && !/<p class="muted">/.test(html)
+      && adminIds.every(id => new RegExp(`id="${id}" hidden`).test(html))
+      && /Cấu hình hỗ trợ/.test(html) && !/Cập nhật addon|Kiểm tra ngay|update-url|update-check-now/.test(html)
+      && !/Google Sheets|cần mở Admin/.test(html));
+    const ui = load(); ui.ctx.document.getElementById('chat-log'); ui.api.renderAdminBadge();
+    const shown = () => ['screen-section', 'ai-section', 'feedback-section'].map(id => ui.els[id].hidden);
+    const normalHidden = shown();
+    ui.state.admin = true; ui.api.renderAdminBadge(); const adminShown = shown();
+    ui.state.admin = false; ui.api.renderAdminBadge();
+    t('1.8.9 mục quản trị: người thường ẩn, phiên Admin giả hiện đủ, khóa/hết hạn ẩn lại ngay (unanswered-section cùng danh sách toggle trong code)',
+      normalHidden.every(Boolean) && adminShown.every(v => v === false) && shown().every(Boolean)
+      && /'screen-section', 'ai-section', 'unanswered-section', 'feedback-section'/
+        .test(fs.readFileSync(path.join(EXT, 'chatbot.js'), 'utf8')));
+    t('1.8.9 dữ liệu menu/chatbot giữ nguyên sau khi bỏ mục Bản đồ trong Cài đặt',
+      ga.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
+      && fs.existsSync(path.join(EXT, 'BAN-DO-MENU-HIS.md'))
+      && !fs.existsSync(path.join(EXT, 'ban-do.html')) && !fs.existsSync(path.join(EXT, 'ban-do.js')));
   }
 
   console.log(`\n${pass} đạt, ${fails.length} fail${fails.length ? ': ' + fails.join(' | ') : ''}`);

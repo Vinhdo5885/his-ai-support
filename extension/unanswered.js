@@ -675,7 +675,6 @@
     el('unanswered-export-json').disabled = !items.length;
     el('unanswered-clear').disabled = !items.length;
     el('unanswered-admin').hidden = !admin;
-    el('unanswered-admin-locked').hidden = admin;
     if (admin) {
       const urlNode = el('unanswered-relay-url');
       if (document.activeElement !== urlNode) urlNode.value = config.url;
