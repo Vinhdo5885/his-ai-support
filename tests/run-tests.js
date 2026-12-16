@@ -209,6 +209,25 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- highlight.js tĩnh ----
   const hl = fs.readFileSync(path.join(EXT, 'highlight.js'), 'utf8');
+  t('P0-006: không còn fallback quét toàn document', !/topMenuFallback|submenuFallback/.test(hl));
+  t('P0-006: menuCandidates cấp document chỉ nhận phần tử trong NAV_SCOPE',
+    /root === document && !el\.closest\(NAV_SCOPE\)/.test(hl));
+  t('P0-006: call-site click có kiểm tra isSafeNavigationTarget trước khi bấm',
+    /function isSafeNavigationTarget/.test(hl)
+    && /if \(!isSafeNavigationTarget\(el, index, ctx\)\)/.test(hl)
+    && /else if \(!opened && !token\.cancelled && isSafeNavigationTarget\(el, index, ctx\)\) el\.click\(\)/.test(hl));
+  const chatbotSource = fs.readFileSync(path.join(EXT, 'chatbot.js'), 'utf8');
+  t('P0-007: feedback mới có cổng scrub/secret/suspect trước khi lưu',
+    /async function recordFeedback/.test(chatbotSource)
+    && /if \(sensitive\) return false/.test(chatbotSource));
+  t('P0-007: export feedback cũ đã che trường nhạy cảm',
+    /const safeFeedback = \(data\.hisFeedback \|\| \[\]\)\.map/.test(chatbotSource)
+    && /đã ẩn nội dung có thể nhạy cảm/.test(chatbotSource));
+  t('P0-008: AI tự động dùng bộ lọc nghi nhạy cảm của hàng chờ',
+    /const aiSensitive =/.test(chatbotSource)
+    && /aiPrivacy\?\.hasSecret/.test(chatbotSource)
+    && /aiPrivacy\?\.suspectSignals/.test(chatbotSource));
+
   t('highlight.js không đọc body innerText/textContent', !/body\.(innerText|textContent)/.test(hl));
   t('highlight.js không duyệt dòng bảng để đọc chữ dòng',
     !/querySelectorAll\(\s*['"`][^'"`]*\btr\b/.test(hl) && !/\brow\.(innerText|textContent)/.test(hl));
