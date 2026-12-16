@@ -2115,11 +2115,355 @@ function hideChatTyping() {
   chatTypingNode = null;
 }
 
+// ---- Thao tác bong bóng chat + gợi ý menu + phản hồi (1.8.7-test) ----
+// Mô hình tin nhắn chỉ ở bộ nhớ phiên panel, không lưu lịch sử lâu dài.
+// Popup lỗi, thẻ Authenticator và thông báo hệ thống dùng noActions hoặc
+// không có action nên không có Gửi AI/Phản hồi. Nhiều bong bóng cùng lúc
+// để V2; V1 chỉ một tin được chọn.
+let chatMessageSequence = 0;
+let activeChatQuestion = '';
+let replyToMessage = null;
+const chatMessages = new Map();
+const FEEDBACK_TYPE_OPTIONS = [
+  ['useful', 'Hữu ích'],
+  ['wrong', 'Câu trả lời sai'],
+  ['incomplete', 'Chưa đầy đủ'],
+  ['not-found', 'Không tìm thấy nội dung cần hỏi'],
+  ['wrong-menu', 'Gợi ý menu không đúng'],
+  ['other', 'Khác'],
+];
+function chatSnippet(text, max = 180) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+function aiIsConfigured() {
+  try { return Boolean(aiSettings.provider && aiSettings.key && aiKeyMatchesScope(aiSettings)); }
+  catch (error) { return false; }
+}
+function registerChatMessage(who, text, action) {
+  if (!String(text || '').trim() || action?.noActions) return null;
+  const msg = {
+    id: `msg-${++chatMessageSequence}`,
+    role: who === 'Bạn' ? 'user' : 'bot',
+    who, text: String(text),
+    question: action?.question || (who !== 'Bạn' && action ? activeChatQuestion : ''),
+    kind: action?.kind || '', status: action?.status || '',
+    menuPath: Array.isArray(action?.menuPath) ? [...action.menuPath] : null,
+    route: action?.route || '', title: action?.title || '',
+    knowledgeReference: action?.faq || action?.intent?.id || action?.title || '',
+    admin: adminUnlocked(), hasPopup: Boolean(action?.hasPopup),
+    smalltalk: Boolean(action?.smalltalk), aiAnswer: Boolean(action?.aiAnswer),
+    hasAction: Boolean(action), createdAt: Date.now(),
+  };
+  chatMessages.set(msg.id, msg);
+  while (chatMessages.size > 200) chatMessages.delete(chatMessages.keys().next().value);
+  return msg;
+}
+function makeChatButton(label, className, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = className; button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+function setChatPanel(msg, node) {
+  if (!msg?._panel) return;
+  msg._panel.replaceChildren();
+  msg._panel.hidden = !node;
+  if (node) msg._panel.appendChild(node);
+}
+function setChatActionStatus(msg, text) {
+  if (msg?._status) msg._status.textContent = text || '';
+}
+async function copyChatMessage(msg) {
+  try {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (!clipboard?.writeText) throw new Error('clipboard-unavailable');
+    await clipboard.writeText(msg.text);
+    setChatPanel(msg, null);
+    setChatActionStatus(msg, 'Đã sao chép toàn bộ tin nhắn.');
+    return true;
+  } catch (error) {
+    const box = document.createElement('div');
+    const label = document.createElement('label');
+    label.htmlFor = `${msg.id}-copy`;
+    label.textContent = 'Trình duyệt chưa cho sao chép tự động. Anh/chị chọn nội dung dưới đây rồi sao chép tay:';
+    const area = document.createElement('textarea');
+    area.id = `${msg.id}-copy`; area.name = area.id; area.rows = 5; area.readOnly = true;
+    area.value = msg.text;
+    box.append(label, area);
+    setChatPanel(msg, box);
+    area.focus(); area.select?.();
+    setChatActionStatus(msg, 'Chưa sao chép tự động được.');
+    return false;
+  }
+}
+function renderReplyQuote() {
+  const box = $('reply-quote');
+  if (!box) return;
+  box.hidden = !replyToMessage;
+  if (replyToMessage) {
+    $('reply-quote-body').textContent =
+      `Đang trả lời ${replyToMessage.role === 'user' ? 'tin của anh/chị' : 'câu trả lời của His 4.0'}: “${chatSnippet(replyToMessage.text)}”`;
+  }
+}
+function setReplyTo(msg) {
+  replyToMessage = msg || null;
+  renderReplyQuote();
+  if (msg) $('chat-input')?.focus();
+}
+function sendToAiBlockReason(msg) {
+  if (!msg) return 'Chưa chọn tin nhắn.';
+  if (msg.admin || adminUnlocked()) return 'Nội dung trong phiên Admin không gửi AI ngoài.';
+  if (msg.hasPopup || msg.kind === 'error') return 'Popup và nội dung lỗi trên màn hình chỉ xử lý cục bộ, không gửi AI.';
+  if (msg.status === 'blocked') return 'Nội dung cấu hình/hệ thống không gửi AI ngoài.';
+  const asked = msg.question || (msg.role === 'user' ? msg.text : '');
+  if (asked && restrictedTopic(asked)) return 'Câu này thuộc cấu hình/tài khoản/hệ thống nên không gửi AI ngoài.';
+  if (clinicalTopic(asked || msg.text)) return 'Chatbot chỉ hỗ trợ vận hành phần mềm, không gửi nội dung quyết định lâm sàng cho AI.';
+  if (isSystemError(asked)) return 'Lỗi hệ thống cần liên hệ VNPT hỗ trợ, không gửi AI ngoài.';
+  const queue = globalThis.HisUnanswered;
+  if (queue?.hasSecret?.(msg.text) || queue?.suspectSignals?.(msg.text)?.length
+      || scrubSensitiveText(msg.text).found.length) {
+    return 'Tin này có dấu hiệu dữ liệu bệnh nhân hoặc bí mật nên không gửi AI. Anh/chị bỏ phần nhạy cảm rồi hỏi lại.';
+  }
+  return '';
+}
+function buildSendToAiQuestion(msg, request) {
+  const head = [
+    `Yêu cầu: ${request || 'Giải thích kỹ hơn'}.`,
+    `Vai trò tin đã chọn: ${msg.role === 'user' ? 'người dùng' : 'chatbot HIS'}.`,
+    'Chỉ phân tích đúng nội dung đã chọn dưới đây, không có lịch sử chat, route, popup hay hồ sơ. Không bịa menu, nút hay mã lỗi; không chắc thì nói rõ chưa có dữ liệu đã xác minh.',
+    'Nội dung đã chọn:',
+  ].join('\n');
+  // API Mac bản thử nhận câu tối đa 1.000 ký tự; giữ cả gói dưới mốc đó
+  // cho mọi nhà cung cấp để payload luôn tối thiểu.
+  const room = Math.max(80, 950 - head.length - 1);
+  return `${head}\n${scrubSensitiveText(msg.text).text.slice(0, room)}`;
+}
+async function sendMessageToAi(msg, request) {
+  const blocked = sendToAiBlockReason(msg);
+  if (blocked) { setChatActionStatus(msg, blocked); return false; }
+  await aiSettingsReady;
+  if (!aiIsConfigured()) {
+    setChatActionStatus(msg, 'AI chưa được cấu hình trên bản cài này nên chưa gửi đi đâu. Anh/chị mở Cấu hình > AI hỗ trợ thêm nếu muốn bật.');
+    return false;
+  }
+  setChatActionStatus(msg, 'Đang gửi đúng tin đã chọn cho AI…');
+  try {
+    const text = await askAi(buildSendToAiQuestion(msg, request));
+    if (!String(text || '').trim() || String(text).trim() === 'AI không trả nội dung.') {
+      setChatActionStatus(msg, 'AI không trả nội dung. Tin gốc vẫn giữ nguyên.');
+      return false;
+    }
+    setChatPanel(msg, null);
+    setChatActionStatus(msg, 'AI đã phân tích tin đã chọn.');
+    appendChat('His 4.0 (AI hỗ trợ)', text,
+      { status: 'answered', kind: 'guide', aiAnswer: true, question: msg.question || msg.text });
+    return true;
+  } catch (error) {
+    setChatActionStatus(msg, 'AI chưa trả lời được (kiểm tra cấu hình/kết nối). Tin gốc vẫn giữ nguyên.');
+    return false;
+  }
+}
+function openSendToAiPanel(msg) {
+  const box = document.createElement('div');
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent = 'Chỉ nội dung tin này và yêu cầu dưới đây được gửi AI đã cấu hình; không gửi cả lịch sử, route, popup, hồ sơ hay nội dung Admin.';
+  const label = document.createElement('label');
+  label.htmlFor = `${msg.id}-ai-request`; label.textContent = 'Yêu cầu AI';
+  const select = document.createElement('select');
+  select.id = label.htmlFor; select.name = select.id;
+  ['Giải thích kỹ hơn', 'Kiểm tra lại câu trả lời', 'Viết dễ hiểu hơn', 'Tìm hướng dẫn hoặc menu tương đương']
+    .forEach((value) => {
+      const option = document.createElement('option');
+      option.value = value; option.textContent = value; select.appendChild(option);
+    });
+  select.value = 'Giải thích kỹ hơn';
+  const actions = document.createElement('div'); actions.className = 'panel-actions';
+  actions.append(
+    makeChatButton('Gửi tin này cho AI', 'chat-action send-ai-confirm', () => sendMessageToAi(msg, select.value)),
+    makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)),
+  );
+  box.append(note, label, select, actions);
+  setChatPanel(msg, box);
+  select.focus();
+}
+function openFeedbackPanel(msg) {
+  const box = document.createElement('div');
+  const note = document.createElement('p');
+  note.className = 'muted';
+  note.textContent = 'Không nhập thông tin bệnh nhân, mã hồ sơ hay bí mật. Anh/chị xem trước đúng nội dung đã che trước khi lưu; phản hồi không tự thành kiến thức chính thức.';
+  const typeLabel = document.createElement('label');
+  typeLabel.htmlFor = `${msg.id}-feedback-type`; typeLabel.textContent = 'Loại phản hồi';
+  const select = document.createElement('select');
+  select.id = typeLabel.htmlFor; select.name = select.id; select.className = 'feedback-type';
+  FEEDBACK_TYPE_OPTIONS.forEach(([value, text]) => {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = text; select.appendChild(option);
+  });
+  select.value = 'useful';
+  const commentLabel = document.createElement('label');
+  commentLabel.htmlFor = `${msg.id}-feedback-comment`;
+  commentLabel.textContent = 'Mô tả thêm (không bắt buộc)';
+  const comment = document.createElement('textarea');
+  comment.id = commentLabel.htmlFor; comment.name = comment.id; comment.rows = 3;
+  comment.className = 'feedback-comment'; comment.autocomplete = 'off';
+  comment.placeholder = 'Ví dụ: thiếu bước kiểm tra thẻ…';
+  const preview = document.createElement('pre');
+  preview.className = 'feedback-preview'; preview.hidden = true; preview.tabIndex = 0;
+  const actions = document.createElement('div'); actions.className = 'panel-actions';
+  let record = null;
+  const save = makeChatButton('Lưu phản hồi đã xem', 'chat-action feedback-save', async () => {
+    if (!record) return;
+    const queue = globalThis.HisUnanswered;
+    const outcome = await queue.enqueueFeedback(record);
+    if (outcome?.full || outcome?.reason === 'full') {
+      setChatActionStatus(msg, 'Hàng chờ phản hồi đã đầy nên chưa lưu thêm. Admin cần gửi hoặc xóa bớt trước.');
+      return;
+    }
+    if (outcome?.ok === false && !outcome?.duplicate) {
+      setChatActionStatus(msg, 'Chưa lưu được phản hồi. Nội dung xem trước vẫn còn để anh/chị thử lại.');
+      return;
+    }
+    const config = await queue.configStatus?.().catch(() => null);
+    setChatPanel(msg, null);
+    setChatActionStatus(msg, outcome?.duplicate
+      ? 'Phản hồi giống hệt đã có trong hàng chờ nên không tạo bản trùng.'
+      : record.status === 'suspect'
+        ? 'Đã lưu bản đã che trên máy này. Nội dung nghi nhạy cảm nên không gửi ra ngoài.'
+        : config?.configured
+          ? 'Đã lưu phản hồi trên máy. Admin xem trước và gửi lô trong Cấu hình > Phản hồi câu trả lời.'
+          : 'Đã lưu phản hồi chỉ trên máy này. Chưa nối Google Sheets/relay nên chưa gửi đi đâu.');
+  });
+  save.disabled = true;
+  const showPreview = makeChatButton('Xem trước nội dung sẽ lưu', 'chat-action feedback-preview-button', () => {
+    const queue = globalThis.HisUnanswered;
+    if (!queue?.buildFeedback) { setChatActionStatus(msg, 'Hàng chờ phản hồi chưa sẵn sàng.'); return; }
+    const built = queue.buildFeedback({
+      type: select.value, question: msg.question || '',
+      answer: msg.hasPopup ? '' : msg.text, comment: comment.value,
+      relatedMenu: msg.menuPath?.join(' → ') || '',
+      knowledgeReference: msg.knowledgeReference || '',
+    });
+    if (!built?.ok || !built.record) {
+      record = null; save.disabled = true; preview.hidden = true;
+      setChatActionStatus(msg, built?.reason === 'secret'
+        ? 'Nội dung có bí mật/mật khẩu nên không lưu. Anh/chị bỏ phần bí mật rồi thử lại.'
+        : 'Chưa tạo được phản hồi. Anh/chị kiểm tra loại phản hồi rồi thử lại.');
+      return;
+    }
+    record = built.record;
+    preview.textContent = JSON.stringify(record, null, 2);
+    preview.hidden = false; save.disabled = false;
+    setChatActionStatus(msg, record.status === 'suspect'
+      ? 'Bản xem trước đã che nhưng vẫn nghi nhạy cảm: chỉ lưu trên máy, không gửi ra ngoài.'
+      : 'Đúng nội dung trên sẽ được lưu trên máy; chỉ gửi tới trung gian Admin đã cấu hình sau khi Admin xem trước lô.');
+  });
+  actions.append(showPreview, save, makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)));
+  box.append(note, typeLabel, select, commentLabel, comment, preview, actions);
+  setChatPanel(msg, box);
+  select.focus();
+}
+function canFeedbackMessage(msg) {
+  return msg?.role === 'bot' && msg.hasAction && !msg.smalltalk && !msg.admin
+    && !msg.hasPopup && msg.status !== 'blocked'
+    && Boolean(msg.question || msg.status || msg.aiAnswer || msg.menuPath?.length);
+}
+function renderChatActions(p, msg) {
+  if (!msg) return;
+  const actions = document.createElement('div'); actions.className = 'chat-actions';
+  actions.appendChild(makeChatButton('Sao chép', 'chat-action copy-action', () => copyChatMessage(msg)));
+  actions.appendChild(makeChatButton('Trả lời', 'chat-action reply-action', () => setReplyTo(msg)));
+  if (!msg.admin && msg.kind !== 'error' && !msg.hasPopup && msg.status !== 'blocked') {
+    actions.appendChild(makeChatButton('Gửi AI', 'chat-action send-ai-action', () => openSendToAiPanel(msg)));
+  }
+  if (canFeedbackMessage(msg)) {
+    actions.appendChild(makeChatButton('Phản hồi', 'chat-action feedback-action', () => openFeedbackPanel(msg)));
+  }
+  const panel = document.createElement('div');
+  panel.className = 'chat-panel'; panel.hidden = true;
+  const status = document.createElement('span');
+  status.className = 'chat-action-status'; status.setAttribute('aria-live', 'polite');
+  msg._panel = panel; msg._status = status;
+  p.append(actions, panel, status);
+}
+function menuSuggestionsFor(question, result) {
+  if (!['ambiguous', 'miss'].includes(result?.status) || result.kind === 'error'
+      || clinicalTopic(question) || isSystemError(question)
+      || (!adminUnlocked() && restrictedTopic(question))
+      || scrubSensitiveText(question).found.length) return [];
+  const entries = adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined'
+    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+  try {
+    return globalThis.HisMenuSuggestions?.suggest({
+      question, entries, limit: 5,
+      screenGroup: hisCurrentScreen?.entry?.menuPath?.[0] || '',
+    }) || [];
+  } catch (error) { return []; }
+}
+function showMenuSuggestion(suggestion, question) {
+  const guide = chatbotAnswerDetailed(`Hướng dẫn ${suggestion.title}`, 'guide');
+  const samePath = guide?.menuPath?.join('→') === suggestion.menuPath.join('→');
+  if (guide?.status === 'answered' && (samePath || (!guide.menuPath && guide.title === suggestion.title))) {
+    appendChat('His 4.0', guide.text, { ...guide, question: question || guide.question || '',
+      menuPath: suggestion.menuPath, route: suggestion.route, title: suggestion.title });
+    return;
+  }
+  appendChat('His 4.0',
+    `${suggestion.title}\nĐường menu: ${suggestion.menuPath.join(' → ')}\nTôi chưa có hướng dẫn chi tiết đã xác minh cho mục này nên không tự viết bước trong form.${suggestion.route ? '' : ' Bản đồ hiện chỉ ghi tên và đường menu, chưa khảo sát route/form của mục này.'} Anh/chị bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.`,
+    { status: 'answered', kind: 'guide', question: question || '',
+      menuPath: suggestion.menuPath, route: suggestion.route, title: suggestion.title });
+}
+function renderMenuSuggestions(p, action) {
+  const suggestions = Array.isArray(action?.menuSuggestions) ? action.menuSuggestions.slice(0, 5) : [];
+  if (!suggestions.length) return false;
+  const box = document.createElement('div'); box.className = 'menu-suggestions';
+  const head = document.createElement('span'); head.className = 'menu-suggestions-head';
+  head.textContent = 'Tôi chưa xác định chính xác chức năng anh/chị cần. Có thể anh/chị đang tìm một trong các mục sau:';
+  box.appendChild(head);
+  suggestions.forEach((suggestion) => {
+    const button = makeChatButton('', 'menu-suggestion',
+      () => showMenuSuggestion(suggestion, action.question));
+    const title = document.createElement('span');
+    title.className = 'menu-suggestion-title'; title.textContent = suggestion.title;
+    const meta = document.createElement('span');
+    meta.className = 'menu-suggestion-meta';
+    meta.textContent = [suggestion.menuPath.join(' → '), suggestion.reason].filter(Boolean).join(' · ');
+    button.append(title, meta);
+    box.appendChild(button);
+  });
+  box.appendChild(makeChatButton('Không phải các mục trên', 'kind-switch menu-suggestion-none', () => {
+    appendChat('His 4.0',
+      'Anh/chị hỏi lại giúp tôi kèm tên chức năng gần nhất, thao tác cần làm và màn hình đang ở. Tôi sẽ đối chiếu lại bản đồ đã xác minh, không chọn bừa.',
+      { status: 'ambiguous', kind: 'guide', question: action.question || '' });
+    $('chat-input')?.focus();
+  }));
+  p.appendChild(box);
+  return true;
+}
+function replyContextResult(question, replyTo) {
+  if (!replyTo?.menuPath?.length) return null;
+  if (!/(khong thay|menu nay|chuc nang nay|o dau|chi duong|highlight|mo lai|nam o)/.test(noAccent(question))) return null;
+  const title = replyTo.title || replyTo.menuPath.at(-1);
+  return {
+    status: 'answered', kind: 'guide', question, title,
+    menuPath: replyTo.menuPath, route: replyTo.route,
+    text: `Menu anh/chị đang nói là ${title} (${replyTo.menuPath.join(' → ')}). Anh/chị bấm nút điều hướng bên dưới để addon chỉ từng cấp. Nếu vẫn không thấy menu, có thể tài khoản chưa được cấp chức năng này hoặc menu của cơ sở khác bản đồ đã khảo sát; anh/chị liên hệ quản trị HIS của đơn vị, tôi không tự đoán đường khác.`,
+  };
+}
+
 function appendChat(who, text, action) {
   const log = $('chat-log');
   const p = document.createElement('p');
   p.className = who === 'Bạn' ? 'chat-msg user' : 'chat-msg';
   p.innerHTML = action && action.html ? `<b>${escapeHtml(who)}:</b> ${action.html}` : `<b>${escapeHtml(who)}:</b> ${who === 'Bạn' ? escapeHtml(text) : richText(text)}`;
+  const msg = registerChatMessage(who, text, action);
+  if (action?.replyQuote) {
+    const quote = document.createElement('span');
+    quote.className = 'reply-quote-text';
+    quote.textContent = `Trả lời: “${chatSnippet(action.replyQuote)}”`;
+    p.prepend(quote);
+  }
   if (who !== 'Bạn' && action?.kind) {
     const label = document.createElement('span');
     label.className = 'kind-label';
@@ -2157,7 +2501,10 @@ function appendChat(who, text, action) {
     p.appendChild(progress);
     renderNavProgress({ progress }, action.completedPath, action.completedPath.length, 'done');
   }
-  if (who !== 'Bạn' && Array.isArray(action?.clarify) && action.clarify.length) {
+  // Một danh sách cho một lượt: có gợi ý menu thật thì bỏ clarify tiêu
+  // đề kho cũ của cùng lượt để không rối và không trùng.
+  const hasMenuSuggestions = who !== 'Bạn' && renderMenuSuggestions(p, action);
+  if (!hasMenuSuggestions && who !== 'Bạn' && Array.isArray(action?.clarify) && action.clarify.length) {
     action.clarify.forEach((title) => {
       const b = document.createElement('button'); b.type='button'; b.className='kind-switch'; b.textContent = title;
       b.addEventListener('click', () => askChatbot(`Hướng dẫn ${title}`));
@@ -2172,6 +2519,7 @@ function appendChat(who, text, action) {
       { forcedKind: action.kind === 'error' ? 'guide' : 'error', skipUser: true }); });
     p.appendChild(sw);
   }
+  renderChatActions(p, msg);
   if (who !== 'Bạn' && chatOutputBuffer) { chatOutputBuffer.push(p); return p; }
   log.appendChild(p);
   log.scrollTop = log.scrollHeight;
@@ -2353,11 +2701,17 @@ function renderAdminBadge() {
   const bar = $('admin-bar');
   if (!bar) return;
   const unlocked = adminUnlocked();
+  // Theme Admin chỉ bật khi Authenticator đã đúng và phiên còn mở;
+  // trước xác thực / trong 5 giây che / hết hạn / Khóa đều màu thường.
+  // Phiên chỉ ở bộ nhớ nên đóng panel mở lại cũng màu thường.
+  document.body?.classList.toggle('admin-mode', unlocked);
   bar.hidden = !unlocked;
   const attach = $('chat-attach'); if (attach) attach.hidden = !unlocked;
   if (unlocked) {
-    const minutes = Math.max(1, Math.ceil((adminGate.unlockedUntil - Date.now()) / 60000));
-    $('admin-badge-text').textContent = `Chế độ Admin đang mở — còn khoảng ${minutes} phút`;
+    const seconds = Math.max(0, Math.ceil((adminGate.unlockedUntil - Date.now()) / 1000));
+    const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const ss = String(seconds % 60).padStart(2, '0');
+    $('admin-badge-text').textContent = `ADMIN — phiên còn ${mm}:${ss}`;
   } else if (adminWasUnlocked) {
     appendChat('His 4.0', 'Phiên Admin đã hết hạn và tự khóa. Chatbot trở lại phạm vi người dùng cuối.');
   }
@@ -2380,7 +2734,7 @@ function showAdminAuth(flow) {
   const enroll = flow.type === 'enroll';
   const card = appendChat('His 4.0', enroll
     ? 'Lần đầu trên máy này: mở Google Authenticator hoặc Microsoft Authenticator, quét mã QR dưới đây, rồi nhập mã 6 số trong ứng dụng. Người cài đầu tiên trên máy này là người giữ mã Admin của máy.'
-    : 'Nhập mã 6 số trong ứng dụng Authenticator để mở chế độ Admin.');
+    : 'Nhập mã 6 số trong ứng dụng Authenticator để mở chế độ Admin.', { noActions: true });
   const box = document.createElement('div');
   box.className = 'admin-auth';
   if (enroll) {
@@ -2447,7 +2801,8 @@ async function askChatbot(question, options = {}) {
   const q = clean(question);
   if (!q) return;
   const sentAt = Date.now();
-  if (!options.skipUser) appendChat('Bạn', q);
+  if (!options.skipUser) appendChat('Bạn', q,
+    options.replyTo ? { replyQuote: options.replyTo.text } : undefined);
   $('chat-input').value = '';
   chatPendingTurns += 1;
   showChatTyping();
@@ -2472,6 +2827,7 @@ async function askChatbot(question, options = {}) {
   return chatTurnQueue;
 }
 async function processChatbotQuestion(q, options = {}) {
+  activeChatQuestion = q;
   const qNorm = noAccent(q);
   if (!options.forcedKind && adminGate) {
     const adminFlow = await adminGate.handleMessage(q);
@@ -2508,6 +2864,8 @@ async function processChatbotQuestion(q, options = {}) {
     return;
   }
   await detectHisScreen(); // chỉ route sạch tại máy, không gửi AI
+  const replyResult = options.replyTo ? replyContextResult(q, options.replyTo) : null;
+  if (replyResult) { appendChat('His 4.0', replyResult.text, replyResult); return; }
   // Kiến thức dạy tay và file học liệu chưa có trường phân loại audience
   // nên chỉ dùng trong phiên Admin. Dữ liệu đã lưu giữ nguyên, không xóa
   // hay ghi lại; khi Admin hỏi, học liệu thừa hưởng nav đã xác minh của
@@ -2661,6 +3019,7 @@ async function processChatbotQuestion(q, options = {}) {
       }
       if (matched.status === 'answered') result = { ...matched, question: q };
       else if (result.status === 'miss') result = { ...result, missReason: 'popup-unmatched' };
+      result = { ...result, hasPopup: true };
       errorPrefix = `Lỗi đã thấy: “${seen[0]}”`;
       if (ctx.invalidLabels?.length) errorPrefix += `\nTrường bị đánh dấu lỗi: ${ctx.invalidLabels.join(', ')}.`;
     } else {
@@ -2717,6 +3076,10 @@ async function processChatbotQuestion(q, options = {}) {
   // Quyết định chủ dự án 2026-12-15: miss thường an toàn tự chuyển AI
   // đã cấu hình, không hộp xác nhận. Hàng rào vẫn chặn preset/error/
   // Admin/blocked/restricted/hệ thống/lâm sàng/nhạy cảm cho mọi provider.
+  // Gợi ý menu cục bộ là phần kèm trong cùng bong bóng: miss vẫn ghi
+  // hàng chờ ở trên và vẫn tự chuyển AI; AI trả được thì gợi ý nằm dưới
+  // đáp án AI, không thêm thẻ riêng.
+  result = { ...result, menuSuggestions: menuSuggestionsFor(q, result) };
   await aiSettingsReady; // không bỏ qua AI chỉ vì cài đặt nạp chưa kịp
   const aiAllowed = kbMiss && result.kind !== 'error' && result.status !== 'blocked'
     && !options.preset && !adminUnlocked()
@@ -2728,7 +3091,9 @@ async function processChatbotQuestion(q, options = {}) {
       if (!String(aiText).trim() || String(aiText).trim() === 'AI không trả nội dung.') {
         appendChat('His 4.0', 'AI không trả nội dung. Tôi trả lời theo kho kiến thức sẵn có:');
       } else {
-        appendChat('His 4.0 (AI hỗ trợ)', aiText);
+        appendChat('His 4.0 (AI hỗ trợ)', aiText,
+          { status: 'miss', kind: 'guide', aiAnswer: true, question: q,
+            menuSuggestions: result.menuSuggestions });
         return;
       }
     } catch (error) {
@@ -2777,9 +3142,12 @@ function submitChatInput() {
   input.value = '';
   if (q === lastChatSubmit.text && now - lastChatSubmit.at < 600) return;
   lastChatSubmit = { text: q, at: now };
-  return askChatbot(q);
+  const replyTo = replyToMessage;
+  setReplyTo(null);
+  return askChatbot(q, replyTo ? { replyTo } : {});
 }
 $('chat-send').addEventListener('click', () => submitChatInput());
+$('reply-quote-close')?.addEventListener('click', () => { setReplyTo(null); $('chat-input')?.focus(); });
 $('chat-input').addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing
       || event.keyCode === 229 || event.repeat) return;
@@ -2829,14 +3197,14 @@ function handleHisPopup(message) {
   hisPopupSeen.set(key, now);
   for (const [k, at] of hisPopupSeen) if (now - at > 120000) hisPopupSeen.delete(k);
   const label = POPUP_KIND_LABEL[message.kind];
-  appendChat('His 4.0', `Tôi đã tự đọc ${label} trên màn hình: “${text}”`);
-  if (isSystemError(text)) { appendChat('His 4.0', VNPT_SUPPORT_TEXT); return; }
+  appendChat('His 4.0', `Tôi đã tự đọc ${label} trên màn hình: “${text}”`, { noActions: true, hasPopup: true });
+  if (isSystemError(text)) { appendChat('His 4.0', VNPT_SUPPORT_TEXT, { noActions: true, hasPopup: true }); return; }
   const result = chatbotAnswerDetailed(text, 'error');
   if (result.status !== 'answered') {
-    appendChat('His 4.0', 'Tôi đã đọc được lỗi nhưng chưa có hướng dẫn khớp trong kho nên không kết luận nguyên nhân. Anh/chị giữ nguyên popup, kiểm tra các trường bắt buộc dấu * và dữ liệu vừa nhập; vẫn lỗi thì chụp phần thông báo đã che thông tin bệnh nhân và báo bộ phận hỗ trợ/VNPT.');
+    appendChat('His 4.0', 'Tôi đã đọc được lỗi nhưng chưa có hướng dẫn khớp trong kho nên không kết luận nguyên nhân. Anh/chị giữ nguyên popup, kiểm tra các trường bắt buộc dấu * và dữ liệu vừa nhập; vẫn lỗi thì chụp phần thông báo đã che thông tin bệnh nhân và báo bộ phận hỗ trợ/VNPT.', { noActions: true, hasPopup: true });
   } else {
     const { question, ...safeResult } = result;
-    appendChat('His 4.0', result.text, safeResult);
+    appendChat('His 4.0', result.text, { ...safeResult, hasPopup: true });
   }
 }
 try {
@@ -3214,6 +3582,7 @@ async function askAi(question) {
   if (clearButton) {
     clearButton.addEventListener('click', () => {
       const log = $('chat-log');
+      chatMessages.clear(); setReplyTo(null);
       log.innerHTML = `<p class="chat-msg" id="chat-greeting"><b>His 4.0:</b> Xin chào, bạn cần hướng dẫn thao tác nào trên VNPT HIS?</p>`;
     });
   }
@@ -3238,4 +3607,58 @@ async function askAi(question) {
     dropdown.querySelectorAll('[data-chat-q]').forEach((item) =>
       item.addEventListener('click', () => setOpen(false)));
   }
+})();
+
+// Hàng chờ phản hồi: unanswered.js nạp sau file này nên chỉ truy cập
+// HisUnanswered lúc người dùng bấm. Chưa cấu hình relay thì không gọi
+// mạng; gửi lô chỉ trong phiên Admin sau khi xem trước đúng nội dung.
+let feedbackPreviewIds = [];
+let feedbackPreviewPayload = null;
+async function refreshFeedbackQueue() {
+  const summary = $('feedback-summary');
+  if (!summary) return;
+  const queue = globalThis.HisUnanswered;
+  if (!queue?.listFeedback) { summary.textContent = 'Hàng chờ phản hồi chưa sẵn sàng.'; return; }
+  const [items, config] = await Promise.all([
+    queue.listFeedback(),
+    queue.configStatus?.().catch(() => ({ configured: false })) || { configured: false },
+  ]);
+  const pending = items.filter((item) => item.status !== 'suspect');
+  const suspect = items.length - pending.length;
+  summary.textContent = items.length
+    ? `${pending.length} phản hồi chờ gửi · ${suspect} nghi nhạy cảm chỉ trên máy · ${items.length} mục`
+      + (config?.configured ? '' : ' · chưa nối Google Sheets/relay nên chỉ trên máy này.')
+    : 'Chưa có phản hồi nào trong hàng chờ.';
+  const payload = $('feedback-payload');
+  feedbackPreviewPayload = queue.previewFeedback ? await queue.previewFeedback()
+    : { version: 1, feedback: pending.slice(0, 20) };
+  feedbackPreviewIds = (feedbackPreviewPayload.feedback || []).map((item) => item.feedback_id);
+  payload.hidden = !feedbackPreviewIds.length;
+  payload.textContent = feedbackPreviewIds.length
+    ? JSON.stringify(feedbackPreviewPayload, null, 2) : '';
+  const send = $('feedback-send');
+  send.disabled = !adminUnlocked() || !config?.configured || !pending.length;
+  send.textContent = !adminUnlocked() ? 'Gửi phản hồi (cần mở Admin)'
+    : !config?.configured ? 'Gửi phản hồi (chưa cấu hình relay)'
+      : !pending.length ? 'Gửi phản hồi (không có mục gửi được)'
+        : `Gửi ${feedbackPreviewIds.length} phản hồi đã xem`;
+}
+(function initFeedbackQueueUi() {
+  const refresh = $('feedback-refresh');
+  const send = $('feedback-send');
+  if (!refresh || !send) return;
+  refresh.addEventListener('click', () => refreshFeedbackQueue());
+  $('btn-settings')?.addEventListener('click', () => refreshFeedbackQueue());
+  send.addEventListener('click', async () => {
+    const queue = globalThis.HisUnanswered;
+    if (!queue?.sendFeedback || !feedbackPreviewIds.length) return;
+    send.disabled = true;
+    const result = await queue.sendFeedback({ confirmed: true, payload: feedbackPreviewPayload });
+    $('feedback-status').textContent = result?.ok
+      ? 'Đã gửi lô phản hồi tới trung gian đã cấu hình; mục trung gian nhận hoặc đã có đã rời hàng chờ.'
+      : result?.reason === 'not-configured'
+        ? 'Chưa cấu hình relay nên phản hồi vẫn chỉ trên máy này.'
+        : 'Chưa gửi được, hàng chờ giữ nguyên để thử lại với cùng mã phản hồi, không tạo bản trùng.';
+    await refreshFeedbackQueue();
+  });
 })();

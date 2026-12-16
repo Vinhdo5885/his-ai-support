@@ -7,15 +7,30 @@ kho GitHub riêng tư:
 Addon (gửi câu hỏi chưa trả lời + mã đồng bộ)
   → Relay trên Cloudflare (kiểm tra lại, khử trùng)
   → FAQ-CHUA-TRA-LOI.md trong kho riêng tư Vinhdo5885/his-ai-support-private
+
+Addon (gửi phản hồi người dùng + cùng mã đồng bộ, từ 1.8.7-test)
+  → Cùng relay đó (kiểm tra lại, idempotent theo mã phản hồi)
+  → PHAN-HOI-NGUOI-DUNG.md trong cùng kho riêng tư
 ```
+
+Phản hồi là đánh giá của người dùng về câu trả lời (hữu ích / sai / chưa đầy
+đủ / không tìm thấy nội dung / gợi ý menu không đúng / khác, kèm câu hỏi, đáp
+án và mô tả đã che dữ liệu nhạy cảm). Hai loại lô đi hai yêu cầu riêng, không
+trộn trong một yêu cầu, và ghi hai file riêng. Trong addon, cấu hình và nút
+gửi cả hai loại đều chỉ nằm trong phiên Admin như trước — không phát mã đồng
+bộ cho mọi máy. Lưu ý thật: relay chỉ kiểm mã đồng bộ, nó không biết phiên
+Admin của addon, nên ai có mã đồng bộ vẫn gọi được relay (xem "Giới hạn phải
+biết rõ").
 
 Lý do phải có relay: **khóa GitHub (token) chỉ được nằm trên máy chủ**. Nếu nhúng
 khóa GitHub vào addon thì ai có addon cũng lấy được khóa và đọc/ghi kho riêng tư.
 Addon chỉ giữ một "mã đồng bộ" do Admin tự nghĩ; mất mã này thì đổi mã, kho vẫn an toàn.
 
-> **Trạng thái: chưa triển khai.** Code trong `worker.js` đã được kiểm thử bằng dữ
-> liệu giả (mock GitHub), chưa đưa lên Cloudflare thật, chưa có token hay mã thật
-> nào được tạo. Làm theo các bước dưới đây khi muốn bật.
+> **Trạng thái: chưa triển khai.** Code trong `worker.js` (kể cả đường phản hồi
+> 1.8.7-test) đã được kiểm thử bằng dữ liệu giả (mock GitHub), chưa đưa lên
+> Cloudflare thật, chưa có token hay mã thật nào được tạo. Chưa cấu hình relay
+> thì phản hồi và câu chưa trả lời chỉ nằm trong hàng chờ trên máy người dùng,
+> addon không gọi mạng. Làm theo các bước dưới đây khi muốn bật.
 
 > **Ba điều không bao giờ làm:**
 > 1. Không gửi token GitHub hay mã đồng bộ qua chat, email, Zalo.
@@ -91,8 +106,10 @@ Mã đồng bộ là mật khẩu chung giữa addon và relay, do Admin tự ng
 5. Bấm **Deploy** / **Save** theo giao diện để áp dụng.
 
 Tên phải đúng từng chữ, viết hoa như trên. Kho đích, tên file và nhánh đã có mặc
-định trong code (`Vinhdo5885/his-ai-support-private`, `FAQ-CHUA-TRA-LOI.md`,
-nhánh `main`) nên không cần nhập thêm biến nào.
+định trong code (`Vinhdo5885/his-ai-support-private`, `FAQ-CHUA-TRA-LOI.md` và
+`PHAN-HOI-NGUOI-DUNG.md`, nhánh `main`) nên không cần nhập thêm biến nào. Token
+ở Bước 2 đã có quyền Contents của cả kho riêng tư nên ghi được cả hai file,
+không phải tạo token thứ hai.
 
 ## Bước 5 — Lấy địa chỉ Worker và nhập vào addon
 
@@ -117,6 +134,12 @@ nhánh `main`) nên không cần nhập thêm biến nào.
 5. Câu trong file là câu **chờ duyệt, chưa phải tri thức chính thức**. Admin kiểm
    chứng, điền đáp án, rồi mới đưa nội dung đã duyệt vào chatbot theo quy trình
    thường. Không đưa thẳng file này vào addon.
+6. Thử phản hồi tương tự: gửi một phản hồi **giả** từ addon (trong phiên Admin,
+   sau khi xem trước), rồi kiểm tra kho riêng tư có thêm file
+   `PHAN-HOI-NGUOI-DUNG.md` với mã phản hồi, loại, trạng thái `NEW` và hai dòng
+   "Ghi chú Admin" / "Kết quả xử lý" để trống. Gửi lại đúng phản hồi đó không
+   được nhân đôi mục trong file. Phản hồi cũng chỉ là nội dung chờ duyệt: mô tả
+   của người dùng chưa được kiểm chứng, không tự thành tri thức.
 
 Nếu đồng bộ báo lỗi, xem bảng dưới (addon có thể chỉ hiện thông báo chung):
 
@@ -144,21 +167,30 @@ Nếu đồng bộ báo lỗi, xem bảng dưới (addon có thể chỉ hiện 
 ## Relay kiểm tra những gì (để yên tâm và để biết giới hạn)
 
 - Chỉ nhận **POST JSON** kèm đúng mã đồng bộ; so mã theo cách hằng-thời-gian, sai
-  mã chỉ trả lỗi chung chung. Giới hạn 64 KB mỗi yêu cầu, tối đa 50 câu mỗi lô,
-  mỗi câu 8–500 ký tự, schema chặt — mục có trường lạ bị từ chối.
+  mã chỉ trả lỗi chung chung. Giới hạn 64 KB mỗi yêu cầu, tối đa 50 câu mỗi lô
+  (mỗi câu 8–500 ký tự) hoặc tối đa 20 phản hồi mỗi lô (câu ≤500, đáp án ≤2000,
+  mô tả ≤1000 ký tự), schema chặt — mục có trường lạ bị từ chối, trộn hai loại
+  lô trong một yêu cầu bị từ chối cả yêu cầu. Phản hồi chỉ được gửi ở trạng
+  thái `NEW` với ghi chú/kết quả Admin để trống; máy gửi không tự đặt được
+  trạng thái đã duyệt.
 - **Kiểm lại dữ liệu nhạy cảm phía máy chủ**, độc lập với addon: câu còn chứa email,
   dãy số dài (CCCD, điện thoại, thẻ BHYT), token/khóa, nhãn nhạy cảm kèm giá trị
   ("Họ tên: …", "Mật khẩu là …"), ngày tháng năm đầy đủ, mã chữ-số dài hoặc URL sẽ
   bị **từ chối nguyên mục**, không tự sửa âm thầm và không ghi lên GitHub. Câu HIS
   bình thường nhắc "bệnh nhân", "BHYT", "CCCD" không kèm giá trị, số ngắn,
   `MSG493`, "4.0", số phiên bản vẫn qua.
-- Câu nghi nhạy cảm thì **addon đã không gửi** ngay từ đầu; relay chỉ là lớp thứ hai.
-  Không lớp nào chắc 100%: ví dụ một họ tên viết trơn không kèm nhãn, máy khó nhận
-  diện. Vì vậy vẫn phải dặn người dùng không gõ dữ liệu bệnh nhân, và Admin rà file
-  riêng tư trước khi dùng.
-- **Khử trùng** bằng hash SHA-256 của câu đã chuẩn hóa (không dấu, bỏ dấu câu) cộng
-  loại câu, do máy chủ tự tính — không tin id của addon. Câu trùng không thêm lại
-  và **số lần hỏi không tự cập nhật**, để gửi lại nhiều lần vẫn an toàn (idempotent).
+- Câu/phản hồi nghi nhạy cảm thì **addon đã không gửi** ngay từ đầu (phản hồi bị
+  kiểm ở cả câu, đáp án và mô tả); relay chỉ là lớp thứ hai và kiểm lại mọi
+  trường chữ tự do. Không lớp nào chắc 100%: ví dụ một họ tên viết trơn không
+  kèm nhãn, máy khó nhận diện. Vì vậy vẫn phải dặn người dùng không gõ dữ liệu
+  bệnh nhân, và Admin rà file riêng tư trước khi dùng.
+- **Khử trùng câu** bằng hash SHA-256 của câu đã chuẩn hóa (không dấu, bỏ dấu câu)
+  cộng loại câu, do máy chủ tự tính — không tin id của addon. Câu trùng không
+  thêm lại và **số lần hỏi không tự cập nhật**, để gửi lại nhiều lần vẫn an toàn
+  (idempotent). **Phản hồi** idempotent theo `feedback_id` (addon tính ổn định
+  từ loại + nội dung đã che; marker trong file là hash SHA-256 của mã đó): gửi
+  lại cùng mã trả `existing`, không thêm dòng. Nội dung phản hồi được escape
+  Markdown nên không giả được marker khử trùng.
 - Nếu hai máy ghi cùng lúc gây xung đột, relay đọc lại file và thử lại tối đa 3 lần.
   Lỗi GitHub chỉ trả thông báo chung, không lộ token. Relay **không log** nội dung
   câu hỏi, mã đồng bộ hay token.
@@ -170,8 +202,10 @@ Nếu đồng bộ báo lỗi, xem bảng dưới (addon có thể chỉ hiện 
 - **Mã đồng bộ trong addon trích xuất được** nếu ai đó có máy và biết kỹ thuật. Nó
   chỉ là lớp chặn lạm dụng, không phải két sắt. Thứ quan trọng thật là token GitHub,
   và token chỉ nằm trên Cloudflare. Kẻ có mã đồng bộ tối đa chỉ gửi được câu hỏi
-  (vẫn qua bộ lọc) vào file chờ duyệt — không đọc được kho riêng tư. Nghi lộ mã thì
-  đổi mã theo Bước 7.
+  hoặc phản hồi giả (vẫn qua bộ lọc) vào hai file chờ duyệt — không đọc được kho
+  riêng tư, không tự đặt trạng thái đã duyệt. Relay không biết phiên Admin của
+  addon: quy tắc "chỉ Admin gửi" chỉ nằm ở addon. Nghi lộ mã thì đổi mã theo
+  Bước 7.
 - **Giới hạn tần suất chỉ trong một isolate**: relay nhớ theo IP trong bộ nhớ của
   tiến trình đang chạy (10 yêu cầu / 10 phút). Cloudflare có thể chạy nhiều isolate
   nên đây không phải giới hạn toàn cục bảo đảm. Nhiều máy trong bệnh viện dùng chung
@@ -182,21 +216,32 @@ Nếu đồng bộ báo lỗi, xem bảng dưới (addon có thể chỉ hiện 
 - Token GitHub fine-grained **có ngày hết hạn**; hết hạn là đồng bộ dừng cho tới khi
   thay token mới.
 - GitHub Contents API có giới hạn kích thước file (khoảng 1 MB). Khi
-  `FAQ-CHUA-TRA-LOI.md` dài nhiều, Admin nên chuyển các câu đã xử lý sang file lưu
-  trữ để file chính luôn gọn.
-- Relay chỉ ghi một file trong một kho riêng tư. Nó không đọc HIS, không biết bệnh
-  nhân nào, không tự trả lời và không tự đưa câu nào thành tri thức chính thức.
+  `FAQ-CHUA-TRA-LOI.md` hoặc `PHAN-HOI-NGUOI-DUNG.md` dài nhiều, Admin nên chuyển
+  các mục đã xử lý sang file lưu trữ để file chính luôn gọn (chuyển đi thì mục
+  cũ gửi lại có thể vào lại file chính, vì marker khử trùng đi theo mục).
+- Relay chỉ ghi hai file chờ duyệt trong một kho riêng tư. Nó không đọc HIS,
+  không biết bệnh nhân nào, không tự trả lời và không tự đưa câu hay phản hồi
+  nào thành tri thức chính thức.
 
 ## Cho người kỹ thuật (không bắt buộc)
 
 - `worker.js`: ES module, không dependency, dán thẳng vào dashboard là chạy.
   Biến tùy chọn không bí mật: `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_PATH`,
-  `GITHUB_BRANCH`.
+  `GITHUB_FEEDBACK_PATH`, `GITHUB_BRANCH`.
 - `wrangler.toml` chỉ là mẫu cho ai dùng Wrangler CLI; cách chính trong hướng dẫn
   này là dán code trên dashboard. Secret không bao giờ ghi vào `wrangler.toml`.
 - Hợp đồng với addon: `POST {version:1, items:[{id, question, kind:"guide"|"error",
   menu, field, msgCode, appVersion, firstAt, lastAt, count}]}` kèm
   `Authorization: Bearer <mã đồng bộ>`; trả `200 {accepted:[ids], existing:[ids],
   rejected:[{id, reason:"invalid"|"sensitive"}]}`.
+- Hợp đồng phản hồi (1.8.7-test, yêu cầu riêng, cùng mã đồng bộ và cùng dạng
+  trả lời, `ids` là `feedback_id`): `POST {version:1, feedback:[{feedback_id,
+  request_id (= feedback_id), created_at, addon_version,
+  feedback_type:"useful"|"wrong"|"incomplete"|"not-found"|"wrong-menu"|"other",
+  user_question, ai_answer, user_comment, related_menu, knowledge_reference,
+  processing_status:"NEW", admin_note:"", resolution:""}]}` — tối đa 20 mục,
+  trường lạ/trạng thái khác `NEW` bị từ chối. Trùng `feedback_id` ngay trong
+  cùng một lô: mục sau bị `rejected` (`invalid`); gửi lại ở yêu cầu sau thì
+  `existing`.
 - Test mock đầy đủ (không mạng thật): `hidden_files/test-v1.4.2-relay.mjs` trong
-  thư mục dự án, chạy bằng Node.
+  thư mục dự án, chạy bằng Node; phản hồi: `node tests/test-feedback.js`.

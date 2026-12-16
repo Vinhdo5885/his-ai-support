@@ -3,13 +3,18 @@
 // Nhiệm vụ duy nhất: nhận lô câu hỏi từ addon (POST JSON, kèm mã đồng bộ),
 // kiểm tra lại phía máy chủ (schema + nghi dữ liệu nhạy cảm), khử trùng bằng
 // hash và ghi câu mới vào FAQ-CHUA-TRA-LOI.md trong kho GitHub RIÊNG TƯ.
+// Từ 1.8.7-test nhận thêm lô PHẢN HỒI người dùng ({version:1, feedback:[...]},
+// không trộn với items trong cùng yêu cầu) qua đúng cổng mã đồng bộ/giới hạn,
+// ghi vào file riêng PHAN-HOI-NGUOI-DUNG.md cùng kho riêng tư, idempotent theo
+// feedback_id. Relay chỉ biết mã đồng bộ — nó KHÔNG biết phiên Admin của
+// addon; quy tắc "chỉ Admin gửi" nằm ở addon, ai có mã đồng bộ vẫn gọi được.
 // Token GitHub chỉ nằm trong secret của Worker, không bao giờ có trong addon.
 //
 // Secrets bắt buộc (đặt trong Cloudflare, KHÔNG dán vào file này):
 //   SYNC_CODE     — mã đồng bộ do Admin tự nghĩ, addon gửi kèm mỗi lần đồng bộ
 //   GITHUB_TOKEN  — fine-grained token, chỉ kho riêng tư, Contents read/write
 // Biến tùy chọn (không bí mật, có mặc định bên dưới):
-//   GITHUB_OWNER / GITHUB_REPO / GITHUB_PATH / GITHUB_BRANCH
+//   GITHUB_OWNER / GITHUB_REPO / GITHUB_PATH / GITHUB_FEEDBACK_PATH / GITHUB_BRANCH
 //
 // Không log nội dung câu hỏi, mã đồng bộ hay token ở bất cứ đâu.
 // Không mở CORS: addon Chrome fetch từ extension page với host_permissions
@@ -17,6 +22,7 @@
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_ITEMS = 50;
+const MAX_FEEDBACK = 20;
 const RATE_LIMIT_REQUESTS = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_GITHUB_ATTEMPTS = 3;
@@ -25,6 +31,7 @@ const DEFAULTS = {
   GITHUB_OWNER: "Vinhdo5885",
   GITHUB_REPO: "his-ai-support-private",
   GITHUB_PATH: "FAQ-CHUA-TRA-LOI.md",
+  GITHUB_FEEDBACK_PATH: "PHAN-HOI-NGUOI-DUNG.md",
   GITHUB_BRANCH: "main",
 };
 
@@ -32,6 +39,21 @@ const ITEM_FIELDS = new Set([
   "id", "question", "kind", "menu", "field", "msgCode",
   "appVersion", "firstAt", "lastAt", "count",
 ]);
+
+const FEEDBACK_FIELDS = new Set([
+  "feedback_id", "request_id", "created_at", "addon_version", "feedback_type",
+  "user_question", "ai_answer", "user_comment", "related_menu",
+  "knowledge_reference", "processing_status", "admin_note", "resolution",
+]);
+
+export const FEEDBACK_TYPE_LABELS = {
+  useful: "Hữu ích",
+  wrong: "Sai",
+  incomplete: "Chưa đầy đủ",
+  "not-found": "Không tìm thấy nội dung",
+  "wrong-menu": "Gợi ý menu không đúng",
+  other: "Khác",
+};
 
 // ---------------------------------------------------------------- tiện ích
 
@@ -71,9 +93,21 @@ async function sha256Bytes(text) {
   return new Uint8Array(digest);
 }
 
-export async function dedupHash(question, kind) {
-  const bytes = await sha256Bytes(normalizeQuestion(question) + "|" + kind);
+async function sha256Hex(text) {
+  const bytes = await sha256Bytes(text);
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function dedupHash(question, kind) {
+  return sha256Hex(normalizeQuestion(question) + "|" + kind);
+}
+
+// Phản hồi idempotent theo feedback_id (addon tính ổn định từ loại + nội
+// dung đã che, request_id chính là mã này): gửi lại cùng mã không thêm
+// dòng, kể cả khi nội dung kèm theo khác đi. Marker trong file là hash của
+// mã, cùng cơ chế với câu chưa trả lời.
+export async function feedbackDedupHash(feedbackId) {
+  return sha256Hex("feedback|" + feedbackId);
 }
 
 // So sánh hằng-thời-gian: băm SHA-256 cả hai phía rồi so từng byte không
@@ -330,6 +364,69 @@ export function validateItem(raw, now = Date.now()) {
   };
 }
 
+function textField(value, maxLength, required = false) {
+  if (typeof value !== "string" || CONTROL_RE.test(value)) return { ok: false };
+  const trimmed = value.trim();
+  if (charLength(trimmed) > maxLength || (required && trimmed === "")) return { ok: false };
+  return { ok: true, value: trimmed };
+}
+
+// Phản hồi người dùng: schema chặt như câu chưa trả lời (trường lạ từ chối),
+// kiểm lại nhạy cảm trên mọi trường chữ tự do. Addon chỉ được gửi bản ghi
+// NEW với ghi chú/kết quả Admin để trống — trạng thái xử lý là việc của
+// Admin trong kho riêng, không phải của máy gửi. Trả { feedback } hoặc
+// { reason } ("invalid" | "sensitive").
+export function validateFeedback(raw, now = Date.now()) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { reason: "invalid" };
+  }
+  for (const key of Object.keys(raw)) {
+    if (!FEEDBACK_FIELDS.has(key)) return { reason: "invalid" }; // trường lạ
+  }
+  if (typeof raw.feedback_id !== "string" || !ID_RE.test(raw.feedback_id)) {
+    return { reason: "invalid" };
+  }
+  if (raw.request_id !== raw.feedback_id) return { reason: "invalid" };
+  const createdAt = parseTimestamp(raw.created_at, now);
+  if (createdAt === null) return { reason: "invalid" };
+  if (typeof raw.addon_version !== "string" || !APP_VERSION_RE.test(raw.addon_version)) {
+    return { reason: "invalid" };
+  }
+  if (!Object.hasOwn(FEEDBACK_TYPE_LABELS, raw.feedback_type)) return { reason: "invalid" };
+  if (raw.processing_status !== "NEW" || raw.admin_note !== "" || raw.resolution !== "") {
+    return { reason: "invalid" };
+  }
+  const question = textField(raw.user_question, 500, true);
+  const answer = textField(raw.ai_answer, 2000);
+  const comment = textField(raw.user_comment, 1000);
+  const menu = textField(raw.related_menu, 200);
+  const reference = textField(raw.knowledge_reference, 120);
+  if (!question.ok || !answer.ok || !comment.ok || !menu.ok || !reference.ok) {
+    return { reason: "invalid" };
+  }
+  if ([question, answer, comment, menu, reference]
+    .some((field) => containsSensitive(field.value))) {
+    return { reason: "sensitive" };
+  }
+  return {
+    feedback: {
+      feedback_id: raw.feedback_id,
+      request_id: raw.feedback_id,
+      created_at: new Date(createdAt).toISOString(),
+      addon_version: raw.addon_version,
+      feedback_type: raw.feedback_type,
+      user_question: question.value,
+      ai_answer: answer.value,
+      user_comment: comment.value,
+      related_menu: menu.value,
+      knowledge_reference: reference.value,
+      processing_status: "NEW",
+      admin_note: "",
+      resolution: "",
+    },
+  };
+}
+
 // ------------------------------------------------------------ giới hạn tần suất
 //
 // Bộ nhớ của riêng một isolate, theo IP: 10 yêu cầu / 10 phút. Cloudflare có
@@ -407,16 +504,62 @@ export function renderItem(item, hash) {
   ].join("\n");
 }
 
+const FEEDBACK_FILE_HEADER = `# Phản hồi người dùng — HIS AI Support
+
+> Phản hồi về câu trả lời của addon, chờ Admin duyệt. Đây KHÔNG phải tri thức
+> chính thức: nội dung người dùng mô tả chưa được kiểm chứng, không đưa thẳng
+> vào chatbot. Câu/đáp án/mô tả nghi chứa dữ liệu nhạy cảm đã bị chặn ở addon
+> và kiểm lại ở máy chủ, nhưng Admin vẫn phải rà trước khi dùng và không điền
+> dữ liệu bệnh nhân thật vào file này. Gửi lại cùng mã phản hồi không thêm
+> dòng mới, để thử lại sau lỗi mạng vẫn an toàn.
+
+`;
+
+export function existingFeedbackHashes(content) {
+  const hashes = new Set();
+  for (const m of String(content).matchAll(/<!--\s*his-feedback:([0-9a-f]{64})\s*-->/g)) {
+    hashes.add(m[1]);
+  }
+  return hashes;
+}
+
+export function renderFeedback(item, hash) {
+  const orNone = (v) => (v ? escapeMarkdown(v) : "(không có)");
+  return [
+    `<!-- his-feedback:${hash} -->`,
+    `### Phản hồi: ${FEEDBACK_TYPE_LABELS[item.feedback_type]} — ${escapeMarkdown(item.user_question)}`,
+    "",
+    `- **Mã phản hồi:** \`${item.feedback_id}\``,
+    `- **Loại:** ${FEEDBACK_TYPE_LABELS[item.feedback_type]} (${item.feedback_type})`,
+    `- **Menu liên quan:** ${orNone(item.related_menu)}`,
+    `- **Tham chiếu tri thức:** ${orNone(item.knowledge_reference)}`,
+    `- **Phiên bản addon:** ${escapeMarkdown(item.addon_version)}`,
+    `- **Thời điểm:** ${item.created_at}`,
+    `- **Trạng thái:** NEW`,
+    "",
+    `**Đáp án của addon:** ${orNone(item.ai_answer)}`,
+    "",
+    `**Mô tả của người dùng:** ${orNone(item.user_comment)}`,
+    "",
+    "**Ghi chú Admin:**",
+    "",
+    "**Kết quả xử lý:**",
+    "",
+    "---",
+    "",
+  ].join("\n");
+}
+
 // ------------------------------------------------------------ GitHub API
 
-function githubConfig(env) {
+function githubConfig(env, pathKey = "GITHUB_PATH") {
   const cfg = {};
   for (const key of Object.keys(DEFAULTS)) {
     cfg[key] = typeof env[key] === "string" && env[key].trim() !== ""
       ? env[key].trim()
       : DEFAULTS[key];
   }
-  const path = cfg.GITHUB_PATH.split("/").map(encodeURIComponent).join("/");
+  const path = cfg[pathKey].split("/").map(encodeURIComponent).join("/");
   cfg.url =
     `https://api.github.com/repos/${encodeURIComponent(cfg.GITHUB_OWNER)}` +
     `/${encodeURIComponent(cfg.GITHUB_REPO)}/contents/${path}`;
@@ -447,9 +590,10 @@ async function readFaqFile(env, cfg) {
   return { content: base64DecodeUtf8(data.content), sha: data.sha };
 }
 
-async function writeFaqFile(env, cfg, content, sha) {
+async function writeFaqFile(env, cfg, content, sha,
+  message = "Thêm câu hỏi chờ duyệt từ HIS AI Support") {
   const body = {
-    message: "Thêm câu hỏi chờ duyệt từ HIS AI Support",
+    message,
     content: base64EncodeUtf8(content),
     branch: cfg.GITHUB_BRANCH,
   };
@@ -506,12 +650,20 @@ export async function handleRequest(request, env) {
   } catch {
     return jsonResponse(400, { error: "bad_request" });
   }
+  // Đúng một trong hai lô: items (câu chưa trả lời, hợp đồng cũ nguyên vẹn)
+  // hoặc feedback (phản hồi). Trộn cả hai, thiếu cả hai hay trường lạ đều
+  // là yêu cầu hỏng.
+  const payloadKeys = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? Object.keys(payload) : [];
+  const isFeedback = payloadKeys.length === 2 && payloadKeys.includes("feedback");
+  const batch = isFeedback ? payload?.feedback : payload?.items;
   if (
     payload === null || typeof payload !== "object" || Array.isArray(payload) ||
-    Object.keys(payload).some((k) => k !== "version" && k !== "items") ||
+    payloadKeys.length !== 2 || !payloadKeys.includes("version") ||
+    (!payloadKeys.includes("items") && !payloadKeys.includes("feedback")) ||
     payload.version !== 1 ||
-    !Array.isArray(payload.items) ||
-    payload.items.length < 1 || payload.items.length > MAX_ITEMS
+    !Array.isArray(batch) ||
+    batch.length < 1 || batch.length > (isFeedback ? MAX_FEEDBACK : MAX_ITEMS)
   ) {
     return jsonResponse(400, { error: "bad_request" });
   }
@@ -519,49 +671,59 @@ export async function handleRequest(request, env) {
   const rejected = [];
   const valid = [];
   const seenIds = new Set();
-  for (const raw of payload.items) {
-    const safeId =
-      raw && typeof raw === "object" && typeof raw.id === "string" && ID_RE.test(raw.id)
-        ? raw.id
-        : null;
-    const result = validateItem(raw, now);
-    if (!result.item) {
+  for (const raw of batch) {
+    const rawId = raw && typeof raw === "object"
+      ? (isFeedback ? raw.feedback_id : raw.id) : null;
+    const safeId = typeof rawId === "string" && ID_RE.test(rawId) ? rawId : null;
+    const result = isFeedback ? validateFeedback(raw, now) : validateItem(raw, now);
+    const item = isFeedback ? result.feedback : result.item;
+    if (!item) {
       rejected.push({ id: safeId, reason: result.reason });
       continue;
     }
-    if (seenIds.has(result.item.id)) {
-      rejected.push({ id: result.item.id, reason: "invalid" });
+    const id = isFeedback ? item.feedback_id : item.id;
+    if (seenIds.has(id)) {
+      rejected.push({ id, reason: "invalid" });
       continue;
     }
-    seenIds.add(result.item.id);
-    // Hash khử trùng do máy chủ tự tính từ câu + loại; id của addon chỉ để
-    // trả kết quả, không được tin cho việc khử trùng.
-    result.item.hash = await dedupHash(result.item.question, result.item.kind);
-    valid.push(result.item);
+    seenIds.add(id);
+    // Câu chưa trả lời: hash khử trùng do máy chủ tự tính từ câu + loại; id
+    // của addon chỉ để trả kết quả, không được tin cho việc khử trùng.
+    // Phản hồi: idempotent theo feedback_id, marker là hash của mã đó.
+    valid.push({
+      id,
+      item,
+      hash: isFeedback
+        ? await feedbackDedupHash(item.feedback_id)
+        : await dedupHash(item.question, item.kind),
+    });
   }
 
   if (valid.length === 0) {
     return jsonResponse(200, { accepted: [], existing: [], rejected });
   }
 
-  const cfg = githubConfig(env);
+  const cfg = githubConfig(env, isFeedback ? "GITHUB_FEEDBACK_PATH" : "GITHUB_PATH");
   try {
     for (let attempt = 0; attempt < MAX_GITHUB_ATTEMPTS; attempt++) {
       const current = await readFaqFile(env, cfg);
-      const baseContent = current ? current.content : FILE_HEADER;
-      const known = existingHashes(baseContent);
+      const baseContent = current
+        ? current.content : (isFeedback ? FEEDBACK_FILE_HEADER : FILE_HEADER);
+      const known = isFeedback ? existingFeedbackHashes(baseContent) : existingHashes(baseContent);
       const accepted = [];
       const existing = [];
       let additions = "";
-      for (const item of valid) {
-        if (known.has(item.hash)) {
+      for (const entry of valid) {
+        if (known.has(entry.hash)) {
           // Trùng: không thêm lại, không cập nhật số lần hỏi (idempotent).
-          existing.push(item.id);
+          existing.push(entry.id);
           continue;
         }
-        known.add(item.hash); // trùng ngay trong cùng lô cũng chỉ ghi một lần
-        accepted.push(item.id);
-        additions += renderItem(item, item.hash);
+        known.add(entry.hash); // trùng ngay trong cùng lô cũng chỉ ghi một lần
+        accepted.push(entry.id);
+        additions += isFeedback
+          ? renderFeedback(entry.item, entry.hash)
+          : renderItem(entry.item, entry.hash);
       }
       if (accepted.length === 0) {
         return jsonResponse(200, { accepted, existing, rejected });
@@ -569,6 +731,7 @@ export async function handleRequest(request, env) {
       const separator = baseContent.endsWith("\n") ? "" : "\n";
       const outcome = await writeFaqFile(
         env, cfg, baseContent + separator + additions, current?.sha || null,
+        isFeedback ? "Thêm phản hồi chờ duyệt từ HIS AI Support" : undefined,
       );
       if (outcome === "ok") {
         return jsonResponse(200, { accepted, existing, rejected });

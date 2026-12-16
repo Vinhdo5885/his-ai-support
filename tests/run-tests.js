@@ -1,11 +1,11 @@
-// Test 1.8.5-test — chạy: node tests/run-tests.js
+// Test 1.8.7-test — chạy: node tests/run-tests.js
 // Chỉ dữ liệu giả/stub trong bộ nhớ. fetch toàn cục bị chặn (harness đếm
 // số lần gọi, test đòi bằng 0); lần gửi hàng chờ duy nhất dùng fetch giả
 // tiêm vào, không ra mạng. Không Chrome/HIS thật nên test này KHÔNG chứng
 // minh Highlight chạy trên DOM HIS thật.
 'use strict';
 const fs = require('fs'), path = require('path');
-const { load } = require('./harness.js');
+const { load, El } = require('./harness.js');
 const ROOT = path.join(__dirname, '..'), EXT = path.join(ROOT, 'extension');
 let pass = 0; const fails = [];
 function t(name, cond, extra) {
@@ -114,7 +114,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả', kind: 'guide' });
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả 2', kind: 'error' });
   t('recordFeedback ghi mảng hisFeedback + version, không chạm học liệu',
-    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === '1.8.5'
+    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === '1.8.7'
     && x.state.store.hisLearned[0].question === 'giữ nguyên', x.state.store);
 
   // ---- Hàng chờ câu chưa trả lời ----
@@ -136,7 +136,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       storage: { get: async k => mem[k], set: async (k, v) => { mem[k] = v; }, remove: async k => { delete mem[k]; } },
       fetch: async (url, opt) => { calls++; const body = JSON.parse(opt.body);
         return { status: 200, json: async () => ({ accepted: body.items.map(i => i.id), existing: [], rejected: [] }) }; },
-      isAdmin: () => admin, appVersion: '1.8.5', requestPermission: async () => true,
+      isAdmin: () => admin, appVersion: '1.8.7', requestPermission: async () => true,
     });
     return { client, mem, calls: () => calls };
   };
@@ -184,7 +184,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Manifest / file / giao diện ----
   const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
-  t('Manifest 1.8.5 / 1.8.5-test', man.version === '1.8.5' && man.version_name === '1.8.5-test');
+  t('Manifest 1.8.7 / 1.8.7-test', man.version === '1.8.7' && man.version_name === '1.8.7-test');
   const refs = new Set([man.background.service_worker, man.side_panel.default_path,
     ...Object.values(man.icons), ...Object.values(man.action.default_icon),
     ...man.content_scripts.flatMap(c => c.js),
@@ -199,9 +199,10 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     && [16,32,48,128].every(n=>man.icons[n]===`icon${n}.png` && man.action.default_icon[n]===`icon${n}.png`));
   const html = fs.readFileSync(path.join(EXT, 'sidepanel.html'), 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(v => v[1]);
-  t('sidepanel: mọi script tồn tại, unanswered.js sau chatbot.js',
+  t('sidepanel: mọi script tồn tại, menu-suggestions.js sau chatbot.js và trước unanswered.js',
     scripts.every(f => fs.existsSync(path.join(EXT, f)))
-    && scripts.indexOf('unanswered.js') === scripts.indexOf('chatbot.js') + 1, scripts);
+    && scripts.indexOf('menu-suggestions.js') === scripts.indexOf('chatbot.js') + 1
+    && scripts.indexOf('unanswered.js') === scripts.indexOf('menu-suggestions.js') + 1, scripts);
   t('sidepanel có đủ mục/dialog hàng chờ + công tắc form',
     ['unanswered-section', 'unanswered-send-preview', 'unanswered-confirm', 'unanswered-send', 'form-highlight']
       .every(id => html.includes(`id="${id}"`)));
@@ -299,7 +300,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     man.permissions.includes('scripting') && man.content_scripts[0].matches.join(',') === 'https://*.vnpthis.vn/*'
     && man.host_permissions.includes('https://*.vnpthis.vn/*'), man.permissions);
   t('highlight.js có ping + dấu chống chạy trùng + ▼/Material icon',
-    hl.includes("his-chatbot-ping") && (hl.match(/Installed === '1\.8\.5-test-connect'\) return/g)||[]).length >= 7
+    hl.includes("his-chatbot-ping") && (hl.match(/Installed === '1\.8\.6-test-connect'\) return/g)||[]).length >= 7
     && hl.includes('▼▾') && hl.includes('arrow_drop_down') && hl.includes('expand_more'));
   for (const [route,title] of [
     ['/new/his/trang-chu/','Trang chủ'],
@@ -587,6 +588,361 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const ok=Object.entries(want).every(([n,d])=>{const b=fs.readFileSync(path.join(tmp,n));
       return b.subarray(0,8).toString('hex')==='89504e470d0a1a0a' && b.readUInt32BE(16)===d && b.readUInt32BE(20)===d;});
     t('Script khôi phục đủ 5 PNG đúng kích thước/chữ ký', ok);
+  }
+
+
+  { // Dòng chú ý bản mới (từ 1.8.6; bản đang dùng giả lập 1.8.7, bản mới giả 1.8.8/1.8.9) + hộp Tải/Hủy (stub, không mạng)
+    const vm = require('vm');
+    const loadUpdate = ({ store = {}, fetchImpl } = {}) => {
+      const els = {}; let fetchCalls = 0;
+      const ctx = { console, URL,
+        window: { __HIS_UPDATE_TEST__: true,
+          UPDATE_MANIFEST_URL: 'https://cap-nhat.gia-lap.example/version.json' },
+        document: { readyState: 'complete',
+          getElementById: (id) => els[id] ??= new El('div', id),
+          createElement: (tag) => new El(tag), addEventListener() {} },
+        chrome: { runtime: { getManifest: () => ({ version: '1.8.7' }) },
+          permissions: { contains: async () => true, request: async () => true },
+          storage: { local: {
+            get(keys, cb) { const o = {}; keys.forEach((k) => { if (k in store) o[k] = structuredClone(store[k]); }); cb(o); },
+            set(v, cb) { Object.assign(store, structuredClone(v)); if (cb) cb(); },
+            remove(k, cb) { delete store[k]; if (cb) cb(); } } } },
+        fetch: async (...args) => { fetchCalls++; if (!fetchImpl) throw new Error('fetch blocked in tests'); return fetchImpl(...args); } };
+      vm.createContext(ctx);
+      vm.runInContext(fs.readFileSync(path.join(EXT, 'update-check.js'), 'utf8'), ctx, { filename: 'update-check.js' });
+      return { api: ctx.window.HIS_UPDATE, els, store, calls: () => fetchCalls };
+    };
+    const ZIP = 'https://cap-nhat.gia-lap.example/main.zip';
+    const info = (v, extra = {}) => ({ version: v, zipUrl: ZIP,
+      highlights: ['Nhanh hơn khi mở panel.'], notes: 'KY-THUAT-KHONG-HIEN',
+      publishedAt: '2026-12-16T12:37:00+07:00', ...extra });
+
+    let u = loadUpdate();
+    t('Bản bằng/cũ hơn không hiện dòng chú ý',
+      u.api.showUpdateNotice(info('1.8.7')) === false && u.els['update-notice'].hidden === true
+      && u.api.showUpdateNotice(info('1.8.6')) === false && u.els['update-notice'].hidden === true);
+    t('Bản mới hơn: chỉ một dòng đúng chữ, hộp chưa mở',
+      u.api.showUpdateNotice(info('1.8.8')) === true && u.els['update-notice'].hidden === false
+      && u.els['update-notice-text'].textContent === 'Đã có phiên bản tối ưu mới 1.8.8'
+      && !u.els['update-dialog']?.open);
+    u.els['update-open'].click();
+    t('Bấm Tải về: hộp giới thiệu đúng mã + highlights, không notes kỹ thuật',
+      u.els['update-dialog'].open === true
+      && u.els['update-dialog-title'].textContent === 'Giới thiệu phiên bản mới 1.8.8'
+      && u.els['update-highlights'].children.map((c) => c.textContent).join() === 'Nhanh hơn khi mở panel.'
+      && !u.els['update-dialog'].all().some((e) => String(e.textContent).includes('KY-THUAT')));
+    t('Nút Tải trỏ zipUrl HTTPS, tab mới noopener',
+      u.els['update-download'].href === ZIP && u.els['update-download'].target === '_blank'
+      && String(u.els['update-download'].rel).includes('noopener'));
+    u.els['update-cancel'].click();
+    t('Hủy đóng hộp, dòng chú ý vẫn còn',
+      u.els['update-dialog'].open === false && u.els['update-notice'].hidden === false);
+    const noticeEl = u.els['update-notice'];
+    u.api.showUpdateNotice(info('1.8.9')); u.api.showUpdateNotice(info('1.8.9'));
+    t('Gọi lại không trùng dòng/nút, cập nhật tại chỗ',
+      u.els['update-notice'] === noticeEl
+      && u.els['update-open'].listeners.click.length === 1
+      && u.els['update-notice-text'].textContent === 'Đã có phiên bản tối ưu mới 1.8.9');
+
+    u = loadUpdate();
+    u.api.showUpdateNotice(info('1.8.8', { highlights: [] })); u.els['update-open'].click();
+    t('Thiếu highlights: đúng câu dự phòng',
+      u.els['update-highlights-fallback'].textContent === 'Bản cập nhật mới tối ưu trải nghiệm.'
+      && u.els['update-highlights-fallback'].hidden === false
+      && u.els['update-highlights'].hidden === true);
+    u = loadUpdate();
+    u.api.showUpdateNotice(info('1.8.8', { highlights: undefined })); u.els['update-open'].click();
+    t('Không có trường highlights cũng dùng câu dự phòng',
+      u.els['update-highlights-fallback'].hidden === false);
+
+    u = loadUpdate();
+    let threw = false;
+    try { u.api.validateManifest(info('1.8.8', { zipUrl: 'http://cap-nhat.gia-lap.example/main.zip' })); }
+    catch (e) { threw = /HTTPS/.test(e.message); }
+    t('zipUrl không HTTPS bị chặn, không hiện dòng',
+      threw && u.api.showUpdateNotice(info('1.8.8', { zipUrl: 'http://x.example/a.zip' })) === false);
+
+    u = loadUpdate();
+    u.api.showUpdateNotice(info('1.8.8', {
+      highlights: ['<img src=x onerror=alert(1)>Nhanh <b>hơn</b>', ...Array.from({ length: 9 }, (_, i) => 'Mục ' + i + ' ' + 'x'.repeat(300))] }));
+    u.els['update-open'].click();
+    t('Highlights bỏ thẻ HTML, render textContent, tối đa 6 mục/160 chữ',
+      u.els['update-highlights'].children.length === 6
+      && u.els['update-highlights'].children[0].textContent === 'Nhanh hơn'
+      && u.els['update-highlights'].children.every((c) => !c.innerHTML && c.textContent.length <= 160));
+
+    const NOW = Date.parse('2026-12-16T12:37:00+07:00');
+    u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000, hisUpdateSkippedVersion: '1.8.8',
+      hisUpdateKnownVersion: { version: '1.8.8', zipUrl: ZIP, highlights: ['Từ cache.'], publishedAt: '2026-12-16T12:37:00+07:00' } } });
+    let res = await u.api.checkForUpdate({ manual: false, now: NOW });
+    t('Chưa tới hạn 24 giờ: cache hiện ngay, 0 lần fetch, khóa Để sau cũ bị dọn',
+      res.state === 'throttled' && u.calls() === 0 && u.els['update-notice'].hidden === false
+      && u.els['update-notice-text'].textContent === 'Đã có phiên bản tối ưu mới 1.8.8'
+      && !('hisUpdateSkippedVersion' in u.store));
+    u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000,
+      hisUpdateKnownVersion: { version: '1.8.7', zipUrl: ZIP, highlights: [], publishedAt: '' } } });
+    res = await u.api.checkForUpdate({ manual: false, now: NOW });
+    t('Cache bằng bản đang dùng: không hiện và bị dọn, 0 fetch',
+      u.calls() === 0 && u.els['update-notice'].hidden === true && !('hisUpdateKnownVersion' in u.store));
+    u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000 },
+      fetchImpl: async () => ({ ok: true, json: async () => info('1.8.9') }) });
+    res = await u.api.checkForUpdate({ manual: true, now: NOW });
+    t('Kiểm tra ngay gọi thật dù chưa tới hạn, cache chỉ version/zip/highlights/ngày',
+      res.state === 'available' && u.calls() === 1
+      && Object.keys(u.store.hisUpdateKnownVersion).sort().join() === 'highlights,publishedAt,version,zipUrl'
+      && u.store.hisUpdateKnownVersion.version === '1.8.9');
+
+    const html2 = fs.readFileSync(path.join(EXT, 'sidepanel.html'), 'utf8');
+    t('Sidepanel: dòng chú ý ngay dưới header, bỏ banner/Để sau, hộp có Tải/Hủy',
+      html2.indexOf('id="update-notice"') > html2.indexOf('</header>')
+      && html2.indexOf('id="update-notice"') < html2.indexOf('<main>')
+      && !html2.includes('update-banner') && !html2.includes('update-later')
+      && html2.includes('id="update-dialog"') && html2.includes('>Tải về</button>')
+      && html2.includes('>Hủy</button>') && html2.includes('>Tải</a>')
+      && html2.includes('v1.8.7'));
+    const vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
+    t('version.json 1.8.7 + highlights + zipUrl main.zip HTTPS',
+      vj.version === '1.8.7' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
+      && vj.zipUrl === 'https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip');
+  }
+
+  { // ---- 1.8.7: Smart Menu cục bộ + thao tác bong bóng + Feedback + theme Admin ----
+    // Tích hợp qua DOM stub (bấm nút thật trong stub) khi khả thi; vẫn là
+    // dữ liệu giả/mock, fetch toàn cục bị harness chặn và đếm. Không chứng
+    // minh Chrome/HIS thật, clipboard thật hay AI thật.
+    const byClass = (el, c) => el.all().find(e => String(e.className).includes(c));
+    const allByClass = (el, c) => el.all().filter(e => String(e.className).includes(c));
+    const tick = () => new Promise(s => setTimeout(s, 30));
+    const entryKey = (e) => `${e.title}|${e.menuPath.join('→')}|${e.route || ''}`;
+
+    // -- Gợi ý menu: miss thật qua askChatbot --
+    x = load({ tabs: [HIS_TAB] }); x.ctx.document.getElementById('chat-log');
+    const missResult = x.api.chatbotAnswerDetailed('xét nghien');
+    const missSuggestions = x.api.menuSuggestionsFor('xét nghien', missResult);
+    await x.api.askChatbot('xét nghien');
+    const suggBubble = x.log().children.find(c => allByClass(c, 'menu-suggestion-title').length);
+    const suggButtons = suggBubble
+      ? suggBubble.all().filter(e => String(e.className) === 'menu-suggestion') : [];
+    t('1.8.7 miss "xét nghien": bong bóng có gợi ý menu thật Xét nghiệm, tối đa 5',
+      missResult.status === 'miss' && missSuggestions.length >= 1 && missSuggestions.length <= 5
+      && suggButtons.length === missSuggestions.length && suggButtons.length <= 5
+      && allByClass(suggBubble, 'menu-suggestion-title').some(e => e.textContent === 'Xét nghiệm'),
+      missSuggestions.map(s => s.title));
+    const normalKeys = new Set(x.api.MENU_MAP_ENTRIES.map(entryKey));
+    const adminKeys = new Set(x.api.ADMIN_MENU_ENTRIES.map(entryKey));
+    const probeQueries = ['xét nghien', 'danh sach', 'bao cao', 'vien phi', 'dieu tri', 'ho so', 'dang ky'];
+    const probeSuggestions = probeQueries.flatMap(q =>
+      x.api.menuSuggestionsFor(q, { status: 'miss', kind: 'guide' }));
+    t('1.8.7 mọi gợi ý người thường nằm trong MENU_MAP_ENTRIES, không menu Admin, mỗi câu tối đa 5',
+      probeSuggestions.length > 0
+      && probeSuggestions.every(s => normalKeys.has(entryKey(s)) && !adminKeys.has(entryKey(s)))
+      && probeQueries.every(q => x.api.menuSuggestionsFor(q, { status: 'miss', kind: 'guide' }).length <= 5),
+      probeSuggestions.map(entryKey));
+    t('1.8.7 có gợi ý menu thì không hiện clarify trùng của cùng lượt',
+      Array.isArray(missResult.clarify) && missResult.clarify.length > 0
+      && missResult.clarify.every(title => !suggBubble.all().some(e => e.textContent === title)),
+      missResult.clarify);
+    // Bấm nút gợi ý -> bong bóng hướng dẫn/vị trí + nút điều hướng
+    const bubblesBeforePick = x.log().children.length;
+    suggButtons[0].click();
+    t('1.8.7 bấm gợi ý Xét nghiệm: ra bong bóng hướng dẫn kèm nút nav-action Highlight/Tự mở',
+      x.log().children.length === bubblesBeforePick + 1
+      && /Xét nghiệm/.test(last(x).innerHTML) && navBtns(last(x)).length === 1
+      && /Highlight|Tự mở/.test(navBtns(last(x))[0].textContent),
+      [last(x).innerHTML.slice(0, 160), navBtns(last(x)).map(b => b.textContent)]);
+    byClass(suggBubble, 'menu-suggestion-none').click();
+    t('1.8.7 bấm "Không phải các mục trên": hỏi lại kèm tên chức năng, không chọn bừa/không nút nav',
+      /hỏi lại giúp tôi kèm tên chức năng gần nhất/.test(last(x).innerHTML)
+      && /không chọn bừa/.test(last(x).innerHTML) && navBtns(last(x)).length === 0,
+      last(x).innerHTML.slice(0, 200));
+    t('1.8.7 luồng gợi ý menu cục bộ không gọi mạng', x.state.fetchCalls === 0);
+
+    x = load({ tabs: [HIS_TAB] }); x.ctx.document.getElementById('chat-log');
+    await x.api.askChatbot('cách làm zzzqqq wwwxxx');
+    t('1.8.7 câu vô nghĩa "cách làm zzzqqq wwwxxx": không gợi ý menu ẩu trong DOM',
+      x.api.menuSuggestionsFor('cách làm zzzqqq wwwxxx',
+        x.api.chatbotAnswerDetailed('cách làm zzzqqq wwwxxx')).length === 0
+      && !x.log().children.some(c => c.all().some(e => String(e.className) === 'menu-suggestion')));
+    const blockedResult = x.api.chatbotAnswerDetailed('cấu hình tham số hệ thống');
+    const errorResult = x.api.chatbotAnswerDetailed('lỗi xét nghien không lưu được');
+    t('1.8.7 blocked/lâm sàng/error không gợi ý menu',
+      blockedResult.status === 'blocked'
+      && x.api.menuSuggestionsFor('cấu hình tham số hệ thống', blockedResult).length === 0
+      && x.api.menuSuggestionsFor('xét nghien', { status: 'blocked', kind: 'guide' }).length === 0
+      && x.api.menuSuggestionsFor('bệnh nhân này bị gì, kê thuốc gì xét nghien',
+        { status: 'miss', kind: 'guide' }).length === 0
+      && errorResult.kind === 'error'
+      && x.api.menuSuggestionsFor('lỗi xét nghien không lưu được', errorResult).length === 0
+      && x.api.menuSuggestionsFor('xét nghien', { status: 'miss', kind: 'error' }).length === 0,
+      [blockedResult.status, errorResult.status, errorResult.kind]);
+
+    // -- Một bong bóng chuẩn để thử Copy/Reply/Gửi AI/Feedback qua nút --
+    const guideAction = { status: 'answered', kind: 'guide', question: 'xét nghiệm ở đâu',
+      menuPath: ['Cận lâm sàng & Module khác', 'Xét nghiệm'],
+      route: '/new/his/cls-module-khac/xet-nghiem/thong-tin-benh-nhan', title: 'Xét nghiệm' };
+    x = load({ tabs: [HIS_TAB] }); x.ctx.document.getElementById('chat-log');
+    x.api.appendChat('His 4.0', 'LICH-SU-GIA-KHONG-DUOC-GUI', { status: 'answered', kind: 'guide', question: 'câu trước giả' });
+    const guideText = 'Hướng dẫn giả Xét nghiệm bước một.';
+    const bubble = x.api.appendChat('His 4.0', guideText, guideAction);
+    const guideMsg = [...x.api.chatMessages.values()].find(m => m.text === guideText);
+    t('1.8.7 bong bóng hướng dẫn đủ 4 nút Sao chép/Trả lời/Gửi AI/Phản hồi',
+      ['copy-action', 'reply-action', 'send-ai-action', 'feedback-action']
+        .every(c => !!byClass(bubble, c)));
+    byClass(bubble, 'copy-action').click(); await tick();
+    t('1.8.7 Copy thành công: clipboard giả nhận đúng toàn bộ text tin đã chọn',
+      x.state.clipboard === guideText && x.state.clipboardCalls === 1
+      && /Đã sao chép/.test(byClass(bubble, 'chat-action-status').textContent),
+      [x.state.clipboard, x.state.clipboardCalls]);
+
+    const noClip = load({ clipboard: false }); noClip.ctx.document.getElementById('chat-log');
+    const noClipBubble = noClip.api.appendChat('His 4.0', 'Nội dung sao chép tay giả.',
+      { status: 'answered', kind: 'guide', question: 'câu giả sao chép' });
+    byClass(noClipBubble, 'copy-action').click(); await tick();
+    const copyArea = noClipBubble.all().find(e => e.tagName === 'TEXTAREA');
+    t('1.8.7 clipboard không dùng được: fallback textarea readonly đúng nội dung',
+      !!copyArea && copyArea.readOnly === true && copyArea.value === 'Nội dung sao chép tay giả.'
+      && /Chưa sao chép tự động/.test(byClass(noClipBubble, 'chat-action-status').textContent));
+
+    // -- Reply: trích dẫn + ngữ cảnh menu đã trích --
+    byClass(bubble, 'reply-action').click();
+    t('1.8.7 bấm Trả lời: #reply-quote hiện trích dẫn đúng tin',
+      x.els['reply-quote'].hidden === false
+      && x.els['reply-quote-body'].textContent.includes(guideText),
+      x.els['reply-quote-body'].textContent);
+    const replyCtx = x.api.replyContextResult('tôi không thấy menu này', guideMsg);
+    t('1.8.7 replyContextResult dùng đúng menuPath/route đã trích, không đoán đường khác',
+      replyCtx?.menuPath.join('→') === guideAction.menuPath.join('→')
+      && replyCtx.route === guideAction.route && replyCtx.title === 'Xét nghiệm', replyCtx);
+    x.els['chat-input'].value = 'tôi không thấy menu này';
+    await x.api.submitChatInput();
+    t('1.8.7 gửi câu Reply qua ô nhập: trả đúng menu đã trích + nút nav, trích dẫn đã xóa',
+      /Cận lâm sàng &amp; Module khác|Cận lâm sàng & Module khác/.test(last(x).innerHTML)
+      && /Xét nghiệm/.test(last(x).innerHTML) && navBtns(last(x)).length === 1
+      && x.els['reply-quote'].hidden === true,
+      last(x).innerHTML.slice(0, 220));
+
+    // -- Gửi AI một tin: chưa cấu hình / gói tối thiểu / hàng rào chặn --
+    byClass(bubble, 'send-ai-action').click();
+    t('1.8.7 hộp Gửi AI nói rõ chỉ tin này, không lịch sử/route/popup/hồ sơ/Admin',
+      bubble.all().some(e => /Chỉ nội dung tin này/.test(e.textContent)
+        && /không gửi cả lịch sử, route, popup, hồ sơ hay nội dung Admin/.test(e.textContent))
+      && !!byClass(bubble, 'send-ai-confirm'));
+    byClass(bubble, 'send-ai-confirm').click(); await tick();
+    t('1.8.7 Gửi AI khi chưa cấu hình: 0 fetch và báo rõ chưa gửi đi đâu',
+      x.state.fetchCalls === 0
+      && /AI chưa được cấu hình trên bản cài này nên chưa gửi đi đâu/
+        .test(byClass(bubble, 'chat-action-status').textContent),
+      [x.state.fetchCalls, byClass(bubble, 'chat-action-status').textContent]);
+    const aiQuestion = x.api.buildSendToAiQuestion(
+      { ...guideMsg, question: 'CAU-HOI-GIA-KHONG-DUOC-GUI', route: '/route-gia-khong-duoc-gui' },
+      'Giải thích kỹ hơn');
+    const aiLong = x.api.buildSendToAiQuestion(
+      { ...guideMsg, text: 'Hướng dẫn thao tác giả. '.repeat(400) }, 'Viết dễ hiểu hơn');
+    t('1.8.7 buildSendToAiQuestion chỉ tin đã chọn + yêu cầu, không lịch sử/route/câu hỏi kèm, tối đa ~950 ký tự',
+      aiQuestion.includes(guideText) && aiQuestion.includes('Giải thích kỹ hơn')
+      && !aiQuestion.includes('LICH-SU-GIA-KHONG-DUOC-GUI')
+      && !aiQuestion.includes('/route-gia-khong-duoc-gui')
+      && !aiQuestion.includes('CAU-HOI-GIA-KHONG-DUOC-GUI')
+      && aiQuestion.length <= 950 && aiLong.length <= 950,
+      [aiQuestion.length, aiLong.length]);
+    const baseMsg = { id: 'msg-gia', role: 'bot', text: 'Hướng dẫn thao tác giả.',
+      question: 'cách tiếp nhận khám bệnh', kind: 'guide', status: 'answered',
+      admin: false, hasPopup: false };
+    const blockCases = {
+      admin: { ...baseMsg, admin: true },
+      popup: { ...baseMsg, hasPopup: true },
+      error: { ...baseMsg, kind: 'error' },
+      blocked: { ...baseMsg, status: 'blocked' },
+      cauHinh: { ...baseMsg, question: 'cấu hình tham số hệ thống' },
+      lamSang: { ...baseMsg, question: 'bệnh nhân này bị gì, kê thuốc gì' },
+      nghiMaBenhNhan: { ...baseMsg, text: 'Mã bệnh nhân: BN12345678 (dữ liệu giả)' },
+      nghiBiMat: { ...baseMsg, text: 'mật khẩu của tôi là gia-lap-123' },
+      nghiCccd: { ...baseMsg, text: 'CCCD: 000000000000 (dữ liệu giả)' },
+    };
+    t('1.8.7 sendToAiBlockReason: tin thường qua, Admin/popup/error/blocked/cấu hình/lâm sàng/nghi nhạy cảm đều bị chặn',
+      x.api.sendToAiBlockReason(baseMsg) === ''
+      && Object.values(blockCases).every(m => x.api.sendToAiBlockReason(m).length > 0),
+      Object.fromEntries(Object.entries(blockCases).map(([k, m]) => [k, x.api.sendToAiBlockReason(m)])));
+
+    // -- Feedback UI: 6 loại, xem trước trước khi lưu, hàng chờ trên máy --
+    byClass(bubble, 'feedback-action').click();
+    let typeSelect = byClass(bubble, 'feedback-type');
+    t('1.8.7 Feedback đủ 6 loại đúng mã',
+      typeSelect.children.map(c => c.value).join(',')
+        === 'useful,wrong,incomplete,not-found,wrong-menu,other'
+      && typeSelect.children.every(c => c.textContent.length > 0),
+      typeSelect.children.map(c => c.value));
+    const saveBeforePreview = byClass(bubble, 'feedback-save');
+    const saveWasDisabled = saveBeforePreview.disabled === true;
+    saveBeforePreview.click(); await tick();
+    t('1.8.7 Feedback chưa xem trước: nút Lưu disabled, bấm cũng không ghi hàng chờ',
+      saveWasDisabled && !(x.state.store.hisFeedbackQueueV1 || []).length);
+    typeSelect.value = 'wrong-menu';
+    byClass(bubble, 'feedback-comment').value = 'Menu giả chưa đúng';
+    byClass(bubble, 'feedback-preview-button').click();
+    const preview = byClass(bubble, 'feedback-preview');
+    t('1.8.7 Feedback xem trước đúng nội dung sẽ lưu rồi mới mở nút Lưu',
+      preview.hidden === false && preview.textContent.includes('"feedback_type": "wrong-menu"')
+      && preview.textContent.includes('Menu giả chưa đúng')
+      && preview.textContent.includes('Cận lâm sàng & Module khác → Xét nghiệm')
+      && byClass(bubble, 'feedback-save').disabled === false,
+      preview.textContent.slice(0, 300));
+    byClass(bubble, 'feedback-save').click(); await tick();
+    let feedbackQueue = x.state.store.hisFeedbackQueueV1 || [];
+    t('1.8.7 Feedback lưu vào hisFeedbackQueueV1 trên máy, chưa cấu hình nên 0 fetch',
+      feedbackQueue.length === 1 && feedbackQueue[0].feedback_type === 'wrong-menu'
+      && feedbackQueue[0].addon_version === '1.8.7' && x.state.fetchCalls === 0
+      && /chỉ trên máy này/.test(byClass(bubble, 'chat-action-status').textContent),
+      feedbackQueue);
+    byClass(bubble, 'feedback-action').click();
+    typeSelect = byClass(bubble, 'feedback-type'); typeSelect.value = 'wrong-menu';
+    byClass(bubble, 'feedback-comment').value = 'Menu giả chưa đúng';
+    byClass(bubble, 'feedback-preview-button').click();
+    byClass(bubble, 'feedback-save').click(); await tick();
+    feedbackQueue = x.state.store.hisFeedbackQueueV1 || [];
+    t('1.8.7 Feedback trùng hệt qua UI không thêm dòng, báo đã có trong hàng chờ',
+      feedbackQueue.length === 1 && x.state.fetchCalls === 0
+      && /không tạo bản trùng/.test(byClass(bubble, 'chat-action-status').textContent),
+      [feedbackQueue.length, byClass(bubble, 'chat-action-status').textContent]);
+
+    // -- Popup / noActions --
+    const popupBubble = x.api.appendChat('His 4.0', 'Hướng dẫn theo popup lỗi giả đã che.',
+      { status: 'answered', kind: 'error', question: 'lỗi', hasPopup: true });
+    const noActionBubble = x.api.appendChat('His 4.0', 'Thông báo hệ thống giả.', { noActions: true });
+    t('1.8.7 popup (hasPopup) không có nút Gửi AI',
+      !byClass(popupBubble, 'send-ai-action'));
+    t('1.8.7 popup (hasPopup) không có nút Phản hồi không phù hợp',
+      !byClass(popupBubble, 'feedback-action'),
+      popupBubble.all().map(e => e.className).filter(Boolean));
+    t('1.8.7 noActions không có thao tác bong bóng nào (Copy/Reply/Gửi AI/Phản hồi)',
+      ['copy-action', 'reply-action', 'send-ai-action', 'feedback-action', 'chat-actions']
+        .every(c => !byClass(noActionBubble, c)));
+
+    // -- Theme Admin hổ phách-đỏ: chỉ sau xác thực --
+    x = load(); x.ctx.document.getElementById('chat-log'); x.api.renderAdminBadge();
+    t('1.8.7 trước xác thực/người thường: không admin-mode, thanh Admin ẩn',
+      !x.ctx.document.body.classList.contains('admin-mode') && x.els['admin-bar'].hidden === true);
+    x = load({ admin: true }); x.ctx.document.getElementById('chat-log'); x.api.renderAdminBadge();
+    t('1.8.7 Admin đã xác thực: admin-mode + thanh hiện + badge ADMIN đếm ngược MM:SS',
+      x.ctx.document.body.classList.contains('admin-mode') && x.els['admin-bar'].hidden === false
+      && /^ADMIN — phiên còn \d{2}:\d{2}$/.test(x.els['admin-badge-text'].textContent),
+      x.els['admin-badge-text'].textContent);
+    x.els['admin-lock'].click();
+    t('1.8.7 bấm Khóa Admin: mất admin-mode và ẩn thanh ngay',
+      x.state.admin === false && !x.ctx.document.body.classList.contains('admin-mode')
+      && x.els['admin-bar'].hidden === true);
+    x = load({ admin: true }); x.ctx.document.getElementById('chat-log'); x.api.renderAdminBadge();
+    const wasAdminMode = x.ctx.document.body.classList.contains('admin-mode');
+    x.state.admin = false; x.api.renderAdminBadge(); // mô phỏng phiên hết hạn
+    t('1.8.7 phiên Admin hết hạn mô phỏng: mất admin-mode, ẩn thanh, báo tự khóa',
+      wasAdminMode && !x.ctx.document.body.classList.contains('admin-mode')
+      && x.els['admin-bar'].hidden === true
+      && /hết hạn và tự khóa/.test(last(x).innerHTML));
+    t('1.8.7 CSS sidepanel có body.admin-mode hổ phách-đỏ và focus-visible (thường + Admin)',
+      html.includes('body.admin-mode{') && html.includes('body.admin-mode header')
+      && html.includes('body.admin-mode #admin-bar')
+      && /button:focus-visible/.test(html)
+      && html.includes('body.admin-mode button:focus-visible'));
   }
 
   console.log(`\n${pass} đạt, ${fails.length} fail${fails.length ? ': ' + fails.join(' | ') : ''}`);

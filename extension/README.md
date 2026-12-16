@@ -183,7 +183,7 @@ Rà 88 ý định, 534 mục kho dự phòng, 48 mục chọn lọc/chỉ dẫn 
 - Từ v1.3.6, `UPDATE_MANIFEST_URL` trỏ tới `version.json` của kho GitHub công khai; người dùng vẫn có thể dán link HTTPS khác trong Cấu hình > Cập nhật addon để ghi đè.
 - File mẫu `version.example.json` gồm `version`, `zipUrl`, `notes`, `publishedAt`, `sha256` tùy chọn. ZIP và JSON phải là HTTPS.
 - Khi đã cấu hình, mở panel chỉ kiểm tra tối đa 1 lần/24 giờ; có nút Kiểm tra ngay. Chỉ GET JSON, không gửi dữ liệu người dùng/bệnh nhân. Quyền đọc được xin riêng cho đúng origin đã cấu hình qua optional host permission.
-- Có bản mới thì hiện banner, ghi chú dạng chữ thuần, nút Tải ZIP và Để sau. Người dùng giải nén ghi đè đúng thư mục cũ rồi bấm Reload trong `chrome://extensions`; Chrome ngoài Web Store không tự cài bản mới.
+- (Lịch sử v1.3.3; từ 1.8.6-test bỏ banner/Để sau: chỉ một dòng chú ý nhỏ dưới tiêu đề chat, bấm Tải về mới mở hộp giới thiệu `highlights` với Tải/Hủy; mạng tự động 1 lần/24 giờ + cache bản mới đã biết.) Có bản mới thì hiện banner, ghi chú dạng chữ thuần, nút Tải ZIP và Để sau. Người dùng giải nén ghi đè đúng thư mục cũ rồi bấm Reload trong `chrome://extensions`; Chrome ngoài Web Store không tự cài bản mới.
 - ZIP kho có thư mục `extension/`; khi cập nhật chỉ ghi đè nội dung thư mục này vào thư mục addon cũ.
 
 ## Mới ở v1.3.2 — menu cha và menu con trùng tên

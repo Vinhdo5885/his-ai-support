@@ -11,14 +11,37 @@
 // cảm không bao giờ được gửi đồng bộ: chỉ xuất file hoặc xóa để Admin xử
 // lý tay. Không tự xóa theo thời hạn; tối đa 200 mục, đầy thì không thêm
 // mục mới và giao diện báo đầy, không xóa âm thầm mục chưa gửi.
+//
+// Phản hồi người dùng (feedback, 1.8.7-test) nằm ở hàng chờ RIÊNG trên máy
+// này (tối đa 50), qua đúng bộ che/cổng nhạy cảm ở trên và dùng chung cấu
+// hình relay. Cấu hình và gửi ra ngoài vẫn chỉ trong phiên Admin như câu
+// chưa trả lời — không mở endpoint/mã đồng bộ cho mọi máy. Relay chưa triển
+// khai nên chưa cấu hình thì không gọi mạng; phản hồi nghi nhạy cảm chỉ ở
+// lại trên máy. Phản hồi không bao giờ tự thành tri thức.
 (function () {
   'use strict';
 
   const QUEUE_KEY = 'hisUnansweredQueueV1';
   const RELAY_KEY = 'hisUnansweredRelayV1';
+  const FEEDBACK_KEY = 'hisFeedbackQueueV1';
   const MAX_ITEMS = 200;
   const MAX_QUESTION = 500;
   const MAX_BATCH = 50;
+  const MAX_FEEDBACK = 50;
+  const MAX_FEEDBACK_BATCH = 20;
+  const MAX_FEEDBACK_ANSWER = 2000;
+  const MAX_FEEDBACK_COMMENT = 1000;
+  // Relay chặn body 64 KB; lô phản hồi dừng sớm hơn để 20 mục dài không
+  // kẹt hàng chờ vì lỗi 413 (mục còn lại đi lô sau).
+  const MAX_FEEDBACK_BODY_BYTES = 60 * 1024;
+  const FEEDBACK_TYPES = [
+    { id: 'useful', label: 'Hữu ích' },
+    { id: 'wrong', label: 'Sai' },
+    { id: 'incomplete', label: 'Chưa đầy đủ' },
+    { id: 'not-found', label: 'Không tìm thấy nội dung' },
+    { id: 'wrong-menu', label: 'Gợi ý menu không đúng' },
+    { id: 'other', label: 'Khác' },
+  ];
 
   const cleanText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
   const noAccentText = (value) => cleanText(value).toLocaleLowerCase('vi-VN')
@@ -122,10 +145,12 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return [h2 >>> 0, h1 >>> 0];
   }
-  function stableId(kind, scrubbedQuestion) {
-    const input = `${kind}\n${normalizeForDedup(scrubbedQuestion)}`;
+  function stableHash(input) {
     return [...cyrb53(input, 0), ...cyrb53(input, 0x9e3779b9)]
       .map((n) => n.toString(16).padStart(8, '0')).join('');
+  }
+  function stableId(kind, scrubbedQuestion) {
+    return stableHash(`${kind}\n${normalizeForDedup(scrubbedQuestion)}`);
   }
 
   function buildItem({ question, kind, menu, field, msgCode, appVersion, now }) {
@@ -186,6 +211,110 @@
           lastAt: item.lastAt, count: item.count || 1,
         })),
     };
+  }
+
+  // ---- Phản hồi người dùng ----
+  // Câu/đáp án/mô tả (và menu/tham chiếu) đều qua scrubQuestion trước khi
+  // lưu; bản chưa che không bao giờ vào hàng chờ. Bí mật/xác thực bị chặn
+  // hẳn (kể cả chỉ nhắc "mật khẩu" — cùng cổng hasSecret của hàng chờ câu
+  // chưa trả lời). Nghi nhạy cảm ở bất cứ trường nào thì bản ghi là
+  // 'suspect' và không vào payload gửi ngoài. feedback_id ổn định từ loại +
+  // câu/đáp án/mô tả ĐÃ CHE (không dấu, có ranh giới trường) nên bấm lại
+  // cùng phản hồi hoặc gửi lại sau lỗi mạng không sinh dòng trùng;
+  // request_id chính là feedback_id.
+  function buildFeedbackRecord({
+    type, question, answer, comment, relatedMenu, knowledgeReference, appVersion, now,
+  } = {}) {
+    if (!FEEDBACK_TYPES.some((entry) => entry.id === type)) {
+      return { ok: false, reason: 'invalid-type' };
+    }
+    const raw = {
+      question: String(question ?? ''),
+      answer: String(answer ?? ''),
+      comment: String(comment ?? ''),
+      menu: Array.isArray(relatedMenu)
+        ? relatedMenu.filter(Boolean).join(' > ')
+        : String(relatedMenu ?? ''),
+      reference: String(knowledgeReference ?? ''),
+    };
+    if (Object.values(raw).some((value) => hasSecret(value))) {
+      return { ok: false, reason: 'secret' };
+    }
+    const scrubbed = Object.fromEntries(
+      Object.entries(raw).map(([key, value]) => [key, scrubQuestion(value)]));
+    const userQuestion = scrubbed.question.text.slice(0, MAX_QUESTION);
+    if (!userQuestion) return { ok: false, reason: 'empty-question' };
+    const aiAnswer = scrubbed.answer.text.slice(0, MAX_FEEDBACK_ANSWER);
+    const userComment = scrubbed.comment.text.slice(0, MAX_FEEDBACK_COMMENT);
+    const suspect = Object.entries(raw).some(([key, value]) =>
+      scrubbed[key].found.length > 0 || suspectSignals(value).length > 0);
+    const feedbackId = stableHash(['feedback', type,
+      normalizeForDedup(userQuestion), normalizeForDedup(aiAnswer),
+      normalizeForDedup(userComment)].join('\n'));
+    return {
+      ok: true,
+      record: {
+        feedback_id: feedbackId,
+        request_id: feedbackId,
+        created_at: new Date(now ?? Date.now()).toISOString(),
+        addon_version: String(appVersion || ''),
+        feedback_type: type,
+        user_question: userQuestion,
+        ai_answer: aiAnswer,
+        user_comment: userComment,
+        related_menu: scrubbed.menu.text.slice(0, 200),
+        knowledge_reference: scrubbed.reference.text.slice(0, 120),
+        processing_status: 'NEW',
+        admin_note: '',
+        resolution: '',
+        status: suspect ? 'suspect' : 'pending',
+      },
+    };
+  }
+
+  // Chỉ giữ đúng trường của hợp đồng khi đọc lại từ storage; trạng thái xử
+  // lý của hàng chờ trên máy luôn là NEW, ghi chú/kết quả Admin không nằm ở
+  // addon. Nghi nhạy cảm chỉ giữ nguyên, không tự hạ xuống.
+  function sanitizeFeedback(value) {
+    if (!Array.isArray(value)) return [];
+    return value.filter((record) => record
+      && typeof record.feedback_id === 'string' && record.feedback_id
+      && typeof record.user_question === 'string' && record.user_question.trim()
+      && FEEDBACK_TYPES.some((entry) => entry.id === record.feedback_type))
+      .slice(0, MAX_FEEDBACK).map((record) => ({
+        feedback_id: record.feedback_id,
+        request_id: record.feedback_id,
+        created_at: String(record.created_at || ''),
+        addon_version: String(record.addon_version || ''),
+        feedback_type: record.feedback_type,
+        user_question: record.user_question.slice(0, MAX_QUESTION),
+        ai_answer: String(record.ai_answer || '').slice(0, MAX_FEEDBACK_ANSWER),
+        user_comment: String(record.user_comment || '').slice(0, MAX_FEEDBACK_COMMENT),
+        related_menu: String(record.related_menu || '').slice(0, 200),
+        knowledge_reference: String(record.knowledge_reference || '').slice(0, 120),
+        processing_status: 'NEW',
+        admin_note: '',
+        resolution: '',
+        status: record.status === 'suspect' ? 'suspect' : 'pending',
+      }));
+  }
+
+  // Hợp đồng với relay: phản hồi nghi nhạy cảm luôn bị loại, trường status
+  // nội bộ không gửi, tối đa 20 mục và dừng trước giới hạn body của relay
+  // (luôn gửi được ít nhất mục đầu tiên).
+  function buildFeedbackPayload(records) {
+    const byteLength = (text) => (typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(text).length : text.length);
+    const feedback = [];
+    for (const record of records.filter((entry) => entry.status === 'pending')) {
+      if (feedback.length >= MAX_FEEDBACK_BATCH) break;
+      const { status, ...item } = record;
+      if (feedback.length
+        && byteLength(JSON.stringify({ version: 1, feedback: [...feedback, item] }))
+          > MAX_FEEDBACK_BODY_BYTES) break;
+      feedback.push(item);
+    }
+    return { version: 1, feedback };
   }
 
   function toMarkdown(items) {
@@ -275,6 +404,13 @@
     };
     const list = async () => sanitizeItems(await storage.get(QUEUE_KEY));
     const saveItems = (items) => storage.set(QUEUE_KEY, items);
+    const listFeedback = async () => sanitizeFeedback(await storage.get(FEEDBACK_KEY));
+    const saveFeedback = (records) => storage.set(FEEDBACK_KEY, records);
+    // Không bao giờ trả mã đồng bộ ra ngoài.
+    const configStatus = async () => {
+      const config = await readConfig();
+      return config ? { configured: true, url: config.url } : { configured: false, url: '' };
+    };
     const readConfig = async () => {
       const config = await storage.get(RELAY_KEY);
       return config && config.url && config.syncCode ? config : null;
@@ -351,16 +487,89 @@
       return { ok: true, removed: [...remove], accepted: data.accepted, existing: data.existing, rejected };
     }
 
+    // Hàng chờ phản hồi: trùng feedback_id không thêm dòng (kể cả khi đã
+    // đầy), đầy 50 thì báo đầy, không xóa âm thầm mục chưa gửi.
+    async function enqueueFeedback(record) {
+      const clean = sanitizeFeedback([record])[0];
+      if (!clean) return { ok: false, reason: 'invalid', duplicate: false, full: false };
+      return locked(async () => {
+        const records = await listFeedback();
+        const existing = records.find((entry) => entry.feedback_id === clean.feedback_id);
+        if (existing) return { ok: true, duplicate: true, full: false, record: existing };
+        if (records.length >= MAX_FEEDBACK) {
+          return { ok: false, reason: 'full', duplicate: false, full: true, record: null };
+        }
+        await saveFeedback([...records, clean]);
+        if (deps.onChange) deps.onChange();
+        return { ok: true, duplicate: false, full: false, record: clean };
+      });
+    }
+
+    // Gửi phản hồi qua ĐÚNG cấu hình relay sẵn có, và giữ quy tắc hiện tại:
+    // cấu hình/gửi chỉ trong phiên Admin (relay chỉ biết mã đồng bộ, nên mở
+    // gửi cho mọi máy là phát mã đó cho mọi máy). Chưa cấu hình thì không
+    // gọi mạng. Chỉ mục pending, sau xem trước + xác nhận; payload đã xem
+    // trước được truyền lại nguyên vẹn nếu giao diện có. Lỗi mạng/HTTP/phản
+    // hồi hỏng giữ nguyên hàng chờ; thành công chỉ xóa accepted/existing,
+    // mục bị từ chối ở lại. Gửi lại cùng feedback_id: relay trả existing.
+    async function sendFeedback({ confirmed, payload } = {}) {
+      const config = await readConfig();
+      if (!config) return { ok: false, reason: 'not-configured' };
+      if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
+      const records = await listFeedback();
+      const body = payload || buildFeedbackPayload(records);
+      if (!Array.isArray(body.feedback) || !body.feedback.length) {
+        return { ok: false, reason: 'nothing-to-send' };
+      }
+      if (!confirmed) return { ok: false, reason: 'not-confirmed' };
+      const pending = new Set(records.filter((record) => record.status === 'pending')
+        .map((record) => record.feedback_id));
+      if (!body.feedback.every((item) => pending.has(item.feedback_id))) {
+        return { ok: false, reason: 'queue-changed' };
+      }
+      let response;
+      try {
+        response = await fetchFn(config.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.syncCode}` },
+          body: JSON.stringify(body),
+        });
+      } catch (error) { return { ok: false, reason: 'network' }; }
+      if (response.status !== 200) return { ok: false, reason: 'http', status: response.status };
+      let data = null;
+      try { data = await response.json(); } catch (error) { data = null; }
+      if (!data || !Array.isArray(data.accepted) || !Array.isArray(data.existing)) {
+        return { ok: false, reason: 'bad-response' };
+      }
+      const sent = new Set(body.feedback.map((item) => item.feedback_id));
+      const remove = new Set([...data.accepted, ...data.existing].filter((id) => sent.has(id)));
+      const rejected = Array.isArray(data.rejected) ? data.rejected : [];
+      await locked(async () => saveFeedback(
+        (await listFeedback()).filter((record) => !remove.has(record.feedback_id))));
+      if (deps.onChange) deps.onChange();
+      return { ok: true, removed: [...remove], accepted: data.accepted, existing: data.existing, rejected };
+    }
+
     return {
       MAX_ITEMS, MAX_QUESTION, MAX_BATCH, QUEUE_KEY, RELAY_KEY,
+      FEEDBACK_TYPES, FEEDBACK_KEY, MAX_FEEDBACK, MAX_FEEDBACK_BATCH,
+      buildFeedbackPayload, enqueueFeedback, listFeedback, sendFeedback,
+      buildFeedback: (input = {}) => buildFeedbackRecord({
+        ...input,
+        appVersion: input.appVersion ?? appVersion(),
+        now: input.now ?? now(),
+      }),
+      removeFeedback: (id) => locked(async () => {
+        const records = await listFeedback();
+        const kept = records.filter((record) => record.feedback_id !== id);
+        await saveFeedback(kept);
+        return { ok: true, removed: kept.length !== records.length };
+      }),
+      previewFeedback: async () => buildFeedbackPayload(await listFeedback()),
+      feedbackConfigStatus: configStatus,
       scrubQuestion, suspectSignals, hasSecret, isSpecificQuestion, isRecordableQuestion,
       stableId, buildItem, enqueue, buildPayload, toMarkdown, toJson,
-      list, recordIfMiss, saveConfig, sendBatch,
-      // Không bao giờ trả mã đồng bộ ra ngoài.
-      configStatus: async () => {
-        const config = await readConfig();
-        return config ? { configured: true, url: config.url } : { configured: false, url: '' };
-      },
+      list, recordIfMiss, saveConfig, sendBatch, configStatus,
       deleteConfig: async () => {
         if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
         await storage.remove(RELAY_KEY);

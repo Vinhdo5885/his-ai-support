@@ -1,11 +1,24 @@
 'use strict';
 (function () {
+  // Thông báo bản mới (1.8.6-test): gọi mạng tự động tối đa 1 lần/24 giờ,
+  // nhưng kết quả bản mới đã biết được cache trong chrome.storage.local để
+  // dòng chú ý hiện ngay khi mở panel dù chưa tới hạn kiểm tra lại.
+  // Có bản mới hơn thì CHỈ hiện một dòng nhỏ dưới tiêu đề chat; bấm
+  // "Tải về" mới mở hộp giới thiệu (highlights, hoặc câu dự phòng) với
+  // nút Tải / Hủy. Notes kỹ thuật trong version.json không hiện cho
+  // người dùng thường. Không còn cơ chế "Để sau"/bỏ qua chặn thông báo.
   const DAY_MS = 24 * 60 * 60 * 1000;
   const KEYS = {
     url: 'hisUpdateManifestUrl',
     lastCheck: 'hisUpdateLastCheckAt',
-    skipped: 'hisUpdateSkippedVersion'
+    cache: 'hisUpdateKnownVersion',
+    // Khóa cũ của cơ chế "Để sau" (trước 1.8.6): chỉ còn để dọn, không đọc.
+    skippedLegacy: 'hisUpdateSkippedVersion'
   };
+  const MAX_HIGHLIGHTS = 6;
+  const MAX_HIGHLIGHT_CHARS = 160;
+  const FALLBACK_HIGHLIGHT = 'Bản cập nhật mới tối ưu trải nghiệm.';
+  let shownInfo = null;
 
   function parseSemver(value) {
     if (typeof value !== 'string') return null;
@@ -48,6 +61,20 @@
       .replace(/\s+/g, ' ').trim().slice(0, max);
   }
 
+  // Tính năng nổi bật cho người dùng thường: mảng chuỗi ngắn, bỏ thẻ HTML,
+  // giới hạn số mục/độ dài; khi hiện luôn dùng textContent, không innerHTML.
+  function cleanHighlights(value) {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    for (const item of value) {
+      if (typeof item !== 'string') continue;
+      const text = cleanText(item.replace(/<[^>]*>/g, ' '), MAX_HIGHLIGHT_CHARS);
+      if (text && !out.includes(text)) out.push(text);
+      if (out.length >= MAX_HIGHLIGHTS) break;
+    }
+    return out;
+  }
+
   function validateManifest(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('File version.json không đúng định dạng.');
     if (!parseSemver(data.version)) throw new Error('Số phiên bản trong version.json không đúng dạng 1.2.3.');
@@ -64,9 +91,20 @@
     return {
       version: String(data.version).trim(),
       zipUrl: zip.href,
+      highlights: cleanHighlights(data.highlights),
       notes: cleanText(data.notes, 500),
       publishedAt,
       sha256
+    };
+  }
+
+  // Cache chỉ giữ đúng phần cần để hiện lại dòng chú ý + hộp giới thiệu.
+  function cacheOf(info) {
+    return {
+      version: info.version,
+      zipUrl: info.zipUrl,
+      highlights: info.highlights || [],
+      publishedAt: info.publishedAt || ''
     };
   }
 
@@ -76,8 +114,16 @@
   function storageSet(values) {
     return new Promise((resolve) => chrome.storage.local.set(values, resolve));
   }
+  function storageRemove(key) {
+    return new Promise((resolve) => {
+      try {
+        const p = chrome.storage.local.remove(key, resolve);
+        if (p && typeof p.then === 'function') p.then(resolve, resolve);
+      } catch (_) { resolve(); }
+    });
+  }
   function currentVersion() {
-    try { return chrome.runtime.getManifest().version; } catch (_) { return '1.8.5'; }
+    try { return chrome.runtime.getManifest().version; } catch (_) { return '1.8.6'; }
   }
   function configuredUrl(stored) {
     const fallback = typeof window !== 'undefined' ? window.UPDATE_MANIFEST_URL : '';
@@ -95,12 +141,15 @@
 
   function els() {
     return {
-      banner: document.getElementById('update-banner'),
-      title: document.getElementById('update-title'),
-      notes: document.getElementById('update-notes'),
-      meta: document.getElementById('update-meta'),
+      notice: document.getElementById('update-notice'),
+      noticeText: document.getElementById('update-notice-text'),
+      open: document.getElementById('update-open'),
+      dialog: document.getElementById('update-dialog'),
+      dialogTitle: document.getElementById('update-dialog-title'),
+      highlights: document.getElementById('update-highlights'),
+      highlightsFallback: document.getElementById('update-highlights-fallback'),
       download: document.getElementById('update-download'),
-      later: document.getElementById('update-later'),
+      cancel: document.getElementById('update-cancel'),
       input: document.getElementById('update-url'),
       save: document.getElementById('update-save'),
       check: document.getElementById('update-check-now'),
@@ -110,43 +159,122 @@
   }
   function setStatus(text) { const e = els(); if (e.status) e.status.textContent = text; }
 
-  function showBanner(info) {
-    const e = els();
-    if (!e.banner) return;
-    e.title.textContent = 'Có bản mới v' + info.version;
-    e.notes.textContent = info.notes || 'Bản cập nhật mới đã sẵn sàng.';
-    const parts = [];
-    if (info.publishedAt) parts.push('Phát hành ' + new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(info.publishedAt)));
-    if (info.sha256) parts.push('SHA-256: ' + info.sha256);
-    e.meta.textContent = parts.join(' · ');
-    e.meta.hidden = !parts.length;
-    e.download.href = info.zipUrl;
-    e.banner.dataset.version = info.version;
-    e.banner.hidden = false;
+  function openDialog(dialog) {
+    if (!dialog || dialog.open) return;
+    if (typeof dialog.showModal === 'function') {
+      try { dialog.showModal(); return; } catch (_) { /* dự phòng bên dưới */ }
+    }
+    dialog.open = true;
   }
-  function hideBanner() { const e = els(); if (e.banner) e.banner.hidden = true; }
+  function closeDialog(dialog) {
+    if (!dialog) return;
+    if (typeof dialog.close === 'function' && dialog.open) {
+      try { dialog.close(); return; } catch (_) { /* dự phòng bên dưới */ }
+    }
+    dialog.open = false;
+  }
+
+  function bindNoticeEvents() {
+    const e = els();
+    if (e.open && !e.open.dataset.updateBound) {
+      e.open.dataset.updateBound = '1';
+      e.open.addEventListener('click', () => { if (shownInfo) showUpdateDialog(shownInfo); });
+    }
+    if (e.cancel && !e.cancel.dataset.updateBound) {
+      e.cancel.dataset.updateBound = '1';
+      // Hủy chỉ đóng hộp giới thiệu; dòng chú ý nhỏ vẫn còn.
+      e.cancel.addEventListener('click', () => closeDialog(els().dialog));
+    }
+  }
+
+  // Một phần tử dòng chú ý duy nhất trong HTML, cập nhật tại chỗ nên gọi
+  // nhiều lần không trùng dòng. Nhận info (đã validate hoặc chưa đều được
+  // kiểm tra lại); bằng/cũ hơn bản đang dùng thì không hiện.
+  function showUpdateNotice(info) {
+    let clean;
+    try { clean = validateManifest(info); } catch (_) { return false; }
+    if (compareSemver(clean.version, currentVersion()) <= 0) { hideUpdateNotice(); return false; }
+    const e = els();
+    if (!e.notice || !e.noticeText) return false;
+    shownInfo = clean;
+    bindNoticeEvents();
+    e.noticeText.textContent = 'Đã có phiên bản tối ưu mới ' + clean.version;
+    if (e.open) e.open.setAttribute('aria-label', 'Tải về phiên bản mới ' + clean.version);
+    e.notice.hidden = false;
+    return true;
+  }
+
+  function hideUpdateNotice() {
+    shownInfo = null;
+    const e = els();
+    if (e.notice) e.notice.hidden = true;
+    closeDialog(e.dialog);
+  }
+
+  function showUpdateDialog(info) {
+    const e = els();
+    if (!e.dialog) return false;
+    bindNoticeEvents();
+    e.dialogTitle.textContent = 'Giới thiệu phiên bản mới ' + info.version;
+    const items = (info.highlights || []).map((text) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    });
+    e.highlights.replaceChildren(...items);
+    e.highlights.hidden = !items.length;
+    e.highlightsFallback.textContent = FALLBACK_HIGHLIGHT;
+    e.highlightsFallback.hidden = !!items.length;
+    // Chỉ hộp này mới nhận link tải, và chỉ zipUrl HTTPS đã kiểm tra.
+    e.download.href = info.zipUrl;
+    e.download.setAttribute('target', '_blank');
+    e.download.setAttribute('rel', 'noopener noreferrer');
+    e.download.setAttribute('aria-label', 'Tải phiên bản mới ' + info.version);
+    openDialog(e.dialog);
+    return true;
+  }
+
+  // Cache còn mới hơn bản đang dùng thì hiện ngay; cache hỏng/bằng/cũ hơn
+  // thì dọn và không hiện. Trả info đang hiện (nếu có).
+  async function showCached(cached) {
+    if (!cached) return null;
+    let info = null;
+    try { info = validateManifest(cached); } catch (_) { info = null; }
+    if (!info || compareSemver(info.version, currentVersion()) <= 0) {
+      await storageRemove(KEYS.cache);
+      hideUpdateNotice();
+      return null;
+    }
+    return showUpdateNotice(info) ? info : null;
+  }
 
   async function checkForUpdate(options) {
     const manual = !!(options && options.manual);
     const now = options && Number.isFinite(options.now) ? options.now : Date.now();
-    const stored = await storageGet([KEYS.url, KEYS.lastCheck, KEYS.skipped]);
+    const stored = await storageGet([KEYS.url, KEYS.lastCheck, KEYS.cache, KEYS.skippedLegacy]);
+    if (stored[KEYS.skippedLegacy]) await storageRemove(KEYS.skippedLegacy);
     const rawUrl = configuredUrl(stored[KEYS.url]);
     if (!rawUrl) {
-      hideBanner();
+      await storageRemove(KEYS.cache);
+      hideUpdateNotice();
       setStatus('Chưa cấu hình link cập nhật. Addon không gọi mạng để kiểm tra bản mới.');
       return { state: 'unconfigured' };
     }
+    // Hiện ngay bản mới đã biết từ cache trước khi xét hạn 24 giờ/mạng.
+    const cached = await showCached(stored[KEYS.cache]);
     const url = httpsUrl(rawUrl);
     if (!url) {
       if (manual) setStatus('Link version.json không hợp lệ. Hãy dán link HTTPS đầy đủ rồi lưu lại.');
-      return { state: 'invalid-url' };
+      return { state: 'invalid-url', info: cached || undefined };
     }
-    if (!manual && Number(stored[KEYS.lastCheck] || 0) > now - DAY_MS) return { state: 'throttled' };
+    if (!manual && Number(stored[KEYS.lastCheck] || 0) > now - DAY_MS) {
+      return { state: 'throttled', info: cached || undefined };
+    }
 
     const permitted = manual ? await requestOrigin(url) : await hasOrigin(url);
     if (!permitted) {
       if (manual) setStatus('Chưa được cấp quyền đọc ' + url.origin + '. Hãy bấm Kiểm tra ngay và chọn Cho phép.');
-      return { state: 'no-permission' };
+      return { state: 'no-permission', info: cached || undefined };
     }
 
     await storageSet({ [KEYS.lastCheck]: now });
@@ -157,24 +285,20 @@
       });
       if (!response.ok) throw new Error('Máy chủ cập nhật trả lỗi ' + response.status + '. Kiểm tra lại link version.json.');
       const info = validateManifest(await response.json());
-      const cmp = compareSemver(info.version, currentVersion());
-      if (cmp <= 0) {
-        hideBanner();
+      if (compareSemver(info.version, currentVersion()) <= 0) {
+        await storageRemove(KEYS.cache);
+        hideUpdateNotice();
         setStatus('Bạn đang dùng bản mới nhất v' + currentVersion() + '.');
         return { state: 'current', info };
       }
-      const skipped = stored[KEYS.skipped];
-      if (!manual && skipped && compareSemver(info.version, skipped) <= 0) {
-        hideBanner();
-        setStatus('Đã bỏ qua bản v' + skipped + '. Bấm Kiểm tra ngay nếu muốn xem lại.');
-        return { state: 'skipped', info };
-      }
-      showBanner(info);
-      setStatus('Có bản mới v' + info.version + '. Tải ZIP, giải nén ghi đè đúng thư mục cũ rồi bấm Reload trong chrome://extensions.');
+      await storageSet({ [KEYS.cache]: cacheOf(info) });
+      showUpdateNotice(info);
+      setStatus('Đã có phiên bản tối ưu mới ' + info.version + '. Bấm Tải về ở dòng thông báo trên đầu khung chat để xem giới thiệu.');
       return { state: 'available', info };
     } catch (error) {
+      // Lỗi mạng giữ nguyên dòng chú ý từ cache (nếu có).
       if (manual) setStatus('Không kiểm tra được bản mới: ' + cleanText(error && error.message ? error.message : 'lỗi mạng', 240) + ' Hãy kiểm tra mạng và link version.json.');
-      return { state: 'error', error };
+      return { state: 'error', error, info: cached || undefined };
     }
   }
 
@@ -183,7 +307,8 @@
     const raw = e.input.value.trim();
     if (!raw) {
       await storageSet({ [KEYS.url]: '' });
-      hideBanner();
+      await storageRemove(KEYS.cache);
+      hideUpdateNotice();
       setStatus('Chưa cấu hình link cập nhật. Addon không gọi mạng để kiểm tra bản mới.');
       return { state: 'unconfigured' };
     }
@@ -198,6 +323,8 @@
       return { state: 'no-permission' };
     }
     await storageSet({ [KEYS.url]: url.href, [KEYS.lastCheck]: 0 });
+    await storageRemove(KEYS.cache);
+    hideUpdateNotice();
     e.input.value = url.href;
     setStatus('Đã lưu link cập nhật. Đang kiểm tra…');
     return checkForUpdate({ manual: true });
@@ -205,25 +332,24 @@
 
   async function init() {
     const e = els();
-    if (!e.banner || !e.input) return;
+    if (!e.notice || !e.input) return;
     if (e.current) e.current.textContent = 'Bản đang dùng: v' + currentVersion() + '.';
     const stored = await storageGet([KEYS.url]);
     e.input.value = configuredUrl(stored[KEYS.url]);
+    bindNoticeEvents();
     e.save.addEventListener('click', () => { saveUrl(); });
     e.check.addEventListener('click', async () => {
       e.check.disabled = true;
       try { await checkForUpdate({ manual: true }); } finally { e.check.disabled = false; }
     });
-    e.later.addEventListener('click', async () => {
-      const version = e.banner.dataset.version;
-      if (version) await storageSet({ [KEYS.skipped]: version });
-      hideBanner();
-      setStatus(version ? 'Đã bỏ qua bản v' + version + '. Bấm Kiểm tra ngay nếu muốn xem lại.' : '');
-    });
     await checkForUpdate({ manual: false });
   }
 
-  const api = { KEYS, DAY_MS, parseSemver, compareSemver, httpsUrl, validateManifest, checkForUpdate, saveUrl, init };
+  const api = {
+    KEYS, DAY_MS, FALLBACK_HIGHLIGHT, parseSemver, compareSemver, httpsUrl,
+    validateManifest, showUpdateNotice, hideUpdateNotice, showUpdateDialog,
+    checkForUpdate, saveUrl, init
+  };
   if (typeof window !== 'undefined') window.HIS_UPDATE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document !== 'undefined' && !(typeof window !== 'undefined' && window.__HIS_UPDATE_TEST__)) {

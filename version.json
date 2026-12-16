@@ -1,6 +1,11 @@
 {
-  "version": "1.8.5",
+  "version": "1.8.7",
   "zipUrl": "https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip",
-  "notes": "Ban test 1.8.5-test: logo HIS CHAT moi + script khoi phuc PNG sau khi clone (node scripts/tao-logo-png.js), hanh vi nhu 1.8.4. Chua nghiem thu HIS that, khong phai production.",
-  "publishedAt": "2026-12-16T12:16:00+07:00"
+  "highlights": [
+    "Câu chưa rõ được gợi ý tối đa 5 menu thật trong bản đồ để bấm chọn, không tự đoán menu không có.",
+    "Mỗi bong bóng chat có Sao chép, Trả lời, Gửi AI tin đã chọn và Phản hồi câu trả lời.",
+    "Phiên Admin đã xác thực đổi màu hổ phách-đỏ kèm chữ ADMIN và đồng hồ đếm ngược."
+  ],
+  "notes": "Ban test 1.8.7-test local: Smart Menu cuc bo toi da 5 menu that, thao tac mot bong bong, hang cho Feedback tren may (Sheets/relay chua noi that), theme Admin sau xac thuc. main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js sau khi tai). Chua nghiem thu HIS that/AI that, khong phai production.",
+  "publishedAt": "2026-12-16T13:11:00+07:00"
 }

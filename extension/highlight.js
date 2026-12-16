@@ -3,8 +3,8 @@
 // (only when the user explicitly selects it) clicks navigation items
 // only. It never reads form values, cookies, passwords or tokens.
 (() => {
-  if (window.__hisChatbotHighlightInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotHighlightInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotHighlightInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotHighlightInstalled = '1.8.6-test-connect';
 
   const STYLE_ID = 'his-chatbot-highlight-style';
   const BADGE_ID = 'his-chatbot-highlight-badge';
@@ -573,8 +573,8 @@
 // allowlist, scrubs obvious identifiers, and forwards the text to the
 // Side Panel locally. It never calls AI or stores popup text.
 (() => {
-  if (window.__hisChatbotPopupWatcherInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotPopupWatcherInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotPopupWatcherInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotPopupWatcherInstalled = '1.8.6-test-connect';
 
   let enabled = false;
   let observer = null;
@@ -679,8 +679,8 @@
 // (same sidepanel.html in an iframe) over the page. Side Panel via
 // the toolbar icon keeps working as before.
 (() => {
-  if (window.__hisChatbotBubbleInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotBubbleInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotBubbleInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotBubbleInstalled = '1.8.6-test-connect';
 
   function install() {
     if (!document.body || document.getElementById('his-chatbot-bubble')) return;
@@ -771,8 +771,8 @@
 // read. If no allowlisted icon is found the result says unverified
 // instead of inventing numbers.
 (() => {
-  if (window.__hisChatbotScreenIntelInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotScreenIntelInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotScreenIntelInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotScreenIntelInstalled = '1.8.6-test-connect';
   const isVisibleEl = (el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -883,8 +883,8 @@
 // Lists visible field labels (with required markers) and button labels
 // so the chatbox can guide data entry on the current form.
 (() => {
-  if (window.__hisChatbotFormScanInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotFormScanInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotFormScanInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotFormScanInstalled = '1.8.6-test-connect';
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -949,8 +949,8 @@
 // caret position. Never reads form values, table rows, cookies, storage
 // or tokens.
 (() => {
-  if (window.__hisChatbotErrorContextInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotErrorContextInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotErrorContextInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotErrorContextInstalled = '1.8.6-test-connect';
   const visible = (el) => {
     const r = el.getBoundingClientRect(); const st = window.getComputedStyle(el);
     return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
@@ -1045,8 +1045,8 @@
 // only checks emptiness locally: values are never stored, returned or
 // sent; password/hidden and other non-entry types are skipped.
 (() => {
-  if (window.__hisChatbotFormHighlightInstalled === '1.8.5-test-connect') return;
-  window.__hisChatbotFormHighlightInstalled = '1.8.5-test-connect';
+  if (window.__hisChatbotFormHighlightInstalled === '1.8.6-test-connect') return;
+  window.__hisChatbotFormHighlightInstalled = '1.8.6-test-connect';
   const style = document.createElement('style');
   style.textContent = `.his-form-highlight{outline:3px solid #f5c400!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(245,196,0,.35)!important;background:rgba(255,235,150,.35)!important;border-radius:6px!important}
   .his-form-next{outline:3px solid #f5c400!important;outline-offset:0!important;box-shadow:0 0 0 4px rgba(245,196,0,.35)!important;border-radius:6px!important}`;

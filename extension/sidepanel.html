@@ -90,11 +90,17 @@
   .privacy{font-size:12px;color:var(--muted)}
   .privacy li{margin:2px 0}
 
-  #update-banner{flex:0 0 auto;margin:10px 10px 0;padding:10px 12px;background:#EAF2FA;border:1px solid #B9D2EC;border-radius:var(--radius);box-shadow:var(--shadow)}
-  #update-banner[hidden]{display:none}
-  #update-banner h2{font-size:14px;margin:0;color:var(--navy);text-wrap:balance}
-  #update-banner p{margin:4px 0;overflow-wrap:anywhere}
-  #update-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  #update-notice{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 12px;background:#EAF2FA;border-bottom:1px solid #B9D2EC;color:var(--navy);font-size:13px;font-weight:600}
+  #update-notice[hidden]{display:none}
+  #update-notice-text{flex:1;min-width:0;overflow-wrap:anywhere}
+  #update-open{background:var(--blue);color:#fff;border:none;border-radius:var(--radius-sm);padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;flex:0 0 auto;touch-action:manipulation}
+  #update-open:hover{background:var(--navy)}
+  dialog.update-dialog{border:1px solid var(--border);border-radius:var(--radius);padding:14px;width:min(92vw,420px);max-height:88vh;overscroll-behavior:contain}
+  dialog.update-dialog::backdrop{background:rgba(18,59,104,.45)}
+  dialog.update-dialog h2{font-size:15px;margin:0 0 8px;color:var(--navy);text-wrap:balance}
+  #update-highlights{margin:4px 0 4px 18px;padding:0}
+  #update-highlights li{margin:4px 0;overflow-wrap:anywhere}
+  #update-highlights[hidden],#update-highlights-fallback[hidden]{display:none}
   .update-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .update-actions a,.update-actions button{touch-action:manipulation}
   .btn-link{display:inline-block;text-decoration:none}
@@ -195,21 +201,60 @@
   dialog.unanswered-dialog h2{font-size:15px;margin:0 0 6px;color:var(--navy);text-wrap:balance}
   #unanswered-payload{max-height:46vh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
   #unanswered-confirm-text{white-space:pre-wrap;overflow-wrap:anywhere}
+  .chat-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chat-msg .chat-action{margin-top:0;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px;padding:4px 8px;touch-action:manipulation}
+  .chat-msg .chat-action:hover{border-color:var(--blue);color:var(--navy)}
+  .chat-msg.user .chat-action{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.45)}
+  .chat-action-status{display:block;margin-top:6px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+  .chat-action-status:empty{display:none}
+  .chat-msg.user .chat-action-status{color:#EAF2FA}
+  .chat-panel{margin-top:8px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;background:var(--bg);color:var(--text)}
+  .chat-panel label{margin-top:4px}
+  .chat-panel textarea{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px;background:#fff;color:var(--text);resize:vertical}
+  .chat-panel pre{max-height:220px;overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .chat-panel .panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .menu-suggestions{margin-top:8px}
+  .menu-suggestions-head{display:block;font-weight:600;color:var(--navy)}
+  .chat-msg .menu-suggestion{display:block;width:100%;text-align:left;margin-top:6px;background:#fff;color:var(--text);border:1px solid var(--border);padding:8px;touch-action:manipulation}
+  .chat-msg .menu-suggestion:hover{border-color:var(--blue)}
+  .menu-suggestion-title{display:block;font-weight:700;color:var(--navy);overflow-wrap:anywhere}
+  .menu-suggestion-meta{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+  .reply-quote-text{display:block;border-left:3px solid var(--blue);padding:4px 8px;margin-bottom:6px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+  .chat-msg.user .reply-quote-text{border-color:#fff;color:#EAF2FA}
+  #reply-quote{flex:0 0 auto;display:flex;gap:8px;align-items:flex-start;margin:0 10px;padding:7px 10px;background:#EAF2FA;border:1px solid #B9D2EC;border-radius:var(--radius-sm);color:var(--navy);font-size:12px}
+  #reply-quote[hidden]{display:none}
+  #reply-quote-body{flex:1;min-width:0;overflow-wrap:anywhere}
+  #reply-quote-close{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--blue);cursor:pointer;padding:3px 8px;flex:0 0 auto;touch-action:manipulation}
+  #feedback-payload{max-height:240px;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+  /* Chỉ khi phiên Admin đã xác thực đang mở: hổ phách-đỏ khác xanh thường,
+     kèm chữ ADMIN + đếm ngược (không chỉ dựa màu). */
+  body.admin-mode{--navy:#7A1F1F;--blue:#9A3412;--bg:#FFF7ED;--border:#E7C3A8;--shadow:0 1px 3px rgba(122,31,31,.10);--shadow-lg:0 8px 24px rgba(122,31,31,.20);box-shadow:inset 0 0 0 3px #9A3412}
+  body.admin-mode header{background:#7A1F1F}
+  body.admin-mode #admin-bar{background:#7A1F1F;border-bottom:2px solid #F59E0B;color:#fff}
+  body.admin-mode #admin-badge-text{font-weight:800;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+  body.admin-mode #admin-lock{background:#FFF7ED;border:1px solid #F59E0B;color:#7A1F1F}
+  body.admin-mode .chat-msg.user{background:#9A3412;border-color:#9A3412}
+  body.admin-mode button:focus-visible,body.admin-mode input:focus-visible,body.admin-mode select:focus-visible,body.admin-mode textarea:focus-visible,body.admin-mode a:focus-visible{outline:3px solid #7A1F1F;outline-offset:2px}
 </style>
 </head>
 <body>
 <header>
   <img src="icon128.png" alt="" width="30" height="30">
   <div class="titles">
-    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.5</span></h1>
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.7</span></h1>
     <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
   </div>
   <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
   </button>
 </header>
+<div id="update-notice" aria-live="polite" hidden>
+  <span id="update-notice-text"></span>
+  <button type="button" id="update-open">Tải về</button>
+</div>
 <div id="admin-bar" hidden>
-  <span id="admin-badge-text" aria-live="polite">Chế độ Admin đang mở</span>
+  <span id="admin-badge-text">ADMIN</span>
   <button type="button" id="admin-lock">Khóa Admin</button>
 </div>
 
@@ -291,7 +336,7 @@
   <p class="muted" id="update-current"></p>
   <label for="update-url">Link version.json (HTTPS)</label>
   <input type="url" id="update-url" name="update-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/version.json">
-  <p class="muted">Chưa có link hosting thật thì để trống; addon sẽ không gọi mạng. Khi đã cấu hình, addon chỉ đọc file JSON này tối đa 1 lần mỗi 24 giờ, không gửi dữ liệu người dùng hay bệnh nhân.</p>
+  <p class="muted">Chưa có link hosting thật thì để trống; addon sẽ không gọi mạng. Khi đã cấu hình, addon chỉ đọc file JSON này tự động tối đa 1 lần mỗi 24 giờ; bản mới đã biết được nhớ trên máy để hiện dòng chú ý ngay khi mở panel. Không gửi dữ liệu người dùng hay bệnh nhân.</p>
   <div class="update-actions">
     <button type="button" class="btn" id="update-save">Lưu link cập nhật</button>
     <button type="button" class="btn btn-ghost" id="update-check-now">Kiểm tra ngay</button>
@@ -328,20 +373,19 @@
     <button type="button" class="btn" id="unanswered-send" disabled>Gửi đồng bộ</button>
   </div>
   <p class="muted" id="unanswered-status" aria-live="polite"></p>
+  </div></details><details class="section" id="feedback-section"><summary>Phản hồi câu trả lời</summary><div class="body">
+  <p class="muted">Phản hồi dưới mỗi câu trả lời được che dữ liệu nhạy cảm và lưu trên máy này trước. Chưa nối Google Sheets; trung gian relay chưa triển khai thật nên chưa cấu hình thì phản hồi chỉ nằm trên máy. Khi đã cấu hình trung gian ở mục Câu chưa trả lời, chỉ phiên Admin mới xem trước và gửi lô phản hồi. Phản hồi không tự thành kiến thức chính thức.</p>
+  <p class="muted" id="feedback-summary" aria-live="polite"></p>
+  <div class="update-actions">
+    <button type="button" class="btn btn-ghost" id="feedback-refresh">Xem hàng chờ phản hồi</button>
+    <button type="button" class="btn" id="feedback-send" disabled>Gửi phản hồi đã xem</button>
+  </div>
+  <pre id="feedback-payload" tabindex="0" hidden></pre>
+  <p class="muted" id="feedback-status" aria-live="polite"></p>
   </div></details>
 </div>
 
 <main>
-  <section id="update-banner" aria-labelledby="update-title" aria-live="polite" hidden>
-    <h2 id="update-title"></h2>
-    <p id="update-notes"></p>
-    <p id="update-meta" hidden></p>
-    <p class="muted">Tải ZIP, giải nén ghi đè đúng thư mục addon cũ, rồi vào chrome://extensions và bấm Reload. Không xóa thư mục cũ để giữ cài đặt.</p>
-    <div class="update-actions">
-      <a class="btn btn-link" id="update-download" href="#" target="_blank" rel="noopener noreferrer">Tải ZIP bản mới</a>
-      <button type="button" class="btn btn-ghost" id="update-later">Để sau</button>
-    </div>
-  </section>
   <div id="chat-log">
     <p class="chat-msg" id="chat-greeting"><b>His 4.0:</b> Xin chào, bạn cần hướng dẫn thao tác nào trên VNPT HIS?</p>
   </div>
@@ -350,6 +394,10 @@
   </div>
 </main>
 
+<div id="reply-quote" hidden>
+  <span id="reply-quote-body"></span>
+  <button type="button" id="reply-quote-close" aria-label="Bỏ trích dẫn trả lời">Bỏ trích dẫn</button>
+</div>
 <footer>
   <label class="sr-only" for="chat-input">Câu hỏi thao tác HIS</label>
   <button id="chat-attach" title="Admin: thêm file học liệu" aria-label="Thêm file học liệu" hidden>+</button>
@@ -378,6 +426,16 @@
   </div>
 </dialog>
 
+<dialog id="update-dialog" class="update-dialog" aria-labelledby="update-dialog-title">
+  <h2 id="update-dialog-title"></h2>
+  <ul id="update-highlights" hidden></ul>
+  <p id="update-highlights-fallback" hidden></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-ghost" id="update-cancel">Hủy</button>
+    <a class="btn btn-link" id="update-download" href="#" target="_blank" rel="noopener noreferrer">Tải</a>
+  </div>
+</dialog>
+
 <script src="chatbot-kb.js"></script>
 <script src="chatbot-faq.js"></script>
 <script src="chatbot-intents.js"></script>
@@ -385,6 +443,7 @@
 <script src="vendor-qr.js"></script>
 <script src="admin-auth.js"></script>
 <script src="chatbot.js"></script>
+<script src="menu-suggestions.js"></script>
 <script src="unanswered.js"></script>
 <script src="update-config.js"></script>
 <script src="update-check.js"></script>

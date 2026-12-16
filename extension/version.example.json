@@ -1,1 +1,10 @@
-{"version": "1.3.9", "zipUrl": "https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip", "notes": "Mô tả ngắn thay đổi của bản mới.", "publishedAt": "2026-12-14T22:03:00+07:00", "sha256": ""}
+{
+  "version": "1.3.9",
+  "zipUrl": "https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip",
+  "highlights": [
+    "Tính năng nổi bật ngắn cho người dùng thường, tối đa 6 mục."
+  ],
+  "notes": "Mô tả kỹ thuật ngắn của bản mới (không hiện cho người dùng thường).",
+  "publishedAt": "2026-12-14T22:03:00+07:00",
+  "sha256": ""
+}
