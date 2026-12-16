@@ -63,12 +63,11 @@ Muse phải trả lời từng finding/bất đồng, không chỉ viết lại 
 - WITHDRAW
 - UNRESOLVED_NEEDS_OWNER_DECISION
 
-### Vòng 4 trở đi - Lặp có kiểm soát
-Nếu còn bất đồng kỹ thuật quan trọng:
-- ChatGPT tạo `docs/reviews/CHATGPT-REBUTTAL-ROUND-N.md`
-- Muse tạo `docs/reviews/MUSE-RESPONSE-ROUND-N-PLUS-1.md`
-- Mỗi vòng phải dẫn chiếu ID finding và kết luận vòng trước.
-- Không lặp lại nội dung đã thống nhất, trừ khi có bằng chứng mới.
+### Không có Vòng 4
+Vòng 3 là lượt phản hồi cuối cùng của Muse. Sau đó ChatGPT lập kết luận cuối và đóng quy trình.
+- Không tạo `CHATGPT-REBUTTAL-ROUND-4.md` hoặc bất kỳ vòng tiếp theo nào.
+- Bất đồng chưa giải quyết được ghi là UNRESOLVED, kèm bằng chứng hai phía và câu hỏi cần chủ dự án quyết định.
+- Không kéo dài quy trình để ép hai bên đồng thuận.
 
 ## 4. Điều kiện dừng
 
@@ -81,8 +80,13 @@ Dừng phản biện khi đồng thời đạt các điều kiện:
    - Muse: `docs/reviews/MUSE-FINAL-REVIEW.md`
    - ChatGPT: `docs/reviews/CHATGPT-FINAL-ASSESSMENT.md`
 6. Báo cáo cuối phải ghi rõ các điểm còn bất đồng và giới hạn chưa thể kiểm chứng. Không được tuyên bố “đồng thuận hoàn toàn” nếu thực tế chưa đồng thuận.
+7. Báo cáo cuối phải được lập ngay sau Vòng 3; không chờ hai bên đồng ý 100%.
 
-Giới hạn vòng: tối đa 5 vòng qua lại sau báo cáo đầu tiên. Nếu vẫn còn bất đồng sau 5 vòng, dừng và chuyển danh sách bất đồng cho chủ dự án. Không kéo dài vô hạn.
+Giới hạn cứng: **tối đa 3 vòng tổng cộng**, tính cả báo cáo độc lập ban đầu của Muse:
+1. Vòng 1: Muse review độc lập.
+2. Vòng 2: ChatGPT kiểm chứng và phản biện.
+3. Vòng 3: Muse trả lời phản biện cuối cùng.
+Sau Vòng 3, ChatGPT tổng hợp báo cáo cuối và đóng quy trình. **Không có Vòng 4, không gia hạn, không tự mở vòng mới.** Nếu còn bất đồng, ghi UNRESOLVED và chuyển chủ dự án quyết định. Có thể kết thúc sớm nếu các finding trọng yếu đã được phân loại và không cần thêm bằng chứng từ bên kia.
 
 ## 5. Tiêu chuẩn kết quả cuối
 
