@@ -465,10 +465,14 @@
       for (let index = 0; index < path.length; index += 1) {
         let el = await resolveStep(ctx, index, token, index === 0 ? 600 : 4000);
         if (!el && index === 0 && !token.cancelled) {
-          const overflow = [...document.querySelectorAll('button, [role="button"]')]
-            .find((item) => isVisible(item) && item.closest(NAV_SCOPE)
+          const overflowItems = [...document.querySelectorAll('button, [role="button"]')]
+            .filter((item) => isVisible(item) && item.closest(NAV_SCOPE)
               && ['⋮', '…', '...'].includes((item.textContent || '').trim()));
-          if (overflow) { overflow.click(); el = await resolveStep(ctx, index, token); }
+          const overflow = overflowItems.length === 1 ? overflowItems[0] : null;
+          if (overflow && overflow.closest(NAV_SCOPE)) {
+            overflow.click();
+            el = await resolveStep(ctx, index, token);
+          }
         }
         if (token.cancelled) return { ok: false, stopped: true };
         if (!el) {
