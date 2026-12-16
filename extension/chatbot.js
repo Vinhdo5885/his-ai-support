@@ -2958,6 +2958,16 @@ function appendChat(who, text, action) {
 
 async function recordFeedback(item) {
   try {
+    // Không lưu phản hồi có dấu hiệu định danh, hồ sơ, ngày sinh hoặc bí mật.
+    // Kho hisFeedback cũ không bị tự ý xóa; chính sách xử lý lịch sử cần chủ dự án duyệt.
+    const privacy = globalThis.HisUnanswered;
+    const values = Object.values(item || {}).filter((value) => typeof value === 'string');
+    const sensitive = values.some((value) => {
+      const scrubbed = privacy?.scrubQuestion?.(value);
+      return privacy?.hasSecret?.(value) || privacy?.suspectSignals?.(value)?.length
+        || (scrubbed?.found?.length || 0) > 0;
+    });
+    if (sensitive) return false;
     // Chỉ đọc/ghi hisFeedback dạng mảng; không chạm học liệu đã lưu.
     const data = await chrome.storage.local.get('hisFeedback');
     const list = Array.isArray(data.hisFeedback) ? [...data.hisFeedback] : [];
@@ -3545,10 +3555,15 @@ async function processChatbotQuestion(q, options = {}) {
   // đáp án AI, không thêm thẻ riêng.
   result = { ...result, menuSuggestions: menuSuggestionsFor(q, result) };
   await aiSettingsReady; // không bỏ qua AI chỉ vì cài đặt nạp chưa kịp
+  const aiPrivacy = globalThis.HisUnanswered;
+  const aiSensitive = scrubSensitiveText(q).found.length > 0
+    || Boolean(aiPrivacy?.hasSecret?.(q))
+    || Boolean(aiPrivacy?.suspectSignals?.(q)?.length)
+    || Boolean(aiPrivacy?.scrubQuestion?.(q)?.found?.length);
   const aiAllowed = kbMiss && result.kind !== 'error' && result.status !== 'blocked'
     && !options.preset && !adminUnlocked()
     && aiSettings.provider && aiSettings.key && !restrictedTopic(q) && !isSystemError(q)
-    && !clinicalTopic(q) && scrubSensitiveText(q).found.length === 0;
+    && !clinicalTopic(q) && !aiSensitive;
   if (aiAllowed) {
     try {
       const aiText = await askAi(q);
@@ -4036,7 +4051,20 @@ async function askAi(question) {
       return;
     }
     const data = await chrome.storage.local.get(['hisFeedback','hisLearned','hisLearnedFiles']);
-    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
+    const safeFeedback = (data.hisFeedback || []).map((item) => {
+      const safe = { ...item };
+      for (const [key, value] of Object.entries(safe)) {
+        if (typeof value !== 'string') continue;
+        const privacy = globalThis.HisUnanswered;
+        const scrubbed = scrubSensitiveText(value);
+        if (privacy?.hasSecret?.(value) || privacy?.suspectSignals?.(value)?.length
+            || scrubbed.found.length || privacy?.scrubQuestion?.(value)?.found?.length) {
+          safe[key] = '[đã ẩn nội dung có thể nhạy cảm]';
+        }
+      }
+      return safe;
+    });
+    const list = { feedback: safeFeedback, learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
     const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'his-chatbot-gop-y.json'; a.click();

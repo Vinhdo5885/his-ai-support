@@ -1,0 +1,36 @@
+name: Test HIS AI Support
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Generate extension PNG assets
+        run: node scripts/tao-logo-png.js
+      - name: Run chatbot tests
+        run: node tests/run-tests.js
+      - name: Run menu suggestion tests
+        run: node tests/test-menu-suggestions.js
+      - name: Run feedback and relay mock tests
+        run: node tests/test-feedback.js
+      - name: Run Mac API mock tests
+        run: node tests/test-mac-api.js

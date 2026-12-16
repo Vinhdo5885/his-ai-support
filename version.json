@@ -1,10 +1,10 @@
 {
   "version": "1.9.0",
-  "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
+  "zipUrl": null,
   "highlights": [
     "Sửa khớp sai: xuất dược BHYT, nhập thuốc, xuất thuốc, xử lý lỗi, điều trị ngoại trú có bước thật.",
     "Nhận diện màn hình Khám bệnh > Chỉ định dịch vụ CLS bằng menu trái/tiêu đề form/nhánh route."
   ],
-  "notes": "Ban test 1.9.0-test: sua cac ca Emma test video 16/12/2026. main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js sau khi tai). Chua nghiem thu HIS that.",
+  "notes": "Tải cập nhật đang tạm vô hiệu hóa. Không phát hành main.zip vì đây là archive toàn repository, không phải artifact addon độc lập. Chỉ bật lại khi có gói extension bất biến, cài được trên máy sạch và có SHA-256 bắt buộc.",
   "publishedAt": "2026-12-16T16:10:00+07:00"
 }
