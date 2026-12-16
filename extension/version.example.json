@@ -1,10 +1,10 @@
 {
-  "version": "1.3.9",
-  "zipUrl": "https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip",
+  "version": "0.0.0",
+  "zipUrl": "",
+  "sha256": "",
   "highlights": [
-    "Tính năng nổi bật ngắn cho người dùng thường, tối đa 6 mục."
+    "Chi dien khi co artifact addon bat bien cai duoc tren may sach: zipUrl phai la GitHub Release cua dung repo trong allowlist va sha256 la ma that cua dung file do. Thieu mot trong hai thi addon khong thong bao cap nhat."
   ],
-  "notes": "Mô tả kỹ thuật ngắn của bản mới (không hiện cho người dùng thường).",
-  "publishedAt": "2026-12-14T22:03:00+07:00",
-  "sha256": ""
+  "notes": "Mau cau truc, khong phai ban phat hanh.",
+  "publishedAt": ""
 }

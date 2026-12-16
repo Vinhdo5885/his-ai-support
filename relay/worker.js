@@ -13,12 +13,20 @@
 // Secrets bắt buộc (đặt trong Cloudflare, KHÔNG dán vào file này):
 //   SYNC_CODE     — mã đồng bộ do Admin tự nghĩ, addon gửi kèm mỗi lần đồng bộ
 //   GITHUB_TOKEN  — fine-grained token, chỉ kho riêng tư, Contents read/write
-// Biến tùy chọn (không bí mật, có mặc định bên dưới):
-//   GITHUB_OWNER / GITHUB_REPO / GITHUB_PATH / GITHUB_FEEDBACK_PATH / GITHUB_BRANCH
+// Đích (owner/repo/đường file/nhánh) khóa cứng trong code từ 1.9.4,
+// không còn biến môi trường ghi đè.
 //
 // Không log nội dung câu hỏi, mã đồng bộ hay token ở bất cứ đâu.
 // Không mở CORS: addon Chrome fetch từ extension page với host_permissions
 // được miễn CORS, nên Worker không cần Access-Control-Allow-Origin.
+//
+// 1.9.4: cổng nhạy cảm là bản sao đúng extension/sensitive-policy.js
+// (test corpus chung so khớp); đích GitHub khóa cứng kho riêng dưới đây,
+// biến môi trường không ghi đè được, và máy chủ kiểm kho thật sự private
+// trước khi đọc/ghi. Relay vẫn CHƯA triển khai, chưa token; một mã đồng
+// bộ chung và git history/retention vẫn là gate quyết định chủ dự án.
+import "./sensitive-policy.js";
+const POLICY = globalThis.HisSensitivePolicy;
 
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_ITEMS = 50;
@@ -106,10 +114,13 @@ export async function dedupHash(question, kind) {
 // dung đã che, request_id chính là mã này): gửi lại cùng mã không thêm
 // dòng, kể cả khi nội dung kèm theo khác đi. Marker trong file là hash của
 // mã, cùng cơ chế với câu chưa trả lời.
-export async function feedbackDedupHash(feedbackId) {
-  return sha256Hex("feedback|" + feedbackId);
+export async function feedbackDedupHash(item) {
+  // P1-007: máy chủ tự tính từ nội dung đã validate, không tin
+  // feedback_id của client cho việc khử trùng (id chỉ để trả kết quả).
+  return sha256Hex(["feedback", item.feedback_type,
+    normalizeQuestion(item.user_question), normalizeQuestion(item.ai_answer || ""),
+    normalizeQuestion(item.user_comment || "")].join("|"));
 }
-
 // So sánh hằng-thời-gian: băm SHA-256 cả hai phía rồi so từng byte không
 // dừng sớm, nên thời gian trả lời không lộ mã đúng tới đâu.
 async function timingSafeEqualText(a, b) {
@@ -158,119 +169,9 @@ export function escapeMarkdown(text) {
 // câu) máy không nhận diện chắc được — vì vậy addon dặn không gõ dữ liệu
 // bệnh nhân và Admin vẫn phải duyệt file riêng tư trước khi dùng.
 
-const ALL_LABELS = [
-  "can cuoc cong dan", "so the bhyt", "ma dong bo", "khoa bi mat",
-  "access token", "refresh token", "so dien thoai", "ten benh nhan",
-  "ma benh nhan", "ma tiep nhan", "so tiep nhan", "so bao hiem",
-  "ma bao hiem", "ho va ten", "mat khau", "password", "can cuoc",
-  "the bhyt", "ma bhyt", "so bhyt", "dien thoai", "ngay sinh",
-  "ho ten", "ma ho so", "so ho so", "dia chi", "api key",
-  "passwd", "apikey", "token", "secret", "email", "cccd", "cmnd",
-  "bhyt", "sdt",
-];
-
-// Nhãn mà ngay sau đó là mã/số thì coi như kèm giá trị, kể cả không có dấu ":".
-const STRONG_LABELS = [
-  "can cuoc cong dan", "so the bhyt", "ma dong bo", "access token",
-  "refresh token", "so dien thoai", "ma benh nhan", "ma tiep nhan",
-  "so tiep nhan", "so bao hiem", "ma bao hiem", "mat khau", "password",
-  "can cuoc", "ma bhyt", "so bhyt", "ma ho so", "so ho so", "api key",
-  "passwd", "apikey", "token", "secret", "cccd", "cmnd", "sdt",
-];
-
-// Từ đứng sau nhãn + "là/:/=" mà rõ ràng không phải giá trị:
-// "mật khẩu là gì", "CCCD: không nhập được", "ngày sinh: sai định dạng".
-const NON_VALUE_WORDS = new Set([
-  "gi", "sao", "nao", "dau", "the", "nhu", "co", "khong", "bi", "da",
-  "se", "can", "phai", "cua", "trong", "o", "tren", "duoi", "nay",
-  "do", "het", "sai", "dung", "loi", "expired", "invalid", "rong",
-  "chua", "thieu", "mat", "quen", "cu", "moi", "khac", "giong",
-  "trung", "hop", "duoc",
-]);
-
-function hasDateValue(text) {
-  // ISO: 1990-05-12
-  for (const m of text.matchAll(/\b(19|20)\d{2}-(\d{1,2})-(\d{1,2})\b/g)) {
-    const month = Number(m[2]), day = Number(m[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return true;
-  }
-  // 12/05/1990, 12-05-1990, 12.05.1990, 12/05/90 — kiểm ngày/tháng hợp lệ
-  // để "4.0.15" (tháng 0) và "1.4.2" (năm 1 chữ số) không bị coi là ngày.
-  for (const m of text.matchAll(/(?<![\d.])(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})(?!\d)/g)) {
-    const day = Number(m[1]), month = Number(m[2]), year = m[3];
-    if (day < 1 || day > 31 || month < 1 || month > 12) continue;
-    if (year.length === 4 && (Number(year) < 1900 || Number(year) > 2100)) continue;
-    return true;
-  }
-  return false;
-}
-
 export function containsSensitive(rawText) {
-  if (rawText == null) return false;
-  const text = String(rawText);
-  const ascii = stripDiacritics(text.toLowerCase());
-  // Mã lỗi MSG là mã công khai của HIS, gỡ ra trước khi xét dãy số/mã dài.
-  const noMsg = text.replace(/\bMSG\d{1,6}\b/gi, "MSG");
-
-  if (/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(text)) return true; // email
-  if (/https?:\/\/|www\./i.test(text)) return true; // URL
-  if (/\b[a-z0-9-]+\.(com|vn|net|org|io|dev|info|edu|gov)(\b|\/)/i.test(text)) return true;
-
-  // Dạng token/khóa quen thuộc
-  const tokenPatterns = [
-    /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/,
-    /\bgithub_pat_[A-Za-z0-9_]{16,}\b/,
-    /\bsk-[A-Za-z0-9_-]{16,}\b/,
-    /\bAKIA[0-9A-Z]{16}\b/,
-    /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-    /\bAIza[0-9A-Za-z_-]{20,}\b/,
-    /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./,
-    /-----BEGIN\b/,
-    /\bbearer\s+[A-Za-z0-9._-]{8,}/i,
-  ];
-  if (tokenPatterns.some((re) => re.test(text))) return true;
-
-  if (hasDateValue(text)) return true;
-  if (/\bngay\s+\d{1,2}\s+thang\s+\d{1,2}\s+nam\s+\d{2,4}\b/.test(ascii)) return true;
-  if (/\b(sinh nam|nam sinh)\s*[:=]?\s*(19|20)\d{2}\b/.test(ascii)) return true;
-
-  // Dãy số dài liền (CCCD 12, điện thoại 10, thẻ BHYT, mã hồ sơ dài).
-  // Ngưỡng 7 để MSG493/H004001 (6 số) và số ngắn thường vẫn qua.
-  if (/\d{7,}/.test(noMsg)) return true;
-  // Số dài viết cách nhóm: "0901 234 567", "001.234.567.890", "0901-234-567".
-  for (const m of noMsg.matchAll(/\d+(?:[ .\-]\d+)+/g)) {
-    if (m[0].replace(/\D/g, "").length >= 9) return true;
-  }
-  // Mã chữ-số liền dài (thẻ BHYT DN4..., mã hồ sơ, khóa): từ 12 ký tự,
-  // có cả chữ lẫn số. Tên file có gạch nối và mã ngắn không dính.
-  for (const m of noMsg.matchAll(/[A-Za-z0-9]{12,}/g)) {
-    if (/[A-Za-z]/.test(m[0]) && /\d/.test(m[0])) return true;
-  }
-
-  // Nhãn nhạy cảm kèm giá trị qua ":", "=" hoặc "là".
-  const labelAlt = ALL_LABELS.join("|");
-  const sepRe = new RegExp(
-    `\\b(?:${labelAlt})\\b\\s*(?::|=|\\bla\\b)\\s*["']?([^\\s,;.?!]+)`,
-    "g",
-  );
-  for (const m of ascii.matchAll(sepRe)) {
-    const value = m[1].replace(/^["'(\[]+|["')\]]+$/g, "");
-    if (value && !NON_VALUE_WORDS.has(value)) return true;
-  }
-  // Nhãn mạnh đứng ngay trước mã/số: "mã bệnh nhân 12345", "mật khẩu abc123".
-  // Miễn số 1–2 chữ số ("CCCD 12 số") và năm trơn ("thẻ BHYT 2026" dùng
-  // nhãn yếu; "token 2026" cũng không coi là giá trị).
-  const strongRe = new RegExp(
-    `\\b(?:${STRONG_LABELS.join("|")})\\b\\s+([a-z0-9]*\\d[a-z0-9]*)\\b`,
-    "g",
-  );
-  for (const m of ascii.matchAll(strongRe)) {
-    const value = m[1];
-    if (value.length < 3) continue;
-    if (/^(19|20)\d{2}$/.test(value)) continue;
-    return true;
-  }
-  return false;
+  if (rawText == null || rawText === "") return false;
+  return POLICY.assessSensitive(rawText).blocked;
 }
 
 // ------------------------------------------------------------------ schema
@@ -553,19 +454,21 @@ export function renderFeedback(item, hash) {
 // ------------------------------------------------------------ GitHub API
 
 function githubConfig(env, pathKey = "GITHUB_PATH") {
-  const cfg = {};
-  for (const key of Object.keys(DEFAULTS)) {
-    cfg[key] = typeof env[key] === "string" && env[key].trim() !== ""
-      ? env[key].trim()
-      : DEFAULTS[key];
-  }
+  // Khóa cứng đích: env chỉ còn secret, không đổi được owner/repo/file.
+  const cfg = { ...DEFAULTS };
   const path = cfg[pathKey].split("/").map(encodeURIComponent).join("/");
-  cfg.url =
-    `https://api.github.com/repos/${encodeURIComponent(cfg.GITHUB_OWNER)}` +
-    `/${encodeURIComponent(cfg.GITHUB_REPO)}/contents/${path}`;
+  cfg.repoUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.GITHUB_OWNER)}`
+    + `/${encodeURIComponent(cfg.GITHUB_REPO)}`;
+  cfg.url = `${cfg.repoUrl}/contents/${path}`;
   return cfg;
 }
 
+async function verifyPrivateRepo(env, cfg) {
+  const res = await fetch(cfg.repoUrl, { headers: githubHeaders(env) });
+  if (res.status !== 200) throw new Error("github_repo_check_failed");
+  const data = await res.json();
+  if (data?.private !== true) throw new Error("github_repo_not_private");
+}
 function githubHeaders(env) {
   return {
     Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -614,9 +517,6 @@ export async function handleRequest(request, env) {
   if (request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" });
 
   const now = Date.now();
-  if (isRateLimited(request.headers.get("cf-connecting-ip"), now)) {
-    return jsonResponse(429, { error: "too_many_requests" });
-  }
 
   if (
     typeof env?.SYNC_CODE !== "string" || env.SYNC_CODE === "" ||
@@ -629,6 +529,11 @@ export async function handleRequest(request, env) {
   const bearer = /^Bearer\s+(.+)$/i.exec(auth.trim());
   if (!bearer || !(await timingSafeEqualText(bearer[1].trim(), env.SYNC_CODE))) {
     return jsonResponse(401, { error: "unauthorized" });
+  }
+  // P2-006: hạn mức sau xác thực, để yêu cầu không mã không tự chặn
+  // máy hợp lệ cùng IP mạng bệnh viện.
+  if (isRateLimited(request.headers.get("cf-connecting-ip"), now)) {
+    return jsonResponse(429, { error: "too_many_requests" });
   }
 
   const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -694,7 +599,7 @@ export async function handleRequest(request, env) {
       id,
       item,
       hash: isFeedback
-        ? await feedbackDedupHash(item.feedback_id)
+        ? await feedbackDedupHash(item)
         : await dedupHash(item.question, item.kind),
     });
   }
@@ -705,6 +610,7 @@ export async function handleRequest(request, env) {
 
   const cfg = githubConfig(env, isFeedback ? "GITHUB_FEEDBACK_PATH" : "GITHUB_PATH");
   try {
+    await verifyPrivateRepo(env, cfg);
     for (let attempt = 0; attempt < MAX_GITHUB_ATTEMPTS; attempt++) {
       const current = await readFaqFile(env, cfg);
       const baseContent = current

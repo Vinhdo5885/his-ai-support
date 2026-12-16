@@ -1,11 +1,11 @@
-// Test 1.8.9-test — chạy: node tests/run-tests.js
+// Test mock/unit (phiên bản đọc từ manifest) — chạy: node tests/run-tests.js
 // Chỉ dữ liệu giả/stub trong bộ nhớ. fetch toàn cục bị chặn (harness đếm
 // số lần gọi, test đòi bằng 0); lần gửi hàng chờ duy nhất dùng fetch giả
 // tiêm vào, không ra mạng. Không Chrome/HIS thật nên test này KHÔNG chứng
 // minh Highlight chạy trên DOM HIS thật.
 'use strict';
 const fs = require('fs'), path = require('path');
-const { load, El } = require('./harness.js');
+const { load, El, MANIFEST: CURRENT } = require('./harness.js');
 const ROOT = path.join(__dirname, '..'), EXT = path.join(ROOT, 'extension');
 let pass = 0; const fails = [];
 function t(name, cond, extra) {
@@ -83,9 +83,10 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Audience / Admin / học liệu ----
   t('Người thường: FAQ Admin bị chặn', a.chatbotAnswerDetailed('Hướng dẫn quản lý kinh doanh & dịch vụ?').status === 'blocked');
-  t('Người thường: cấu hình/quản lý khoa bị chặn',
+  t('1.9.3 người thường: cấu hình hệ thống bị chặn, quản lý khoa (danh mục) đã mở',
     a.chatbotAnswerDetailed('cấu hình tham số hệ thống').status === 'blocked'
-    && a.chatbotAnswerDetailed('quản lý khoa').status === 'blocked');
+    && a.chatbotAnswerDetailed('quản lý khoa').status === 'answered'
+    && a.chatbotAnswerDetailed('quản lý khoa').menuPath?.at(-1) === 'Quản lý khoa');
   const aa = load({ admin: true }).api;
   t('Admin: FAQ Admin trả lời được', aa.chatbotAnswerDetailed('Hướng dẫn quản lý kinh doanh & dịch vụ?').faq === 'FAQ-022');
   x = load({ admin: true, store: { hisLearned: [{ question: 'cập nhật XML', answer: 'HỌC LIỆU GIẢ nội bộ.' }] } });
@@ -114,7 +115,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả', kind: 'guide' });
   await x.api.recordFeedback({ type: 'wrong-answer', question: 'câu giả 2', kind: 'error' });
   t('recordFeedback ghi mảng hisFeedback + version, không chạm học liệu',
-    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === '1.8.9'
+    x.state.store.hisFeedback.length === 2 && x.state.store.hisFeedback[0].version === CURRENT.version
     && x.state.store.hisLearned[0].question === 'giữ nguyên', x.state.store);
 
   // ---- Hàng chờ câu chưa trả lời ----
@@ -184,16 +185,22 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Manifest / file / giao diện ----
   const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
-  t('Manifest 1.9.0 / 1.9.0-test', man.version === '1.9.0' && man.version_name === '1.9.0-test');
+  t('Manifest là một nguồn phiên bản: version_name = version + -test, harness khớp manifest',
+    man.version_name === `${man.version}-test` && CURRENT.version === man.version
+    && CURRENT.version_name === man.version_name);
   const refs = new Set([man.background.service_worker, man.side_panel.default_path,
     ...Object.values(man.icons), ...Object.values(man.action.default_icon),
     ...man.content_scripts.flatMap(c => c.js),
     ...man.web_accessible_resources.flatMap(c => c.resources)]);
   t('Manifest không tham chiếu file thiếu', [...refs].every(f => fs.existsSync(path.join(EXT, f))),
     [...refs].filter(f => !fs.existsSync(path.join(EXT, f))));
-  t('5 PNG thật (chữ ký PNG)', ['icon16.png', 'icon32.png', 'icon48.png', 'icon128.png', 'logo.png']
-    .every(f => fs.readFileSync(path.join(EXT, f)).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))));
-  const pngSize = f => { const b=fs.readFileSync(path.join(EXT,f)); return [b.readUInt32BE(16),b.readUInt32BE(20)]; };
+  const PNGS = ['icon16.png', 'icon32.png', 'icon48.png', 'icon128.png', 'logo.png'];
+  const missingPngs = PNGS.filter(f => !fs.existsSync(path.join(EXT, f)));
+  const readPng = f => missingPngs.includes(f) ? Buffer.alloc(24) : fs.readFileSync(path.join(EXT, f));
+  t(`5 PNG thật (chữ ký PNG)${missingPngs.length ? ' — THIẾU FILE: ' + missingPngs.join(', ') + ' (chạy node scripts/tao-logo-png.js)' : ''}`,
+    !missingPngs.length && PNGS.every(f => readPng(f).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))),
+    missingPngs);
+  const pngSize = f => { const b=readPng(f); return [b.readUInt32BE(16),b.readUInt32BE(20)]; };
   t('Logo mới đúng kích thước 512/128/48/32/16 và manifest trỏ đủ icon',
     pngSize('logo.png').join('x')==='512x512' && [16,32,48,128].every(n=>pngSize(`icon${n}.png`).join('x')===`${n}x${n}`)
     && [16,32,48,128].every(n=>man.icons[n]===`icon${n}.png` && man.action.default_icon[n]===`icon${n}.png`));
@@ -202,32 +209,14 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
   t('sidepanel: mọi script tồn tại, menu-suggestions.js sau chatbot.js và trước unanswered.js',
     scripts.every(f => fs.existsSync(path.join(EXT, f)))
     && scripts.indexOf('menu-suggestions.js') === scripts.indexOf('chatbot.js') + 1
-    && scripts.indexOf('unanswered.js') === scripts.indexOf('menu-suggestions.js') + 1, scripts);
+    && scripts.indexOf('unanswered.js') === scripts.indexOf('menu-suggestions.js') + 1
+    && scripts.indexOf('sensitive-policy.js') === scripts.indexOf('chatbot.js') - 1, scripts);
   t('sidepanel có đủ mục/dialog hàng chờ + công tắc form',
     ['unanswered-section', 'unanswered-send-preview', 'unanswered-confirm', 'unanswered-send', 'form-highlight']
       .every(id => html.includes(`id="${id}"`)));
 
   // ---- highlight.js tĩnh ----
   const hl = fs.readFileSync(path.join(EXT, 'highlight.js'), 'utf8');
-  t('P0-006: không còn fallback quét toàn document', !/topMenuFallback|submenuFallback/.test(hl));
-  t('P0-006: menuCandidates cấp document chỉ nhận phần tử trong NAV_SCOPE',
-    /root === document && !el\.closest\(NAV_SCOPE\)/.test(hl));
-  t('P0-006: call-site click có kiểm tra isSafeNavigationTarget trước khi bấm',
-    /function isSafeNavigationTarget/.test(hl)
-    && /if \(!isSafeNavigationTarget\(el, index, ctx\)\)/.test(hl)
-    && /else if \(!opened && !token\.cancelled && isSafeNavigationTarget\(el, index, ctx\)\) el\.click\(\)/.test(hl));
-  const chatbotSource = fs.readFileSync(path.join(EXT, 'chatbot.js'), 'utf8');
-  t('P0-007: feedback mới có cổng scrub/secret/suspect trước khi lưu',
-    /async function recordFeedback/.test(chatbotSource)
-    && /if \(sensitive\) return false/.test(chatbotSource));
-  t('P0-007: export feedback cũ đã che trường nhạy cảm',
-    /const safeFeedback = \(data\.hisFeedback \|\| \[\]\)\.map/.test(chatbotSource)
-    && /đã ẩn nội dung có thể nhạy cảm/.test(chatbotSource));
-  t('P0-008: AI tự động dùng bộ lọc nghi nhạy cảm của hàng chờ',
-    /const aiSensitive =/.test(chatbotSource)
-    && /aiPrivacy\?\.hasSecret/.test(chatbotSource)
-    && /aiPrivacy\?\.suspectSignals/.test(chatbotSource));
-
   t('highlight.js không đọc body innerText/textContent', !/body\.(innerText|textContent)/.test(hl));
   t('highlight.js không duyệt dòng bảng để đọc chữ dòng',
     !/querySelectorAll\(\s*['"`][^'"`]*\btr\b/.test(hl) && !/\brow\.(innerText|textContent)/.test(hl));
@@ -287,9 +276,9 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
   x = load({ contentScript: false }); x.state.tabs = [HIS_TAB];
   let ui = mkUi(x);
   await x.api.startMenuHighlight(['Ngoại trú','Tiếp nhận khám bệnh','Tiếp nhận khám bệnh'], ui, false, '/new/his/ngoaitru/tnkb/tiepnhan');
-  t('Ping fail -> tiêm highlight.js đúng tab HIS -> gửi lại Highlight thành công',
+  t('Ping fail -> tiêm sensitive-policy.js+highlight.js đúng tab HIS -> gửi lại Highlight thành công',
     x.state.injections.length === 1 && x.state.injections[0].target.tabId === 7
-    && x.state.injections[0].files.join(',') === 'highlight.js'
+    && x.state.injections[0].files.join(',') === 'sensitive-policy.js,highlight.js'
     && x.state.messages.filter(v => v.type === 'his-chatbot-ping').length === 2
     && x.state.messages.some(v => v.type === 'his-chatbot-highlight')
     && /Đang chỉ đường/.test(ui.status.textContent), [x.state.injections, x.state.messages.map(v=>v.type), ui.status.textContent]);
@@ -616,9 +605,9 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const vm = require('vm');
     const loadUpdate = ({ store = {}, fetchImpl } = {}) => {
       const els = {}; let fetchCalls = 0;
-      const ctx = { console, URL,
+      const ctx = { console, URL, AbortController, setTimeout, clearTimeout,
         window: { __HIS_UPDATE_TEST__: true,
-          UPDATE_MANIFEST_URL: 'https://cap-nhat.gia-lap.example/version.json' },
+          UPDATE_MANIFEST_URL: require('../extension/update-config.js').UPDATE_MANIFEST_URL },
         document: { readyState: 'complete',
           getElementById: (id) => els[id] ??= new El('div', id),
           createElement: (tag) => new El(tag), addEventListener() {} },
@@ -633,8 +622,11 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       vm.runInContext(fs.readFileSync(path.join(EXT, 'update-check.js'), 'utf8'), ctx, { filename: 'update-check.js' });
       return { api: ctx.window.HIS_UPDATE, els, store, calls: () => fetchCalls };
     };
-    const ZIP = 'https://cap-nhat.gia-lap.example/main.zip';
-    const info = (v, extra = {}) => ({ version: v, zipUrl: ZIP,
+    // Fixture CHỈ trong test (fetch giả, không phải artifact thật): đúng
+    // dạng Release trong allowlist + hash thật của một chuỗi test.
+    const ZIP = 'https://github.com/Vinhdo5885/his-chatbot/releases/download/v0.0.0-test-fixture/HIS-AI-test-fixture.zip';
+    const SHA = require('crypto').createHash('sha256').update('goi-gia-chi-trong-test').digest('hex');
+    const info = (v, extra = {}) => ({ version: v, zipUrl: ZIP, sha256: SHA,
       highlights: ['Nhanh hơn khi mở panel.'], notes: 'KY-THUAT-KHONG-HIEN',
       publishedAt: '2026-12-16T12:37:00+07:00', ...extra });
 
@@ -679,7 +671,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     u = loadUpdate();
     let threw = false;
     try { u.api.validateManifest(info('1.8.8', { zipUrl: 'http://cap-nhat.gia-lap.example/main.zip' })); }
-    catch (e) { threw = /HTTPS/.test(e.message); }
+    catch (e) { threw = true; }
     t('zipUrl không HTTPS bị chặn, không hiện dòng',
       threw && u.api.showUpdateNotice(info('1.8.8', { zipUrl: 'http://x.example/a.zip' })) === false);
 
@@ -694,14 +686,14 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
     const NOW = Date.parse('2026-12-16T12:37:00+07:00');
     u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000, hisUpdateSkippedVersion: '1.8.8',
-      hisUpdateKnownVersion: { version: '1.8.8', zipUrl: ZIP, highlights: ['Từ cache.'], publishedAt: '2026-12-16T12:37:00+07:00' } } });
+      hisUpdateKnownVersion: { version: '1.8.8', zipUrl: ZIP, sha256: SHA, highlights: ['Từ cache.'], publishedAt: '2026-12-16T12:37:00+07:00' } } });
     let res = await u.api.checkForUpdate({ manual: false, now: NOW });
     t('Chưa tới hạn 24 giờ: cache hiện ngay, 0 lần fetch, khóa Để sau cũ bị dọn',
       res.state === 'throttled' && u.calls() === 0 && u.els['update-notice'].hidden === false
       && u.els['update-notice-text'].textContent === 'Đã có phiên bản tối ưu mới 1.8.8'
       && !('hisUpdateSkippedVersion' in u.store));
     u = loadUpdate({ store: { hisUpdateLastCheckAt: NOW - 1000,
-      hisUpdateKnownVersion: { version: '1.8.7', zipUrl: ZIP, highlights: [], publishedAt: '' } } });
+      hisUpdateKnownVersion: { version: '1.8.7', zipUrl: ZIP, sha256: SHA, highlights: [], publishedAt: '' } } });
     res = await u.api.checkForUpdate({ manual: false, now: NOW });
     t('Cache bằng bản đang dùng: không hiện và bị dọn, 0 fetch',
       u.calls() === 0 && u.els['update-notice'].hidden === true && !('hisUpdateKnownVersion' in u.store));
@@ -710,7 +702,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     res = await u.api.checkForUpdate({ manual: false, now: NOW });
     t('1.8.9 tự động có bản mới: hiện một dòng, cache chỉ version/zip/highlights/ngày',
       res.state === 'available' && u.calls() === 1
-      && Object.keys(u.store.hisUpdateKnownVersion).sort().join() === 'highlights,publishedAt,version,zipUrl'
+      && Object.keys(u.store.hisUpdateKnownVersion).sort().join() === 'highlights,publishedAt,sha256,version,zipUrl'
       && u.store.hisUpdateKnownVersion.version === '1.8.9' && u.els['update-notice'].hidden === false);
     u = loadUpdate({ store: { hisUpdateLastCheckAt: 0 },
       fetchImpl: async () => ({ ok: true, json: async () => info('1.8.7') }) });
@@ -729,11 +721,13 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && !html2.includes('update-banner') && !html2.includes('update-later')
       && html2.includes('id="update-dialog"') && html2.includes('>Tải về</button>')
       && html2.includes('>Hủy</button>') && html2.includes('>Tải</a>')
-      && html2.includes('v1.8.9'));
+      && html2.includes(`v${CURRENT.version}`));
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-    t('version.json 1.8.9 + highlights + zipUrl main.zip HTTPS',
-      vj.version === '1.8.9' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
-      && vj.zipUrl === 'https://github.com/Vinhdo5885/his-chatbot/archive/refs/heads/main.zip');
+    let frozen = false;
+    try { loadUpdate().api.validateManifest({ ...vj, version: '9.9.9' }); } catch (e) { frozen = true; }
+    t('1.9.4 version.json khớp manifest, đóng băng tải (không zipUrl/sha256 bịa, validator từ chối mời tải)',
+      vj.version === CURRENT.version && Array.isArray(vj.highlights) && vj.highlights.length >= 1
+      && !vj.zipUrl && !vj.sha256 && frozen);
   }
 
   { // ---- 1.8.7: Smart Menu cục bộ + thao tác bong bóng + Feedback + theme Admin ----
@@ -763,9 +757,9 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const probeQueries = ['xét nghien', 'danh sach', 'bao cao', 'vien phi', 'dieu tri', 'ho so', 'dang ky'];
     const probeSuggestions = probeQueries.flatMap(q =>
       x.api.menuSuggestionsFor(q, { status: 'miss', kind: 'guide' }));
-    t('1.8.7 mọi gợi ý người thường nằm trong MENU_MAP_ENTRIES, không menu Admin, mỗi câu tối đa 5',
+    t('1.9.3 mọi gợi ý người thường nằm trong menu đã mở (thường + Admin cũ ngoài 3 nhóm khóa), 0 menu khóa, mỗi câu tối đa 5',
       probeSuggestions.length > 0
-      && probeSuggestions.every(s => normalKeys.has(entryKey(s)) && !adminKeys.has(entryKey(s)))
+      && probeSuggestions.every(s => (normalKeys.has(entryKey(s)) || adminKeys.has(entryKey(s))) && !x.api.lockedMenuPath(s.menuPath))
       && probeQueries.every(q => x.api.menuSuggestionsFor(q, { status: 'miss', kind: 'guide' }).length <= 5),
       probeSuggestions.map(entryKey));
     t('1.8.7 có gợi ý menu thì không hiện clarify trùng của cùng lượt',
@@ -920,7 +914,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     let feedbackQueue = x.state.store.hisFeedbackQueueV1 || [];
     t('1.8.7 Feedback lưu vào hisFeedbackQueueV1 trên máy, chưa cấu hình nên 0 fetch',
       feedbackQueue.length === 1 && feedbackQueue[0].feedback_type === 'wrong-menu'
-      && feedbackQueue[0].addon_version === '1.8.9' && x.state.fetchCalls === 0
+      && feedbackQueue[0].addon_version === CURRENT.version && x.state.fetchCalls === 0
       && /đã ghi nhận phản hồi/.test(byClass(bubble, 'chat-action-status').textContent),
       feedbackQueue);
     byClass(bubble, 'feedback-action').click();
@@ -1125,11 +1119,15 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     x = load(); x.ctx.document.getElementById('chat-log');
     const mapKhoEntry = x.api.ADMIN_MENU_ENTRIES.find(e => e.title === 'Map thuốc vật tư vào kho');
     x.api.showMenuSuggestion({ ...mapKhoEntry, reason: 'dựng tay trong stub' }, 'câu giả');
-    t('1.8.8 gợi ý Admin: phiên Admin ra bước ý định Admin, người thường dựng tay gợi ý Admin cũng không nhận bước Admin',
+    const mapKhoNormal = [...x.api.chatMessages.values()].at(-1);
+    const lockedEntry = x.api.ADMIN_MENU_ENTRIES.find(e => e.title === 'Cấu hình nghiệp vụ');
+    x.api.showMenuSuggestion({ ...lockedEntry, reason: 'dựng tay trong stub' }, 'câu giả');
+    t('1.9.3 gợi ý: map kho (danh mục) người thường và Admin đều ra bước; dựng tay menu Cấu hình hệ thống vẫn bị chặn, 0 bước/menuPath',
       mapKhoPick.knowledgeReference === 'admin-hmis-map-thuoc-kho'
       && /^Bước 1\./m.test(mapKhoPick.text)
-      && [...x.api.chatMessages.values()].at(-1).knowledgeReference !== 'admin-hmis-map-thuoc-kho'
-      && !/chọn nhóm thuốc vật tư/.test([...x.api.chatMessages.values()].at(-1).text),
+      && mapKhoNormal.knowledgeReference === 'admin-hmis-map-thuoc-kho'
+      && [...x.api.chatMessages.values()].at(-1).status === 'blocked'
+      && ![...x.api.chatMessages.values()].at(-1).menuPath,
       [...x.api.chatMessages.values()].at(-1).text);
   }
 
@@ -1145,8 +1143,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const EXCEPTIONS = ['admin-lt-tram-dms', 'admin-lt-tram-menu', 'admin-lt-tram-tong', 'badn-ban-giao', 'bao-ho-tro'];
     const certain = all.filter(i => !i.shared && ga.intentNav(i));
     const shared = all.filter(i => i.shared);
-    t('1.8.9 kiểm kê ý định có bước: 291 = 251 nav chắc chắn (gồm bổ sung 1.9.0: xuất dược BHYT/nhập thuốc/điều trị ngoại trú) + 35 shared + 5 ngoại lệ từng mã',
-      all.length === 291 && certain.length === 251 && shared.length === 35
+    t('1.8.9 kiểm kê ý định có bước: 294 = 254 nav chắc chắn (gồm 5 Dược 1.9.1) + 35 shared + 5 ngoại lệ từng mã',
+      all.length === 294 && certain.length === 254 && shared.length === 35
       && all.filter(i => !i.shared && !ga.intentNav(i)).map(i => i.id).sort().join() === EXCEPTIONS.join()
       && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-kho-tuyen-duoi')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục kho'
       && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-dong-bo-danh-muc')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục thuốc vật tư',
@@ -1174,7 +1172,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     };
     const navErrors = [...certain.map(i => checkNav(i, '')),
       ...shared.flatMap(i => [checkNav(i, 'khi khám'), checkNav(i, 'điều trị ngoại trú')])].filter(Boolean);
-    t('1.8.9 TOÀN BỘ 248 ý định nav + 35 shared x 2 ngữ cảnh: từng cấp một Bước khớp menuPath, số liên tục, 0 mũi tên, đúng màn hình chỉ bỏ cấp menu',
+    t('1.8.9 TOÀN BỘ 254 ý định nav + 35 shared x 2 ngữ cảnh: từng cấp một Bước khớp menuPath, số liên tục, 0 mũi tên, đúng màn hình chỉ bỏ cấp menu',
       navErrors.length === 0, navErrors.slice(0, 5));
     t('1.8.9 shared không ngữ cảnh giữ bước gốc hai nơi; 5 ngoại lệ giữ bước gốc, không đoán nav',
       shared.every(i => { const r = ga.stepIntentResult(i, 0, ''); return !r.menuPath && /có ở cả hai nơi/.test(r.text) && consecutive(r.text); })
@@ -1221,8 +1219,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       if (/chưa có hướng dẫn trong form/.test(m.text)
           && JSON.stringify(bodies(m.text)) !== JSON.stringify(ga.menuLevelSteps(e.menuPath))) suggBad.push(`${e.title}: bước menu lệch`);
     }
-    t('1.8.9 TOÀN BỘ 194 gợi ý menu: bước liên tục, 0 mũi tên/Đường menu; chưa có form thì đúng từng cấp menuPath',
-      entries.length === 194 && suggBad.length === 0, suggBad.slice(0, 5));
+    t('1.8.9 TOÀN BỘ 188 gợi ý menu: bước liên tục, 0 mũi tên/Đường menu; chưa có form thì đúng từng cấp menuPath',
+      entries.length === 188 && suggBad.length === 0, suggBad.slice(0, 5));
     const u = load(); u.ctx.document.getElementById('chat-log');
     const bh = u.api.MENU_MAP_ENTRIES.find(e => e.title === 'Duyệt bảo hiểm');
     u.api.showMenuSuggestion({ ...bh }, 'câu giả');
@@ -1247,13 +1245,16 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const locNormal = load(); const locBadNormal = locNormal.api.MENU_MAP_ENTRIES
       .map(e => checkLocation(locNormal.api, e)).filter(Boolean);
     const locBadAdmin = ga.ADMIN_MENU_ENTRIES.map(e => checkLocation(ga, e)).filter(Boolean);
-    t('1.8.9 sửa nốt TOÀN BỘ vị trí: 107 menu thường (phiên thường, gồm 5 nhóm menu con Khám bệnh + Chỉ định dịch vụ CLS) + 87 Admin (phiên Admin giả) hỏi "<tên> ở đâu" đều từng cấp một Bước khớp menuPath, liên tục, 0 mũi tên/Đường dẫn',
-      locNormal.api.MENU_MAP_ENTRIES.length === 107 && ga.ADMIN_MENU_ENTRIES.length === 87
+    t('1.8.9 sửa nốt TOÀN BỘ vị trí: 101 menu thường (phiên thường) + 87 Admin (phiên Admin giả) hỏi "<tên> ở đâu" đều từng cấp một Bước khớp menuPath, liên tục, 0 mũi tên/Đường dẫn',
+      locNormal.api.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
       && locBadNormal.length === 0 && locBadAdmin.length === 0,
       [...locBadNormal, ...locBadAdmin].slice(0, 5));
-    t('1.8.9 sửa nốt cổng Admin: người thường hỏi vị trí cả 87 menu Admin không nhận menuPath Admin nào; mục thường bị heuristic chặn oan nay ra đúng mục',
-      locNormal.api.ADMIN_MENU_ENTRIES.every(e =>
-        locNormal.api.chatbotAnswerDetailed(`${e.title} ở đâu`).menuPath?.join('|') !== e.menuPath.join('|'))
+    t('1.9.3 cổng 3 nhóm: người thường hỏi vị trí 87 menu Admin cũ — 66 mục đã mở ra đúng menuPath, 21 mục khóa bị chặn/0 menuPath khóa; mục thường không bị chặn oan',
+      locNormal.api.ADMIN_MENU_ENTRIES.filter(e => locNormal.api.lockedMenuPath(e.menuPath)).length === 21
+      && locNormal.api.ADMIN_MENU_ENTRIES.every(e => { const r = locNormal.api.chatbotAnswerDetailed(`${e.title} ở đâu`);
+        return locNormal.api.lockedMenuPath(e.menuPath)
+          ? r.status === 'blocked' && r.menuPath?.join('|') !== e.menuPath.join('|')
+          : r.menuPath?.join('|') === e.menuPath.join('|'); })
       && /Bước 3\. Bấm Quản lý phòng thực hiện CLS\./.test(locNormal.api.chatbotAnswerDetailed('Quản lý phòng thực hiện CLS ở đâu').text)
       && /Bước 2\. Bấm Ký số và xuất danh mục BHYT\./.test(locNormal.api.chatbotAnswerDetailed('Ký số và xuất danh mục BHYT ở đâu').text));
     const locSamples = ['duyet bao hiem o dau', 'tìm menu Duyệt bảo hiểm', 'chỉ đường Duyệt bảo hiểm',
@@ -1330,9 +1331,279 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && /'screen-section', 'ai-section', 'unanswered-section', 'feedback-section'/
         .test(fs.readFileSync(path.join(EXT, 'chatbot.js'), 'utf8')));
     t('1.8.9 dữ liệu menu/chatbot giữ nguyên sau khi bỏ mục Bản đồ trong Cài đặt',
-      ga.MENU_MAP_ENTRIES.length === 107 && ga.ADMIN_MENU_ENTRIES.length === 87
+      ga.MENU_MAP_ENTRIES.length === 101 && ga.ADMIN_MENU_ENTRIES.length === 87
       && fs.existsSync(path.join(EXT, 'BAN-DO-MENU-HIS.md'))
       && !fs.existsSync(path.join(EXT, 'ban-do.html')) && !fs.existsSync(path.join(EXT, 'ban-do.js')));
+  }
+
+  // ---- 1.8.10: Điều trị ngoại trú chung + Khám bệnh chi tiết + đơn thuốc ----
+  {
+    const x = load(); const a = x.api;
+    const lines = (t) => t.split('\n').filter(l => /^Bước \d+\./.test(l));
+    const cont = (t) => lines(t).every((l,i) => Number(l.match(/^Bước (\d+)/)[1]) === i+1);
+    const general = ['điều trị ngoại trú','hướng dẫn điều trị ngoại trú','khám điều trị ngoại trú',
+      'dieu tri ngoai tru','huong dan dieu tri ngoai tru','quy trình điều trị ngoại trú',
+      'cách điều trị ngoại trú','điều trị ngoại trú thế nào','điều trị ngoại trú ở đâu'];
+    const rs = general.map(q => [q, a.chatbotAnswerDetailed(q)]);
+    t('1.8.10 câu chung Điều trị ngoại trú: ý định tổng quát từng cấp menu + 3 nhánh, không kho/BHXH/Smart Menu',
+      rs.every(([q,r]) => r.intent?.id === 'h006-tong-quat' && r.status === 'answered' && cont(r.text)
+        && r.menuPath.join('>') === 'Điều trị ngoại trú>Điều trị ngoại trú'
+        && /^Bước 1\. Bấm Điều trị ngoại trú\.$/m.test(r.text)
+        && /^Bước 2\. Bấm Điều trị ngoại trú trong menu con đó \(danh sách bệnh nhân\)\.$/m.test(r.text)
+        && r.branches?.length === 3 && !/Nghỉ hưởng BHXH|không ghi các bước|Addon dừng/i.test(r.text)
+        && a.menuSuggestionsFor(q, r).length === 0),
+      rs.map(([q,r]) => [q,r.intent?.id,r.title]));
+    const specific = [['mở đợt điều trị ngoại trú','h006-mo-dot'],['bệnh nhân chờ nhập khoa','h006-cho-nhap-khoa'],
+      ['chỉ định CLS đợt điều trị','h006-chi-dinh-cls'],['kết thúc bệnh án điều trị ngoại trú','h006-ket-thuc-benh-an'],
+      ['mở lại bệnh án đã kết thúc','h006-mo-lai-benh-an'],['giấy nghỉ hưởng BHXH','h005-nghi-bhxh']];
+    t('1.8.10 câu cụ thể không bị ý định tổng quát nuốt; 0 Bước Addon dừng ở menu/danh sách',
+      specific.every(([q,id]) => a.chatbotAnswerDetailed(q).intent?.id === id)
+      && [...a.STEP_INTENTS, ...a.ADMIN_INTENTS].filter(i=>i.steps?.length)
+        .every(i => !lines(a.stepIntentResult(i,0,'khi khám').text).some(l=>/addon dừng/i.test(l))),
+      specific.map(([q])=>a.chatbotAnswerDetailed(q).intent?.id));
+    const labels = { topMenu:'Ngoại trú', tab:'Danh sách khám bệnh',
+      examSections:['Kết quả khám tổng hợp','Khám lâm sàng','Chỉ định dịch vụ CLS','Chỉ định thuốc, vật tư','Xử trí khám bệnh','In ấn'],
+      examSection:'Chỉ định dịch vụ CLS' };
+    const rec = a.recognizeHisRoute('/new/his/ngoaitru/kb/route-chi-tiet-gia', labels);
+    const noTab = a.recognizeHisRoute('/route-gia', { ...labels, tab:'' });
+    t('1.8.10 dự phòng nhãn Khám bệnh chi tiết (giả): tổ hợp đủ chắc + mục CLS; nhãn yếu/sai menu không đoán',
+      rec.entry?.title === 'Khám bệnh' && rec.matchedBy === 'labels' && rec.section === 'Chỉ định dịch vụ CLS'
+      && a.screenDisplayName(rec) === 'Khám bệnh • Chỉ định dịch vụ CLS' && noTab.entry?.title === 'Khám bệnh'
+      && !a.recognizeHisRoute('/route-gia',{topMenu:'Ngoại trú',tab:'',examSections:['In ấn'],examSection:'In ấn'}).entry
+      && !a.recognizeHisRoute('/route-gia',{...labels,topMenu:'Dược'}).entry
+      && /EXAM_SECTIONS/.test(fs.readFileSync(path.join(EXT,'highlight.js'),'utf8')));
+    const bare = a.chatbotAnswerDetailed('đơn thuốc');
+    t('1.8.10 đơn thuốc không ngữ cảnh hỏi nhánh; kê đơn rõ vào Khám; tra cứu Dược/kho vẫn Dược',
+      bare.status === 'ambiguous' && bare.branches?.length === 2 && !/Tra cứu phiếu nhập xuất/.test(bare.text)
+      && ['kê đơn','kê đơn thuốc','ke don thuoc'].every(q=>a.chatbotAnswerDetailed(q).intent?.id==='h005-chi-dinh-thuoc-vat-tu')
+      && ['tra cứu đơn thuốc ở dược','tra cứu đơn thuốc trong kho'].every(q=>/Dược/.test(a.chatbotAnswerDetailed(q).title||'')),
+      [bare.status,bare.title]);
+    const examStub = load({ tabs:[HIS_TAB], screenRoute:'/new/his/ngoaitru/kb/route-chi-tiet-gia', navLabels:labels });
+    await examStub.api.askChatbot('đơn thuốc');
+    t('1.8.10 đơn thuốc khi đang ở Khám bệnh (stub nhãn giả): kê thuốc từng bước, không tra cứu kho',
+      /Bước 1\. Bấm Ngoại trú\./.test(last(examStub).innerHTML)
+      && /Chỉ định thuốc/.test(last(examStub).innerHTML)
+      && !/Tra cứu phiếu nhập xuất/.test(last(examStub).innerHTML), last(examStub).innerHTML);
+  }
+
+  // ---- 1.9.1: gộp an toàn Dược/lỗi/route, nền local 1.8.10 ----
+  {
+    const x=load(); const a=x.api;
+    const duoc=[['xuất dược','duoc-duyet-phat-ngoai-tru','Dược>Duyệt phát thuốc ngoại trú','/new/his/duoc/duyet-phat-thuoc-ngoai-tru/ds-phieu-ngtru'],
+      ['nhập thuốc từ nhà cung cấp','duoc-nhap-nha-cung-cap','Dược>Nhập kho>Nhập xuất thuốc vật tư từ nhà cung cấp','/new/his/duoc/nhap-xuat-nha-cung-cap'],
+      ['xuất trả nhà cung cấp','duoc-xuat-tra-nha-cung-cap','Dược>Nhập kho>Nhập xuất thuốc vật tư từ nhà cung cấp','/new/his/duoc/nhap-xuat-nha-cung-cap'],
+      ['hoàn trả kho khác','duoc-nhap-xuat-kho-khac','Dược>Điều chuyển giữa các kho>Nhập xuất từ kho khác','/new/his/duoc/nhap-xuat/nhap-kho-khac'],
+      ['xuất hủy thuốc','duoc-xuat-khac-huy','Dược>Xuất kho>Xuất khác, xuất hủy thuốc vật tư','/new/his/duoc/nhap-xuat/xuat-khac-huy']];
+    t('1.9.1 Dược E5/E7/E8/E9 đúng nhãn/route bản đồ thật, bước từng cấp, nút DMS chỉ ở Lưu ý',
+      duoc.every(([q,id,path,route])=>{const r=a.chatbotAnswerDetailed(q);return r.intent?.id===id&&r.menuPath.join('>')===path&&r.route===route&&/^Bước 1\. Bấm Dược\.$/m.test(r.text)&&!/Duyệt thuốc, vật tư bệnh nhân/.test(r.text)})
+      && /Duyệt phát/.test(a.chatbotAnswerDetailed('xuất dược').text)
+      && !a.chatbotAnswerDetailed('xuất dược').text.split('\n').filter(l=>/^Bước/.test(l)).some(l=>/Chấp nhận|Duyệt phiếu/.test(l)),
+      duoc.map(([q])=>a.chatbotAnswerDetailed(q).intent?.id));
+    const chung=a.chatbotAnswerDetailed('xuất thuốc');
+    t('1.9.1 xuất thuốc trần có 4 nút nhánh thật, không Smart Menu chồng; báo cáo/tra cứu/liên thông không bị nuốt',
+      chung.status==='ambiguous'&&chung.branches?.length===4&&a.menuSuggestionsFor('xuất thuốc',chung).length===0
+      && a.chatbotAnswerDetailed('báo cáo xuất nhập tồn').intent?.id==='faq-bao-cao-xuat-nhap-ton'
+      && !/^duoc-/.test(a.chatbotAnswerDetailed('tra cứu đơn thuốc ở dược').intent?.id||'')
+      && !/^duoc-/.test(a.chatbotAnswerDetailed('hoàn trả liên thông trạm').intent?.id||''));
+    const loi=a.chatbotAnswerDetailed('xử lý lỗi');
+    t('1.9.1 lỗi chung: nút nhánh, giới hạn iframe/popup đã đóng, che dữ liệu; lỗi cụ thể vẫn cụ thể',
+      loi.intent?.id==='xu-ly-loi-chung'&&loi.kind==='error'&&loi.branches?.length===2
+      && /iframe/.test(loi.text)&&/che tên/.test(loi.text)
+      && a.chatbotAnswerDetailed('mất kết nối khi lưu không biết đã lưu chưa').intent?.id==='mat-ket-noi-khi-luu');
+    t('1.9.1 nhận diện: route kb + tiêu đề CLS; nhãn chung/tiêu đề một mình không đoán; DTNT dtnt khác mo-dtnt, anh em lạ null',
+      a.recognizeHisRoute('/new/his/ngoaitru/kb/chi-tiet-gia',{formTitle:'Chỉ định dịch vụ CLS'}).section==='Chỉ định dịch vụ CLS'
+      && !a.recognizeHisRoute('/x-gia',{formTitle:'Chỉ định dịch vụ CLS'}).entry
+      && ['Danh sách phiếu','Khám sức khỏe','In ấn'].every(l=>!a.recognizeHisRoute('/x-gia',{topMenu:'Ngoại trú',examSections:[l],examSection:l}).entry)
+      && a.recognizeHisRoute('/new/his/dieu-tri-ngoai-tru/dtnt/chi-tiet-gia').entry?.title==='Điều trị ngoại trú'
+      && a.recognizeHisRoute('/new/his/dieu-tri-ngoai-tru/mo-dtnt/chi-tiet-gia').entry?.title==='Mở điều trị ngoại trú'
+      && !a.recognizeHisRoute('/new/his/dieu-tri-ngoai-tru/man-la').entry);
+    const cu=load({tabs:[HIS_TAB],contentVersion:null});
+    const trangThai=await cu.api.refreshHisStatus();
+    t('1.9.1 content script cũ (ping không version): không tiêm chồng, không tự reload, báo lưu rồi tải lại; manifest không all_frames',
+      trangThai==='stale'&&cu.state.injections.length===0
+      && /lưu dữ liệu đang nhập rồi tải lại/.test(cu.els['his-status'].textContent)
+      && !/all_frames/.test(fs.readFileSync(path.join(EXT,'manifest.json'),'utf8'))
+      && /chrome\.runtime\.getManifest\(\)/.test(fs.readFileSync(path.join(EXT,'highlight.js'),'utf8'))
+      && !/version: '1\.9\.\d+-test'/.test(fs.readFileSync(path.join(EXT,'highlight.js'),'utf8')));
+    const dung=load({tabs:[{...HIS_TAB,url:'https://gia-lap.vnpthis.vn/new/his/duoc/duyet-phat-thuoc-ngoai-tru/ds-phieu-ngtru'}],screenRoute:'/new/his/duoc/duyet-phat-thuoc-ngoai-tru/ds-phieu-ngtru'});
+    await dung.api.askChatbot('cấp phát thuốc ngoại trú');
+    t('1.9.1 đang đúng route Dược vẫn còn nút điều hướng; 6 mục trái khám không thành menu 3 cấp',
+      navBtns(last(dung)).length===1
+      && !a.STEP_INTENTS.some(i=>a.intentNav(i)?.menuPath?.length===3&&a.intentNav(i).menuPath[1]==='Khám bệnh'));
+  }
+
+  // ---- 1.9.2: nhu cầu tự nhiên + ngữ cảnh phiên + kiểm tra kết quả ----
+  {
+    const need=(q,adm)=>load({admin:!!adm}).api.chatbotAnswerDetailed(q);
+    t('1.9.2 nhu cầu không mớm menu tới ý định chọn lọc (viện phí/dược/XN/giấy BHXH/XML/Dashboard, không dấu, lỗi gõ nhẹ)',
+      need('Người bệnh muốn thanh toán thì tôi phải thao tác thế nào?').intent?.id==='bot22-thanh-toan'
+      && need('Thuốc mới giao tới kho, tôi nhập vào máy ra sao?').intent?.id==='duoc-nhap-nha-cung-cap'
+      && need('Mẫu máu đã tới phòng xét nghiệm, tôi nhận mẫu trên máy thế nào?').intent?.id==='h013-xn-tiep-nhan-benh-pham'
+      && need('Người bệnh cần giấy nghỉ để hưởng bảo hiểm xã hội, tôi làm trên máy sao?').intent?.id==='h005-nghi-bhxh'
+      && need('Tôi muốn xem ai đã sửa dữ liệu bảo hiểm trước đó, tra ở đâu?').intent?.id==='xml-log'
+      && need('Tôi muốn xem số liệu 7 ngày qua thay vì hôm nay, đổi thế nào?').intent?.id==='dashboard-chon-ky'
+      && need('benh nhan mang the bao hiem den dang ky kham thi nhap the nao').intent?.id==='bot22-tiep-nhan-bhyt'
+      && need('tìm phiếu xét nghien').intent?.id==='h013-xn-tim-phieu'
+      && need('Nhân viên mới chưa thấy phần việc của mình, tôi cấp quyền thế nào?',true).intent?.id==='admin-hmis-phan-quyen-chuc-nang');
+    t('1.9.2 precision: vị trí thuần/FAQ tranh chấp/đơn thuốc trần/xuất thuốc/lâm sàng/Admin không bị lớp nhu cầu nuốt; kết quả chung hỏi nhánh, 0 Smart Menu chồng',
+      /Bước 2\. Bấm Xét nghiệm\./.test(need('xét nghiệm ở đâu').text)
+      && need('Hướng dẫn danh sách bệnh nhân?').status==='ambiguous'
+      && need('đơn thuốc').status==='ambiguous' && need('xuất thuốc').branches?.length===4
+      && need('báo cáo xuất nhập tồn').intent?.id==='faq-bao-cao-xuat-nhap-ton'
+      && need('bệnh nhân đau bụng thì kê thuốc gì').intent?.id!=='h005-chi-dinh-thuoc-vat-tu'
+      && !need('cấp quyền chức năng cho nhân viên').intent?.id?.startsWith('admin-')
+      && (()=>{const x=load();const r=x.api.chatbotAnswerDetailed('tôi cần nhập kết quả');return r.status==='ambiguous'&&r.branches?.length===2&&x.api.menuSuggestionsFor('tôi cần nhập kết quả',r).length===0})());
+    const c=load(); const ca=c.api;
+    ca.chatbotAnswerDetailed('tiếp nhận bệnh nhân BHYT');
+    const mo=ca.chatbotAnswerDetailed('đã mở màn hình rồi, tiếp theo làm gì?');
+    const nut=ca.chatbotAnswerDetailed('không thấy nút đó thì sao?');
+    const luu=ca.chatbotAnswerDetailed('đã lưu rồi, kiểm tra kết quả thế nào?');
+    t('1.9.2 ngữ cảnh phiên: đã mở màn hình/không thấy nút/đã lưu giữ đúng ý định, form không lặp menu, không bịa trạng thái; không ghi storage',
+      [mo,nut,luu].every(r=>r.intent?.id==='bot22-tiep-nhan-bhyt'&&r.menuPath?.length===3)
+      && /Nhập mới \(F5\)/.test(mo.text) && !/^Bước 1\. Bấm Ngoại trú/m.test(mo.text)
+      && /quyền|chưa được cấp/.test(nut.text) && /không tự đoán/.test(nut.text)
+      && /đối chiếu/.test(luu.text) && Object.keys(c.state.store).length===0 && c.state.fetchCalls===0,
+      [mo.text,nut.text,luu.text]);
+    t('1.9.2 câu rõ thoát ngữ cảnh cũ; xóa ngữ cảnh thì câu mơ hồ hỏi rõ, không đoán',
+      ca.chatbotAnswerDetailed('Người bệnh muốn thanh toán thì thao tác thế nào?').intent?.id==='bot22-thanh-toan'
+      && (ca.clearChatContext(), (()=>{const r=ca.chatbotAnswerDetailed('đã lưu rồi, kiểm tra kết quả thế nào?');return r.status==='ambiguous'&&!r.intent&&/đang làm chức năng nào/.test(r.text)})()));
+    const x2=load(); x2.api.chatbotAnswerDetailed('Hồ sơ đã duyệt bảo hiểm nhưng sai thông tin, tôi sửa dữ liệu gửi bảo hiểm sao?');
+    t('1.9.2 xuyên suốt XML theo ngữ cảnh: sửa ô -> lưu -> lịch sử ai đã sửa',
+      x2.api.chatbotAnswerDetailed('Đã mở được rồi, tôi sửa đúng ô bị sai thế nào?').intent?.id==='xml-sua-o'
+      && x2.api.chatbotAnswerDetailed('Sửa xong rồi, tôi lưu lại thế nào?').intent?.id==='xml-luu'
+      && x2.api.chatbotAnswerDetailed('Tôi muốn xem lại lịch sử ai đã sửa, tra ở đâu?').intent?.id==='xml-log');
+    const x3=load(); x3.api.chatbotAnswerDetailed('mở đợt điều trị ngoại trú');
+    t('1.9.2 ngữ cảnh phân nhánh CLS điều trị ngoại trú; chọn nhầm/không quyền theo chức năng đang nói',
+      x3.api.chatbotAnswerDetailed('Đợt đã mở, tôi cần cho làm thêm xét nghiệm, bấm đâu?').intent?.id==='h006-chi-dinh-cls'
+      && /không tự xóa|hồ sơ trùng/.test(x3.api.chatbotAnswerDetailed('chọn nhầm rồi thì sao?').text)
+      && /quản trị HIS/.test(x3.api.chatbotAnswerDetailed('không có quyền thì sao?').text));
+
+    t('1.9.2 XV câu ngắn/viết tắt: ĐK khám, chuyển PK, giấy BHXH, sửa BN, kê đơn, KQ XN; lưu rồi không thấy không ngữ cảnh hỏi một câu ngắn',
+      need('ĐK khám sao?').intent?.id==='tiep-nhan-moi'
+      && need('Tiếp nhận BN mới ở đâu?').intent?.id==='tiep-nhan-moi'
+      && need('Chuyển PK làm thế nào?').intent?.id==='h005-chuyen-phong-kham-chinh-them'
+      && need('In giấy nghỉ BHXH ở đâu?').intent?.id==='h005-nghi-bhxh'
+      && need('Sửa thông tin BN thế nào?').intent?.id==='cap-nhat-hanh-chinh'
+      && need('Kê đơn ở đâu?').intent?.id==='h005-chi-dinh-thuoc-vat-tu'
+      && need('Xem kết quả XN ở đâu?').intent?.id==='h013-xn-tim-phieu'
+      && (()=>{const r=need('Lưu rồi mà không thấy?');return r.status==='ambiguous'&&r.text.split('\n').length===1&&/chức năng nào/.test(r.text)})());
+    const xv=load();
+    const hoi=xv.api.chatbotAnswerDetailed('chuyển bệnh nhân');
+    t('1.9.2 XV mơ hồ: một câu hỏi ngắn + 3 nút nhánh có căn cứ; trả lời ngắn tiếp đúng nhánh, không nhắc lại câu đầu',
+      hoi.status==='ambiguous'&&hoi.text.split('\n').length===1&&hoi.branches?.length===3
+      && xv.api.chatbotAnswerDetailed('phòng khám').intent?.id==='h005-chuyen-phong-kham-chinh-them'
+      && need('chuyển viện').intent?.id==='h005-xu-tri-chuyen-vien', hoi.text);
+    const xv2=load(); xv2.api.chatbotAnswerDetailed('ĐK khám BN mới ở đâu?');
+    const vao=xv2.api.chatbotAnswerDetailed('Vào rồi.');
+    const nhapXong=xv2.api.chatbotAnswerDetailed('Nhập xong.');
+    const luuDau=xv2.api.chatbotAnswerDetailed('Lưu ở đâu?');
+    t('1.9.2 XV hội thoại ngắn: Vào rồi -> phần nhập, Nhập xong -> lưu, Lưu ở đâu -> chỉ nút lưu + kiểm tra, không lặp menu/toàn bộ',
+      /Nhập mới \(F5\)/.test(vao.text)&&!/Ngoại trú/.test(vao.text)
+      && /Bấm Lưu \(F4\)/.test(nhapXong.text)
+      && luuDau.text.split('\n').length===2&&/Bấm Lưu \(F4\)/.test(luuDau.text)&&/Kiểm tra:/.test(luuDau.text),
+      [vao.text,nhapXong.text,luuDau.text]);
+    const tn=need('tiếp nhận khám bệnh');
+    t('1.9.2 kiểm tra kết quả là dòng riêng: Tiếp nhận vẫn đúng 5 Bước; kho đã có kiểm tra riêng thì không nhân đôi',
+      tn.text.split('\n').filter(l=>/^Bước \d+\./.test(l)).length===5
+      && /Kiểm tra kết quả: xem thông báo/.test(tn.text)
+      && !/Kiểm tra kết quả: xem thông báo/.test(need('cập nhật XML').text), tn.text);
+  }
+
+  // ---- 1.9.3: chuẩn hóa QA 1.9.2 + mở khóa trừ 3 nhóm Admin ----
+  {
+    const q193=(q,adm)=>load({admin:!!adm}).api.chatbotAnswerDetailed(q);
+    t('1.9.3 QA cơ bản: gói KCB không bị gọi khám nuốt, đổi phòng/PK, NXT liên thông, CCCD phân nhánh, sinh thiết CĐHA',
+      q193('đăng ký gói KCB').intent?.id==='goi-kcb'&&q193('hủy gói KCB').intent?.id==='doi-huy-goi'
+      &&q193('dang ky goi kham chua benh').intent?.id==='goi-kcb'&&q193('huy goi kham chua benh').intent?.id==='doi-huy-goi'
+      &&q193('đổi phòng khám').intent?.id==='doi-phong-cong'&&q193('đổi PK').intent?.id==='doi-phong-cong'
+      &&q193('Tôi đổi công khám cho bệnh nhân đã thanh toán được không?').intent?.id==='bot22-doi-cong-kham-da-thanh-toan'
+      &&q193('tra cứu nhập xuất tồn liên thông').intent?.id==='lt-tra-cuu-nxt'
+      &&q193('báo cáo xuất nhập tồn').intent?.id==='faq-bao-cao-xuat-nhap-ton'
+      &&q193('cccd trùng hồ sơ khác').intent?.id==='trung-ho-so'
+      &&q193('Bệnh nhân cũ, CCCD với tên trùng thì sao?').intent?.id==='bot22-cccd-ten-trung'
+      &&q193('sinh thiết CĐHA').intent?.id==='cls-sinh-thiet-cdha'
+      &&q193('sinh thiet chan doan hinh anh').intent?.id==='cls-sinh-thiet-cdha'
+      &&q193('sinh thiết upload ảnh').intent?.id==='h013-sinh-thiet-anh-mau');
+    t('1.9.3 ICD/MSG/heading/lâm sàng: ý định rõ thắng MSG mờ và mã trong pattern, mã trần giữ thẻ MSG, heading thiếu bước không bịa, lâm sàng chặn',
+      q193('ICD không khớp đối tượng KCB').intent?.id==='cv-icd-doi-tuong-khong-khop'
+      &&q193('kháng sinh đồ không xóa được vi khuẩn msg3088').intent?.id==='h013-khang-sinh-do-xoa-ky'
+      &&q193('msg3088').msg?.code==='MSG3088'&&q193('MSG3088 là gì').msg?.code==='MSG3088'
+      &&q193('Hướng dẫn tôi xây dựng chức năng danh mục thẻ.').intent?.id==='bot22-heading-thieu-buoc'
+      &&q193('Hướng dẫn tôi xây dựng chức năng danh mục thẻ.').status==='miss'
+      &&q193('bệnh nhân đau bụng thì kê thuốc gì').status==='blocked'
+      &&/không chẩn đoán/.test(q193('bệnh nhân đau bụng thì kê thuốc gì').text)
+      &&q193('cách nhập chẩn đoán khi khám').status==='answered');
+    t('1.9.3 holdout 1.9.2 có căn cứ: chốt lượt khám, nhận mẫu, log XML, kết ca, dời phòng, phân quyền Admin, tìm HS cũ theo ngữ cảnh',
+      q193('Khám xong hết rồi, bác sĩ chốt lượt khám lại bằng cách nào?').intent?.id==='h005-ket-thuc-kham'
+      &&q193('Khám xong rồi, bước tiếp là gì?').intent?.id==='bot22-kham-xong-buoc-tiep'
+      &&q193('Ống mẫu vừa chuyển xuống phòng xét nghiệm, em nhận mẫu vào máy thế nào?').intent?.id==='h013-xn-tiep-nhan-benh-pham'
+      &&q193('Em muốn biết ai từng chỉnh dữ liệu bảo hiểm của hồ sơ này, xem lịch sử ở đâu?').intent?.id==='xml-log'
+      &&q193('Cuối buổi quầy tiếp nhận chốt ca trực trên máy kiểu gì?').intent?.id==='ket-ca'
+      &&q193('Bác sĩ phòng này bận, em dời người bệnh qua phòng khác thế nào?').intent?.id==='doi-phong-cong'
+      &&q193('Tài khoản nhân viên mới không thấy menu làm việc, quản trị cấp quyền chức năng ra sao?',true).intent?.id==='admin-hmis-phan-quyen-chuc-nang'
+      &&q193('tim hs cu').intent?.id==='tim-ho-so');
+    t('1.9.3 tham số Admin: câu nêu cấu hình ra ý định, tham số trần giữ thẻ tham số, người thường bị chặn',
+      q193('cấu hình CHECKICD checkIcd',true).intent?.id==='admin-cv-checkicd'
+      &&q193('cấu hình lisConnectionType phongThucHienLIS',true).intent?.id==='admin-h013-cau-hinh-lis'
+      &&q193('cấu hình risConnectionType phongThucHienRIS',true).intent?.id==='admin-h014-cau-hinh-ris'
+      &&q193('cấu hình duyetBHChanSuaThoiGian',true).intent?.id==='admin-h013-cau-hinh-duyet-bh-thoi-gian'
+      &&q193('ICDkhongkhopDoiTuongKCB',true).param?.child==='ICDkhongkhopDoiTuongKCB'
+      &&q193('checkIcd',true).param?.child==='checkICD'
+      &&q193('cấu hình CHECKICD checkIcd').status==='blocked'&&q193('checkIcd').status==='blocked');
+    const g193=load(); const a193=g193.api;
+    t('1.9.3 kiểm kê mở khóa: ý định Admin cũ 24 mở/26 khóa, menu 66/21, FAQ Admin cũ 87 mở, KB Admin cũ 81 mở',
+      a193.ADMIN_INTENTS.filter(i=>!a193.lockedIntent(i)).length===24
+      &&a193.ADMIN_INTENTS.filter(i=>a193.lockedIntent(i)).length===26
+      &&a193.ADMIN_MENU_ENTRIES.filter(e=>!a193.lockedMenuPath(e.menuPath)).length===66
+      &&a193.lockedMenuEntries().length===21
+      &&a193.FAQ_BANK.filter(f=>f.audience==='admin'&&!a193.entryLocked(f)).length===87
+      &&a193.CHATBOT_DOCS.filter(f=>f.audience==='admin'&&!a193.entryLocked(f)).length===81);
+    t('1.9.3 người thường mở danh mục/báo cáo/cấu hình nghiệp vụ ngoài Cấu hình hệ thống (ý định, FAQ, KB, menu, Dashboard)',
+      q193('Danh mục thuốc vật tư ở đâu').menuPath?.at(-1)==='Danh mục thuốc vật tư'
+      &&q193('Hướng dẫn quản lý danh mục địa danh?').faq==='FAQ-024'
+      &&q193('thêm mới báo cáo').status==='answered'&&/Thêm mới báo cáo/.test(q193('thêm mới báo cáo').title||'')
+      &&q193('Quản lý báo cáo V2 ở đâu').menuPath?.at(-1)==='Quản lý báo cáo V2'
+      &&q193('tạo Dashboard mới').intent?.id==='admin-dashboard-tao'
+      &&q193('cấu hình phòng ban sử dụng kho vật tư').intent?.id==='admin-hmis-phong-dung-kho'
+      &&q193('cấu hình dịch vụ phòng thực hiện').intent?.id==='admin-hmis-dich-vu-phong'
+      &&q193('cấu hình bệnh án điều trị ngoại trú cho khoa').intent?.id==='admin-hmis-benh-an-khoa'
+      &&q193('map thuốc vật tư vào kho').intent?.id==='admin-hmis-map-thuoc-kho');
+    t('1.9.3 toàn bộ examples ý định Admin cũ: 24 mở tới đúng id ở phiên thường, mọi example 26 khóa đều blocked',
+      a193.ADMIN_INTENTS.filter(i=>!a193.lockedIntent(i)).every(i=>(a193.clearChatContext(),a193.chatbotAnswerDetailed(i.examples[0]).intent?.id===i.id))
+      &&a193.ADMIN_INTENTS.filter(i=>a193.lockedIntent(i)).every(i=>(i.examples||[]).every(q=>(a193.clearChatContext(),a193.chatbotAnswerDetailed(q).status==='blocked'))));
+    const khoa193=['cấu hình hệ thống','Cấu hình giao diện ở đâu','Cấu hình nghiệp vụ ở đâu',
+      'phân quyền chức năng cho nhóm dược','cấp quyền chức năng cho nhân viên','Quản trị hệ thống ở đâu',
+      'Đăng ký lịch ở đâu','Quản lý nhân viên ở đâu','cấu hình cổng BHXH',
+      'Cấu hình kết nối thanh toán QRCode ở đâu','HL7 FHIR test kết nối','api key của HIS là gì',
+      'Hướng dẫn quản lý kinh doanh & dịch vụ?','Quản lý báo cáo ở đâu'];
+    t('1.9.3 người thường bị chặn đủ 3 nhóm + cổng/kết nối/thanh toán/HL7/secret; Admin mở được; khóa không gửi AI',
+      khoa193.every(q=>q193(q).status==='blocked')
+      &&q193('Cấu hình giao diện ở đâu',true).menuPath?.at(-1)==='Cấu hình giao diện'
+      &&q193('phân quyền chức năng cho nhóm dược',true).intent?.id==='admin-hmis-phan-quyen-chuc-nang'
+      &&q193('Đăng ký lịch ở đâu',true).menuPath?.at(-1)==='Đăng ký lịch'
+      &&!!a193.sendToAiBlockReason({role:'user',text:'cấu hình cổng BHXH',question:'cấu hình cổng BHXH',status:'answered',kind:'guide'})
+      &&!!a193.sendToAiBlockReason({role:'user',text:'api key: gia-lap-khong-that',question:'hỏi thường',status:'answered',kind:'guide'}),
+      khoa193.map(q=>q+':'+q193(q).status));
+    t('1.9.3 Smart Menu gợi ý danh mục đã mở, 0 menu khóa; nhận diện màn hình danh mục mở, Cấu hình hệ thống chỉ là màn hình hệ thống',
+      a193.menuSuggestionsFor('danh muc thuoc vat',{status:'miss',kind:'guide'}).some(x=>x.title==='Danh mục thuốc vật tư')
+      &&['danh muc','cau hinh','bao cao','quan ly'].flatMap(q=>a193.menuSuggestionsFor(q,{status:'miss',kind:'guide'})).every(x=>!a193.lockedMenuPath(x.menuPath))
+      &&a193.recognizeHisRoute('/new/his/danhmuc/dm-chung/dich-vu').entry?.title==='Danh mục dịch vụ'
+      &&a193.recognizeHisRoute('/new/his/danhmuc/cau-hinh/nghiep-vu').system===true
+      &&!a193.recognizeHisRoute('/new/his/danhmuc/cau-hinh/nghiep-vu').entry);
+    const br193=load({tabs:[HIS_TAB]}); br193.ctx.document.getElementById('chat-log');
+    await br193.api.showIntentBranch({intentId:'badn-tai-kham',question:'liên kết lần tái khám vào BADN'});
+    t('1.9.3 clarify có nút nhánh thật (BADN 5, liên thông 6, import 3, khám xong 3), bấm nhánh ra đúng ý định; xóa lịch nói rõ phần chưa có',
+      q193('bệnh án dài ngày').branches?.length===5
+      &&q193('liên thông dược trạm').branches?.length===6
+      &&q193('import').branches?.length===3
+      &&q193('Khám xong rồi, bước tiếp là gì?').branches?.length===3
+      &&[...br193.api.chatMessages.values()].at(-1).knowledgeReference==='badn-tai-kham'
+      &&/chưa có bước đã xác minh/.test(q193('xóa lịch').text)&&q193('xóa lịch').branches?.length===2);
+    t('1.9.3 Xét nghiệm/Duyệt bảo hiểm: giữ chưa có form chung + nút ý định cụ thể; BADN bàn giao không bịa menu/nút',
+      q193('xét nghiệm ở đâu').branches?.length===4&&/chưa có hướng dẫn trong form đã xác minh/.test(q193('xét nghiệm ở đâu').text)
+      &&q193('duyet bao hiem o dau').branches?.length===3&&/chưa có hướng dẫn trong form đã xác minh/.test(q193('duyet bao hiem o dau').text)
+      &&q193('bàn giao BADN cuối năm').intent?.id==='badn-ban-giao'&&!q193('bàn giao BADN cuối năm').menuPath
+      &&/chưa nêu tên menu\/nút/.test(q193('bàn giao BADN cuối năm').text));
   }
 
   console.log(`\n${pass} đạt, ${fails.length} fail${fails.length ? ': ' + fails.join(' | ') : ''}`);

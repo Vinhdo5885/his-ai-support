@@ -1,10 +1,9 @@
 {
-  "version": "1.9.0",
-  "zipUrl": null,
+  "version": "1.9.4",
   "highlights": [
-    "Sửa khớp sai: xuất dược BHYT, nhập thuốc, xuất thuốc, xử lý lỗi, điều trị ngoại trú có bước thật.",
-    "Nhận diện màn hình Khám bệnh > Chỉ định dịch vụ CLS bằng menu trái/tiêu đề form/nhánh route."
+    "Siết an toàn điều hướng Tự mở, dữ liệu nhạy cảm và đường cập nhật theo phản biện vòng 3.",
+    "Đường tải cập nhật đang đóng băng cho tới khi có gói cài được kèm mã kiểm tra."
   ],
-  "notes": "Tải cập nhật đang tạm vô hiệu hóa. Không phát hành main.zip vì đây là archive toàn repository, không phải artifact addon độc lập. Chỉ bật lại khi có gói extension bất biến, cài được trên máy sạch và có SHA-256 bắt buộc.",
-  "publishedAt": "2026-12-16T16:10:00+07:00"
+  "notes": "Ban test 1.9.4-test local + web gia lap 1.9.4 (18 asset khop) + Git nhanh tich hop feat/1.9.4-schema-v1.4-integration (commit xem HEAD, khong merge main/PR cu): dong bang thong bao/tai cap nhat (khong zipUrl/sha256, khong artifact that nen khong bia), allowlist host/repo + SHA-256 bat buoc + timeout, mot nguon version tu manifest, workflow CI 1.9.4 local sinh PNG/tach 5 suite if always nhung GitHub connector 403 nen nhanh con workflow cu 4 suite, Tu mo strict NAV_SCOPE/container cha/ung vien duy nhat/nhan chinh xac/route/kiem lai truoc click, Highlight het fallback toan trang, hisFeedback ngung nguyen van + export scrub, mot cong nhay cam dung chung addon/hang cho/export/relay/Mac. Schema v1.4 cho duyet/chua validator, 78 DIT NOT_RUN. ZIP 1.8.9, Chrome that 1.8.9, Mac offline khi kiem toi 16/12/2026, chua ZIP/Release 1.9.4, chua nghiem thu HIS that. Khong phai production.",
+  "publishedAt": "2026-12-16T20:44:00+07:00"
 }

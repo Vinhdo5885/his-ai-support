@@ -243,18 +243,25 @@
       try { el.dispatchEvent(new Ctor(type, opts)); } catch (error) { /* bỏ qua loại sự kiện không hỗ trợ */ }
     }
   }
-  function menuCandidates(root, label, topLevel = false) {
+  // Cả Tự mở lẫn Highlight thủ công chỉ tìm trong NAV_SCOPE/đúng
+  // container cha (1.9.4 P0-006 + hòa giải vòng 3): không fallback quét
+  // toàn trang, nút nghiệp vụ trùng nhãn ngoài vùng điều hướng không
+  // bao giờ là ứng viên. strict = đường Tự mở siết thêm: nhãn khớp
+  // chính xác, một ứng viên, sai route/mơ hồ là dừng. Highlight thủ
+  // công giữ phần nới cũ TRONG vùng điều hướng (nhãn gần đúng, ưu tiên
+  // route) vì người dùng tự bấm mục sáng.
+  function menuCandidates(root, label, topLevel = false, strict = false) {
     const wanted = cleanLabel(label);
     const byItem = new Map();
     for (const el of root.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"], [role="treeitem"]')) {
       if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, [role="tablist"], [role="tab"], table, [role="grid"]`)) continue;
-      if (root === document && !el.closest(NAV_SCOPE)) continue;
+      if (!el.closest(NAV_SCOPE)) continue;
       if (!isVisible(el)) continue;
       const own = cleanLabel(ownText(el)); const full = cleanLabel(el.textContent);
       let score = 0;
       if (own === wanted) score = 100;
       else if (full === wanted) score = 90;
-      else if (own.includes(wanted) && own.length <= wanted.length + 24) score = 60;
+      else if (!strict && own.includes(wanted) && own.length <= wanted.length + 24) score = 60;
       if (!score) continue;
       const item = el.closest('a, button, [role="menuitem"], [role="treeitem"], li, [role="button"]') || el;
       if (!isVisible(item) || (root !== document && !root.contains(item))) continue;
@@ -271,8 +278,29 @@
     return exact.length ? exact : list;
   }
 
-  // Fallback quét toàn document đã bị vô hiệu hóa: không đoán menu ngoài NAV_SCOPE.
-  function chooseCandidate(candidates, path, index, route) {
+  // 'match' | 'mismatch' | 'unknown' (không có href dùng được, vd menu
+  // Angular chỉ có click handler): Tự mở chỉ chặn khi CHỨNG MINH sai route.
+  function routeState(el, route) {
+    if (!route) return 'unknown';
+    const href = el.getAttribute?.('href') || el.querySelector?.('a[href]')?.getAttribute('href') || '';
+    if (!href || href === '#' || /^javascript:/i.test(href)) return 'unknown';
+    let pathname = '';
+    if (href.startsWith('#/')) pathname = href.slice(1).split('?')[0];
+    else {
+      try {
+        const url = new URL(href, window.location.href);
+        pathname = url.hash.startsWith('#/') ? url.hash.slice(1).split('?')[0] : url.pathname;
+      } catch (error) { return 'unknown'; }
+    }
+    const a = pathname.replace(/\/$/, ''), b = String(route).replace(/\/$/, '');
+    // HIS có thể khác tiền tố (/his/... so với /new/his/...): chỉ nhận khi
+    // một bên là hậu tố nguyên segment của bên kia và phần chung đủ dài.
+    const shorter = a.length <= b.length ? a : b;
+    const suffixOk = a === b || (shorter.split('/').filter(Boolean).length >= 3
+      && a.endsWith(shorter) && b.endsWith(shorter));
+    return suffixOk ? 'match' : 'mismatch';
+  }
+  function chooseCandidate(candidates, path, index, route, strict = false) {
     let list = candidates;
     if (!list.length) return null;
     const duplicate = path.filter((i) => normalize(i) === normalize(path[index])).length > 1;
@@ -285,63 +313,65 @@
       if (leaves.length) list = leaves;
       else if (duplicate) return null;
       if (route) {
-        const byRoute = list.filter((c) => {
-          const href = c.el.getAttribute?.('href') || c.el.querySelector?.('a[href]')?.getAttribute('href') || '';
-          try { return new URL(href, window.location.href).pathname.replace(/\/$/, '') === route.replace(/\/$/, ''); }
-          catch (error) { return false; }
-        });
-        if (byRoute.length) list = byRoute;
+        if (strict) {
+          // Lá có href sai route bị loại hẳn; còn ứng viên khớp route thì
+          // chỉ giữ ứng viên khớp.
+          list = list.filter((c) => routeState(c.el, route) !== 'mismatch');
+          const byRoute = list.filter((c) => routeState(c.el, route) === 'match');
+          if (byRoute.length) list = byRoute;
+          if (!list.length) return null;
+        } else {
+          const byRoute = list.filter((c) => routeState(c.el, route) === 'match');
+          if (byRoute.length) list = byRoute;
+        }
       }
     }
     if (list.length === 1) return list[0].el;
-    if (index === 0) { // menu cấp 1 trên thanh ngang: lấy mục trên cùng, trái nhất
+    if (index === 0 && !strict) { // Highlight: menu cấp 1 lấy mục trên cùng, trái nhất; Tự mở mơ hồ là dừng
       const sorted = [...list].sort((a,b)=>{const ra=a.el.getBoundingClientRect(),rb=b.el.getBoundingClientRect();return (ra.top-rb.top)||(ra.left-rb.left);});
       if (sorted[0].el.getBoundingClientRect().top < 200) return sorted[0].el;
     }
     return null; // còn mơ hồ thì dừng tại cấp này
   }
-  function findSubmenu(parent, snapshot, label) {
+  function findSubmenu(parent, snapshot, label, strict = false) {
     const dom = submenuDom(parent);
-    if (dom) return dom;
+    if (dom && dom.closest(NAV_SCOPE)) return dom;
+    if (dom) return null; // container của cha ngoài NAV_SCOPE: không đoán overlay khác (cả Tự mở lẫn thủ công)
     // Menu con tách rời (overlay): chỉ nhận container MỚI hiện sau khi
     // mở đúng menu cha này, không chứa menu cha và chứa mục cần tìm.
     const fresh = visibleContainers().filter((c) => !(snapshot && snapshot.has(c))
-      && !c.contains(parent) && menuCandidates(c, label).length);
+      && !c.contains(parent) && menuCandidates(c, label, false, strict).length);
     return fresh.length === 1 ? fresh[0] : null;
   }
   async function resolveStep(ctx, index, token, timeoutMs = 4000) {
     const cached = ctx.resolved[index];
-    if (cached?.isConnected && isVisible(cached)) return cached;
+    if (cached?.isConnected && isVisible(cached) && cached.closest(NAV_SCOPE)) return cached;
+    const strict = Boolean(ctx.strictAuto);
     const started = Date.now(); let lastHover = 0;
     while (!token?.cancelled) {
       let el = null;
       if (index === 0) {
-        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route);
+        el = chooseCandidate(menuCandidates(document, ctx.path[0], true, strict), ctx.path, 0, ctx.route, strict);
       } else {
         const parent = ctx.resolved[index - 1];
         if (!parent?.isConnected) return null;
         if (Date.now() - lastHover > 450) { hoverElement(parent); lastHover = Date.now(); }
         let container = ctx.containers[index];
-        if (!container?.isConnected) container = findSubmenu(parent, ctx.snapshots[index - 1], ctx.path[index]);
+        if (!container?.isConnected) container = findSubmenu(parent, ctx.snapshots[index - 1], ctx.path[index], strict);
         if (container && isVisible(container)) {
           ctx.containers[index] = container;
-          el = chooseCandidate(menuCandidates(container, ctx.path[index]), ctx.path, index, ctx.route);
+          el = chooseCandidate(menuCandidates(container, ctx.path[index], false, strict), ctx.path, index, ctx.route, strict);
         }
       }
+      // P0-006 + hòa giải vòng 3: không đường nào có fallback quét
+      // toàn trang. Không thấy trong NAV_SCOPE/container cha thì hết
+      // thời gian chờ là dừng và nói rõ ở showStep/openByMenu.
       if (el) { ctx.resolved[index] = el; return el; }
       if (Date.now() - started >= timeoutMs) return null;
       await wait(100);
     }
     return null;
   }
-  function isSafeNavigationTarget(el, index, ctx) {
-    if (!el?.isConnected || !isVisible(el) || !el.closest(NAV_SCOPE)) return false;
-    if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"], [role="grid"]`)) return false;
-    if (cleanLabel(el.textContent) !== cleanLabel(ctx.path[index])) return false;
-    if (index > 0 && !ctx.containers[index]?.contains(el)) return false;
-    return true;
-  }
-
   function keepMenuOpen(ctx, index) {
     if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
     if (index < 1) return;
@@ -455,24 +485,39 @@
     normal: { showMs: 450, settleMs: 200 },
     fast: { showMs: 250, settleMs: 120 },
   };
+  // Kiểm lại ngay trước .click() (P0-006): DOM có thể đã đổi trong lúc
+  // chờ nhịp/hover. Phần tử phải còn trong NAV_SCOPE, đúng container cha,
+  // nhãn chính xác, là ứng viên duy nhất khi tìm lại, và lá không sai route.
+  function safeToClick(ctx, index, el) {
+    if (!el?.isConnected || !isVisible(el) || !el.closest(NAV_SCOPE)) return false;
+    if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, [role="tablist"], [role="tab"], table, [role="grid"]`)) return false;
+    const wanted = cleanLabel(ctx.path[index]);
+    if (cleanLabel(ownText(el)) !== wanted && cleanLabel(el.textContent) !== wanted) return false;
+    let root = document;
+    if (index > 0) {
+      root = ctx.containers[index];
+      if (!root?.isConnected || !root.contains(el)) return false;
+    } else if (el.closest(SUBMENU_LIKE)) return false;
+    if (index === ctx.path.length - 1 && routeState(el, ctx.route) === 'mismatch') return false;
+    return chooseCandidate(
+      menuCandidates(root, ctx.path[index], index === 0, true),
+      ctx.path, index, ctx.route, true) === el;
+  }
   async function openByMenu(path, speed, navId, route) {
     activeNav = { navId, path, index: 0, finished: false };
     const pace = NAV_PACE[speed] || NAV_PACE.normal;
     const token = { cancelled: false };
     autoNav = token;
-    const ctx = { path, route, resolved: [], containers: [], snapshots: [] };
+    const ctx = { path, route, resolved: [], containers: [], snapshots: [], strictAuto: true };
     try {
       for (let index = 0; index < path.length; index += 1) {
         let el = await resolveStep(ctx, index, token, index === 0 ? 600 : 4000);
         if (!el && index === 0 && !token.cancelled) {
-          const overflowItems = [...document.querySelectorAll('button, [role="button"]')]
+          const overflows = [...document.querySelectorAll('button, [role="button"]')]
             .filter((item) => isVisible(item) && item.closest(NAV_SCOPE)
               && ['⋮', '…', '...'].includes((item.textContent || '').trim()));
-          const overflow = overflowItems.length === 1 ? overflowItems[0] : null;
-          if (overflow && overflow.closest(NAV_SCOPE)) {
-            overflow.click();
-            el = await resolveStep(ctx, index, token);
-          }
+          // Chỉ bấm nút thu gọn khi duy nhất trong vùng điều hướng.
+          if (overflows.length === 1) { overflows[0].click(); el = await resolveStep(ctx, index, token); }
         }
         if (token.cancelled) return { ok: false, stopped: true };
         if (!el) {
@@ -495,20 +540,29 @@
         await wait(pace.showMs);
         if (token.cancelled) return { ok: false, stopped: true };
         hoverElement(el);
-        if (!isSafeNavigationTarget(el, index, ctx)) {
+        const failClick = () => {
           reportProgress(index, 'error');
           clearHighlight();
-          showBadge('<b>Phần tử điều hướng không còn nằm trong menu hợp lệ. Đã dừng, không bấm.</b><button type="button">Đóng</button>');
-          return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
-        }
+          showBadge(`<b>Bước ${index + 1}/${path.length}:</b> chưa thấy chắc chắn “${escapeHtml(displayLabel(path, index))}”`
+            + '. Tôi dừng tại đây, không bấm đoán.<button type="button">Đóng</button>');
+          return { ok: false, failedStep: index + 1, label: path[index] };
+        };
         if (index < path.length - 1) {
           // Menu cha thường mở menu con bằng hover; chỉ bấm khi hover
-          // chưa làm menu con hiện và phần tử vẫn thuộc menu hợp lệ.
+          // chưa làm menu con hiện (bấm menu cha có thể đóng/điều hướng).
           const opened = await resolveStep(ctx, index + 1, token, 800);
-          if (!opened && !token.cancelled && isSafeNavigationTarget(el, index, ctx)) el.click();
-          else if (!opened && !token.cancelled) return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
-        } else if (isSafeNavigationTarget(el, index, ctx)) el.click();
-        else return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
+          const containerOpen = ctx.containers[index + 1]?.isConnected
+            && isVisible(ctx.containers[index + 1]);
+          if (!opened && !containerOpen && !token.cancelled) {
+            if (!safeToClick(ctx, index, el)) return failClick();
+            el.click();
+          }
+          // Container đã mở nhưng cấp sau mơ hồ/sai route: không bấm cha,
+          // vòng cấp sau sẽ dừng an toàn khi hết thời gian chờ.
+        } else {
+          if (!safeToClick(ctx, index, el)) return failClick();
+          el.click();
+        }
         await wait(pace.settleMs);
         if (token.cancelled) return { ok: false, stopped: true };
       }
@@ -524,7 +578,9 @@
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-ping') return false;
-    sendResponse({ ok: true });
+    let version = '';
+    try { const m = chrome.runtime.getManifest(); version = m.version_name || m.version || ''; } catch (error) { /* ngoài extension */ }
+    sendResponse({ ok: true, version });
     return false;
   });
 
@@ -599,7 +655,7 @@
   ].join(',');
   const seen = new Map();
 
-  const scrub = (text) => String(text || '')
+  const localScrub = (text) => String(text || '')
     .replace(/\s+/g, ' ').trim()
     .replace(/\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]')
@@ -608,6 +664,11 @@
     .replace(/\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]')
     .replace(/\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]')
     .slice(0, 600);
+  // 1.9.4 P1-005: popup qua cổng nhạy cảm dùng chung khi policy đã nạp
+  // (manifest/tiêm lại đều nạp sensitive-policy.js trước file này).
+  const scrub = (text) => globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(text).text.slice(0, 600)
+    : localScrub(text);
 
   const classify = (text) => {
     const t = text.toLocaleLowerCase('vi-VN')
@@ -776,7 +837,11 @@
     + 'nav [aria-current="true"], [role="navigation"] [aria-current="true"]';
   const moduleName = () => {
     for (const el of document.querySelectorAll(SCREEN_NAME_SELECTORS)) {
-      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      // Breadcrumb có thể chứa tên/mã: nghi nhạy cảm thì bỏ, không trả thô.
+      if (globalThis.HisSensitivePolicy?.assessSensitive(raw).blocked) continue;
+      const text = globalThis.HisSensitivePolicy
+        ? globalThis.HisSensitivePolicy.scrubQuestion(raw).text : raw;
       if (text && text.length <= 80 && !/\d{6,}/.test(text)) return text;
     }
     return '';
@@ -792,7 +857,13 @@
     'Cận lâm sàng & Module khác', 'Nội trú', 'Điều trị ngoại trú', 'Dược',
     'Báo cáo và tra cứu', 'Danh mục', 'Quản trị hệ thống', 'Hồ Sơ Bệnh Án'];
   const KNOWN_TABS = ['Tiếp nhận bệnh nhân', 'Danh sách bệnh nhân tiếp nhận',
-    'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định'];
+    'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định', 'Danh sách khám bệnh'];
+  // Muc trai cua luot kham (anh that 16/12/2026, chi nhan dieu huong):
+  // chi khop dung nguyen van trong vung dieu huong, khong bang/form/ho so.
+  const EXAM_SECTIONS = ['Kết quả khám tổng hợp', 'DS phiếu đã chỉ định', 'Khám lâm sàng',
+    'Chỉ định dịch vụ CLS', 'Chỉ định dịch vụ khác', 'Chỉ định thuốc, vật tư',
+    'Xử trí khám bệnh', 'Danh sách phiếu', 'CSSK Bà mẹ & Trẻ em', 'In ấn',
+    'Bệnh án chi tiết', 'Khám sức khỏe'];
   const navLabel = (el) => (el.textContent || '').replace(/[▼▾⌄▸›»]/g, ' ')
     .replace(/\s+/g, ' ').trim();
   const pickLabel = (selectors, allowed) => {
@@ -805,28 +876,27 @@
     }
     return '';
   };
-  // Menu trái trong lượt khám + tiêu đề form: allowlist cứng các nhãn
-  // đã quan sát trên HIS thật (Khám bệnh > Chỉ định dịch vụ CLS...).
-  const KHAM_LEFT = ['Chỉ định dịch vụ CLS', 'Danh sách phiếu',
-    'CSSK Bà mẹ & Trẻ em', 'Khám sức khỏe', 'Khác', 'Lịch sử khám'];
-  const leftMenu = () => pickLabel([
-    'aside [aria-current="page"]', 'aside [aria-current="true"]',
-    '[class*="sidebar"] [class*="active"]', '[class*="side-menu"] [class*="active"]',
-    '[class*="left-menu"] [class*="active"]', 'aside .active',
-    '[role="tree"] [aria-selected="true"]', '[role="menu"] [aria-current="true"]',
-  ], KHAM_LEFT);
-  const formTitle = () => {
-    for (const el of document.querySelectorAll('h1, h2, [class*="form-title"], [class*="page-title"], [class*="card-title"]')) {
-      if (!isVisibleEl(el)) continue;
-      const text = navLabel(el);
-      const hit = KHAM_LEFT.find((label) => text.toLocaleUpperCase('vi-VN') === label.toLocaleUpperCase('vi-VN'));
-      if (hit) return hit;
+  const examLabels = () => {
+    const scopes = document.querySelectorAll('aside, nav, [role="navigation"], [role="menu"], '
+      + '[role="tablist"], [role="tree"], [class*="sidebar" i], [class*="side-menu" i], '
+      + '[class*="vertical-tab" i], [class*="tab-list" i]');
+    const found = new Map();
+    for (const scope of scopes) {
+      for (const el of scope.querySelectorAll('a, button, li, span, div, [role="tab"], [role="menuitem"], [role="treeitem"]')) {
+        if (!isVisibleEl(el) || el.closest('table, [role="grid"], form')) continue;
+        const label = navLabel(el);
+        if (!EXAM_SECTIONS.includes(label)) continue;
+        const item = el.closest('a, button, li, [role="tab"], [role="menuitem"], [role="treeitem"]') || el;
+        const active = item.getAttribute('aria-selected') === 'true'
+          || ['page', 'true'].includes(item.getAttribute('aria-current') || '')
+          || /(^|[-_ ])(active|selected)([-_ ]|$)/i.test(String(item.className || ''));
+        if (!found.has(label) || active) found.set(label, active);
+      }
     }
-    return '';
+    return { examSections: [...found.keys()],
+      examSection: [...found].find(([, active]) => active)?.[0] || '' };
   };
   const navLabels = () => ({
-    leftMenu: leftMenu(),
-    formTitle: formTitle(),
     topMenu: pickLabel(['nav [aria-current="page"]', 'nav [aria-current="true"]',
       '[role="menubar"] [aria-current="page"]', '[role="navigation"] [aria-current="true"]',
       'nav .active', 'header nav .active', 'header .active',
@@ -834,6 +904,9 @@
     tab: pickLabel(['[role="tab"][aria-selected="true"]', '.mat-mdc-tab.mdc-tab--active',
       '.mat-tab-label-active', '.ant-tabs-tab-active', '.nav-tabs .nav-link.active',
       '[class*="tab"][class*="active"]', '[class*="Tab"][class*="active"]'], KNOWN_TABS),
+    ...examLabels(),
+    // Tieu de form: chi dung mot nhan allowlist, khong tra chu tu do.
+    formTitle: pickLabel(['h1','h2','h3','h4','[class*="form-title" i]','[class*="page-title" i]','[class*="card-title" i]'], ['Chỉ định dịch vụ CLS']),
   });
 
   // Nhan trang thai duy nhat duoc dem. Dem bang selector khop dung
@@ -901,7 +974,10 @@
     const style = window.getComputedStyle(el);
     return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
   };
-  const cleanText = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // P1-005: nhãn/nút qua cổng chung (aria-label có thể chứa tên/mã).
+  const cleanText = (value) => (globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(value).text
+    : String(value || '').replace(/\s+/g, ' ').trim()).slice(0, 80);
   function fieldLabel(el) {
     if (el.id) {
       const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
@@ -941,8 +1017,11 @@
     sendResponse({
       ok: true,
       data: {
-        route: location.pathname,
-        title: cleanText(document.title),
+        // Route sạch như mọi đường khác; không đọc document.title
+        // (có thể chứa tên/mã hồ sơ) — panel không dùng title này.
+        route: location.pathname.split('/').map((seg) =>
+          (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg).join('/'),
+        title: '',
         fields: fields.slice(0, 40),
         buttons: buttons.slice(0, 20),
       },
@@ -968,7 +1047,7 @@
   };
   const noAccent = (v) => String(v || '').toLocaleLowerCase('vi-VN')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-  const scrub = (input) => String(input || '').replace(/\s+/g, ' ').trim()
+  const localScrub = (input) => String(input || '').replace(/\s+/g, ' ').trim()
     .replace(/\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]')
     .replace(/(họ\s*(?:và\s*)?tên|tên bệnh nhân|bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận|điều trị)\s*[:\-]\s*[^,;|\n]+/gi, '$1: [đã ẩn]')
@@ -976,6 +1055,9 @@
     .replace(/\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]')
     .replace(/\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]')
     .slice(0, 400);
+  const scrub = (text) => globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(text).text.slice(0, 400)
+    : localScrub(text);
   const isErrorText = (t) => /(loi|canh bao|that bai|khong the|khong duoc|khong [a-z ]{0,20}duoc|mat ket noi|bi chan|trung|het han|khong hop le|thieu|bat buoc|error|failed|exception|warning)/.test(noAccent(t));
   const POPUPS = '[role="alertdialog"],[role="alert"],mat-dialog-container,.swal2-popup,.ant-modal,.ant-notification,.ant-message,[class*="toast"],[class*="notification"],[class*="snackbar"]';
   const VALIDATION = 'mat-error,.ant-form-item-explain-error,[class*="error-message"],[class*="validation-error"],[class*="invalid-feedback"]';

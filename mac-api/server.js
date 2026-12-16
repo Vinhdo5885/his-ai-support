@@ -2,9 +2,12 @@
 'use strict';
 /*
  * API HIS trên Mac — bản thử localhost.
- * Addon chỉ gọi khi kho kiến thức trong addon là miss thật và người dùng
- * đã xem trước/xác nhận. Chương trình này kiểm tra lại dữ liệu, gọi Gemini
- * trước, chỉ sang Groq khi Gemini thiếu khóa/lỗi/hết hạn mức/timeout/rỗng.
+ * Addon chỉ gọi khi kho kiến thức trong addon là miss thật đủ điều kiện;
+ * theo quyết định chủ dự án, câu miss an toàn TỰ chuyển AI, không hộp xác
+ * nhận từng lần (P1-008: hợp đồng khớp code). Chương trình này kiểm tra
+ * lại dữ liệu bằng bản sao cổng nhạy cảm dùng chung, gọi Gemini trước;
+ * Gemini thiếu khóa/lỗi/hết hạn mức/timeout/rỗng thì CÙNG câu hỏi đó mới
+ * sang Groq. Đáp án luôn verified:false, addon gắn nhãn chưa xác minh.
  * Không log câu hỏi, đáp án, khóa truy cập hay API key. Không có thư viện ngoài.
  */
 const http = require('http');
@@ -13,14 +16,15 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSION = '0.1.2-test';
+const POLICY = require('./sensitive-policy.js');
+const VERSION = '0.1.3-test';
 const MAX_BODY_BYTES = 8192;
 const MAX_QUESTION_CHARS = 1000;
 const MAX_ANSWER_CHARS = 6000;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 const SYSTEM_PROMPT = [
   'Bạn là trợ lý hướng dẫn vận hành phần mềm VNPT HIS 4.0 cho người dùng cuối tại Việt Nam.',
-  'Chỉ trả lời thao tác nghiệp vụ trên phần mềm. Không hướng dẫn cấu hình hệ thống, tham số, phân quyền, tài khoản, quản trị hay Admin.',
+  'Chỉ trả lời thao tác nghiệp vụ trên phần mềm, gồm danh mục, báo cáo và cấu hình nghiệp vụ ngoài Cấu hình hệ thống. Không hướng dẫn Cấu hình hệ thống, phân quyền, Quản trị hệ thống, cấu hình cổng/kết nối/thanh toán, tài khoản quản trị hay Admin.',
   'Không tư vấn lâm sàng, không chẩn đoán, không chọn thuốc/liều/chỉ định điều trị và không diễn giải kết quả của một bệnh nhân.',
   'Câu hỏi này kho kiến thức đã xác minh trong addon chưa trả lời được và bạn không được cấp tài liệu HIS đã xác minh kèm theo.',
   'Vì vậy không bịa đường dẫn menu, tên nút, mã lỗi hay quy định của cơ sở. Nếu không chắc, nói rõ chưa có dữ liệu đã xác minh, nêu thông tin chung an toàn có thể kiểm tra và gợi ý hỏi quản trị HIS/VNPT hỗ trợ.',
@@ -32,22 +36,43 @@ const noAccent = (v) => clean(v).toLocaleLowerCase('vi-VN').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 
 function sensitiveReason(question) {
-  const q = clean(question);
-  const patterns = [
-    /\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|mật khẩu|mat khau|mã xác thực|ma xac thuc|otp|totp)\s*(?:là|la|:|=|-)\s*\S+)/i,
-    /[\w.+-]+@[\w-]+\.[\w.]+/,
-    /https?:\/\/\S+/i,
-    /(họ\s*(?:và\s*)?tên|tên bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận)\s*(?:là|:|=|-)\s*[^,;|]+/i,
-    /\b(?:\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})\b/,
-    /\b\d(?:[ .-]?\d){7,}\b/,
-    /\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/,
-  ];
-  return patterns.some((p) => p.test(q)) ? 'sensitive-data' : '';
+  // 1.9.4 P0-008: đúng cổng dùng chung của addon/relay (bản sao
+  // sensitive-policy.js cạnh file này; chép API lên Mac phải chép cả file đó).
+  return POLICY.assessSensitive(question).blocked ? 'sensitive-data' : '';
 }
-
+// Quyền 1.9.3, khớp extension/chatbot.js (RESTRICTED_PHRASES/PATTERNS +
+// nhóm mơ hồ giữ khóa): chỉ khóa Cấu hình hệ thống / phân quyền / Quản
+// trị hệ thống, cổng-kết nối-thanh toán và secret. Danh mục, báo cáo và
+// cấu hình nghiệp vụ ngoài Cấu hình hệ thống KHÔNG bị chặn chỉ vì chữ
+// "cấu hình"/"tham số". Server không có kho 927 tham số/ý định nên cổng
+// addon vẫn là lớp chặn theo dữ liệu thật; đây là lớp kiểm lại theo câu.
+const RESTRICTED_PHRASES = [
+  'cau hinh he thong', 'cau hinh tham so', 'tham so he thong', 'phan quyen',
+  'cap quyen', 'gan quyen', 'thu hoi quyen', 'quyen root', 'tai khoan root',
+  'quan tri he thong', 'tai khoan quan tri', 'nhom nguoi dung', 'quan ly quyen',
+  'quan ly nguoi dung', 'quan ly nhan vien', 'cau hinh menu', 'log phan quyen',
+  'cau hinh ket noi', 'cau hinh cong', 'tai khoan cong', 'ket noi thanh toan',
+  'cau hinh thanh toan', 'cau hinh qrcode', 'cau hinh form dong', 'quan ly form dong',
+  'danh muc form dong', 'cau hinh ky so', 'cau hinh lien thong', 'dang ky lien thong',
+  'lien ket cong don thuoc', 'ky danh muc bao hiem xa hoi', 'danh muc phieu ca',
+  'danh muc he thong', 'danh muc chuc nang he thong', 'log tap trung mongodb',
+  'ngoai le theo nguoi dung', 'dang nhap saas', 'quan ly kinh doanh',
+  'thiet lap he thong', 'thiet lap don vi', 'reset mat khau', 'dat lai mat khau cho',
+  'tao tai khoan', 'them tai khoan', 'xoa tai khoan', 'khoa tai khoan',
+  'mo khoa tai khoan', 'them nguoi dung', 'tao nguoi dung', 'xoa nguoi dung',
+  'vai tro nguoi dung', 'hl7', 'fhir', 'api key', 'client secret', 'access token',
+  'secret key', 'mat khau cong', 'danh muc api', 'sua api', 'ngung su dung api',
+  'devtools', 'nang cap he thong', 'bao tri he thong', 'admin',
+];
+const RESTRICTED_PATTERNS = [
+  /\b(them|tao|sua|xoa|cap nhat|thiet lap|khai bao)\b[^.]{0,24}\b(nhan vien|nguoi dung|tai khoan|nhom nguoi dung)\b/,
+  /\b(cap|gan|thu hoi|bo)\b[^.]{0,12}\bquyen\b/,
+  /\b(doi|reset|dat lai)\b[^.]{0,16}\bmat khau\b[^.]{0,24}\b(nhan vien|nguoi dung|tai khoan|nguoi khac|dong nghiep)\b/,
+];
 function forbiddenReason(question) {
   const q = noAccent(question);
-  if (/(cau hinh|tham so he thong|phan quyen|quan tri he thong|tai khoan quan tri|cap quyen|admin|danh muc api|api key|secret|reset mat khau|doi mat khau nguoi khac)/.test(q)) {
+  if (RESTRICTED_PHRASES.some((p) => q.includes(p))
+      || RESTRICTED_PATTERNS.some((p) => p.test(q))) {
     return 'restricted-topic';
   }
   if (/(chan doan.*(bi benh|benh gi|mac benh)|benh nhan nay bi gi|ke thuoc gi|thuoc nao.*dieu tri|lieu (thuoc|dung|uong|tiem)|dieu tri (gi|nhu the nao|the nao)|chi dinh thuoc nao|doc ket qua xet nghiem.*benh nhan|ket qua nay co nguy hiem|co nen mo|phau thuat khong)/.test(q)) {

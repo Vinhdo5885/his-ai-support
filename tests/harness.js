@@ -1,8 +1,9 @@
-// Bộ stub dùng chung cho test 1.8.9-test: DOM/chrome/storage giả trong
+// Bộ stub dùng chung cho test (phiên bản đọc từ manifest): DOM/chrome/storage giả trong
 // bộ nhớ, fetch toàn cục bị chặn và đếm số lần gọi. Không dữ liệu thật,
 // không Chrome, không HIS, không mạng.
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const EXT=path.join(__dirname,'..','extension');
+const MANIFEST=JSON.parse(fs.readFileSync(path.join(EXT,'manifest.json'),'utf8')); // một nguồn phiên bản
 class El{constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.children=[];this.style={};this.dataset={};this.listeners={};this.className='';this.textContent='';this.innerHTML='';this.value='';this.hidden=false;this.disabled=false;this.checked=false;this.scrollHeight=0;this.scrollTop=0;this._classes=new Set();this.classList={add:(...c)=>c.forEach(x=>this._classes.add(x)),remove:(...c)=>c.forEach(x=>this._classes.delete(x)),toggle:(c,f)=>{const on=f===undefined?!this._classes.has(c):!!f;on?this._classes.add(c):this._classes.delete(c);return on},contains:c=>this._classes.has(c)};}
  append(...c){c.forEach(x=>this.appendChild(x))} appendChild(c){c.remove?.();c.parentNode=this;this.children.push(c);return c} prepend(c){c.remove?.();c.parentNode=this;this.children.unshift(c)}
  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(x=>x!==this);this.parentNode=null}}
@@ -19,10 +20,11 @@ function load(opts={}){
   get(keys,cb){const ks=Array.isArray(keys)?keys:[keys];const o={};ks.forEach(k=>{if(k in state.store)o[k]=structuredClone(state.store[k])});if(cb)cb(o);return Promise.resolve(o)},
   set(v,cb){Object.assign(state.store,structuredClone(v));if(cb)cb();return Promise.resolve()},
   remove(k){delete state.store[k];return Promise.resolve()},onChanged:{addListener(){}}}};
- const chrome={storage,runtime:{getManifest:()=>({version:'1.8.9'}),onMessage:{addListener(){}},getURL:x=>x},
+ const chrome={storage,runtime:{getManifest:()=>({version:MANIFEST.version,version_name:MANIFEST.version_name}),onMessage:{addListener(){}},getURL:x=>x},
   permissions:{request:async()=>true,contains:async()=>true},
   tabs:{query(q,cb){if(cb)cb(state.tabs);return Promise.resolve(state.tabs)},
    sendMessage:async(id,m)=>{state.messages.push(m);if(!state.contentScript)throw new Error('no receiver (fake)');
+     if(m.type==='his-chatbot-ping')return opts.contentVersion===null?{ok:true}:{ok:true,version:opts.contentVersion||MANIFEST.version_name};
      if(m.type==='his-chatbot-analyze-screen')return state.screenRoute?{ok:true,data:{route:state.screenRoute,module:'x',navLabels:state.navLabels}}:{ok:false};
      if(m.type==='his-chatbot-read-error-context')return state.errorContext?{ok:true,data:state.errorContext}:{ok:false};
      return {ok:true,found:true};}},
@@ -32,9 +34,9 @@ function load(opts={}){
   URL,Blob,Intl,TextEncoder,AbortController,crypto:require('crypto').webcrypto,
   HisAdminAuth:{createAdminGate:()=>({isUnlocked:()=>state.admin,handleMessage:async()=>null,lock(){state.admin=false},unlockedUntil:Date.now()+900000})}};
  ctx.globalThis=ctx; vm.createContext(ctx);
- for(const f of ['chatbot-kb.js','chatbot-faq.js','chatbot-intents.js','chatbot-data.js','chatbot.js','menu-suggestions.js','unanswered.js'])
+ for(const f of ['chatbot-kb.js','chatbot-faq.js','chatbot-intents.js','chatbot-data.js','sensitive-policy.js','chatbot.js','menu-suggestions.js','unanswered.js'])
    vm.runInContext(fs.readFileSync(path.join(EXT,f),'utf8'),ctx,{filename:f});
- vm.runInContext(`globalThis.__api={chatbotAnswerDetailed,askChatbot,recordFeedback,aiKeyScope,aiKeyMatchesScope,faqIndex,normalizeQuestion,FAQ_BANK,STEP_INTENTS,ADMIN_INTENTS,STEP_NAV,stepIntentResult,withVerifiedNav,findHisTab,appendChat,CHAT_RESPONSE_MIN_MS,scrubSensitiveText,restrictedTopic,isSystemError,ensureHisContentScript,sendHisMessage,refreshHisStatus,detectHisScreen,startMenuHighlight,cleanHisRouteFromUrl,handleHisPopup,clinicalTopic,validHisMacEndpoint,hostPermissionPattern,HIS_MAC_SYSTEM_PROMPT,HIS_MAC_DEFAULT_ENDPOINT,menuSuggestionsFor,buildSendToAiQuestion,sendToAiBlockReason,chatMessages,submitChatInput,setReplyTo,refreshFeedbackQueue,MENU_MAP_ENTRIES,ADMIN_MENU_ENTRIES,showMenuSuggestion,replyContextResult,renderAdminBadge,copyChatMessage,openFeedbackPanel,openSendToAiPanel,sendMessageToAi,currentScreenNote,showIntentBranch,menuLevelSteps,expandStepsForMenu,shortKbParts,CHATBOT_DOCS,matchFaqBank,intentNav,verifiedMenuLocation,menuGuideResult,errorMenuLabel,HIS_MESSAGES,HIS_PARAMS,msgResult,paramResult,formatKbAnswer,recognizeHisRoute}`,ctx);
+ vm.runInContext(`globalThis.__api={chatbotAnswerDetailed,askChatbot,recordFeedback,aiKeyScope,aiKeyMatchesScope,faqIndex,normalizeQuestion,FAQ_BANK,STEP_INTENTS,ADMIN_INTENTS,STEP_NAV,stepIntentResult,withVerifiedNav,findHisTab,appendChat,CHAT_RESPONSE_MIN_MS,scrubSensitiveText,assessSensitive,scrubLegacyFeedback,askAi,restrictedTopic,isSystemError,ensureHisContentScript,sendHisMessage,refreshHisStatus,detectHisScreen,startMenuHighlight,cleanHisRouteFromUrl,handleHisPopup,clinicalTopic,validHisMacEndpoint,hostPermissionPattern,HIS_MAC_SYSTEM_PROMPT,HIS_MAC_DEFAULT_ENDPOINT,menuSuggestionsFor,buildSendToAiQuestion,sendToAiBlockReason,chatMessages,submitChatInput,setReplyTo,refreshFeedbackQueue,MENU_MAP_ENTRIES,ADMIN_MENU_ENTRIES,showMenuSuggestion,replyContextResult,renderAdminBadge,copyChatMessage,openFeedbackPanel,openSendToAiPanel,sendMessageToAi,currentScreenNote,showIntentBranch,menuLevelSteps,expandStepsForMenu,shortKbParts,CHATBOT_DOCS,matchFaqBank,intentNav,verifiedMenuLocation,menuGuideResult,errorMenuLabel,HIS_MESSAGES,HIS_PARAMS,msgResult,paramResult,formatKbAnswer,recognizeHisRoute,screenDisplayName,clearChatContext,lockedMenuPath,lockedIntent,entryLocked,visibleMenuEntries,lockedMenuEntries,clinicalDecision,showIntentBranch}`,ctx);
  return {ctx,state,els,api:ctx.__api,log:()=>els['chat-log']};
 }
-module.exports={load,El};
+module.exports={load,El,MANIFEST};

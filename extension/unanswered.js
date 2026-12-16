@@ -53,76 +53,13 @@
     return match ? `MSG${match[1]}` : '';
   };
 
-  // ---- Che dữ liệu nhạy cảm ----
-  // Bộ lọc regex không bảo đảm bắt hết tên/hồ sơ; vì vậy câu có dấu hiệu
-  // bị đánh dấu nghi nhạy cảm và không gửi được, còn lô gửi vẫn phải qua
-  // xem trước đúng payload và xác nhận của Admin.
-  function scrubQuestion(input) {
-    let text = cleanText(input);
-    const found = [];
-    // Giữ mã MSG (kể cả mã dài mà bộ lọc mã chữ-số sẽ che mất).
-    const msgCodes = [];
-    text = text.replace(/MSG\s?\d+/gi, (code) => {
-      msgCodes.push(code.toUpperCase().replace(/\s+/g, ''));
-      return `\uE000${msgCodes.length - 1}\uE001`;
-    });
-    // Tái dùng bộ che của chatbot.js khi có (thứ tự script: file này sau
-    // chatbot.js), rồi che thêm các dạng dưới đây.
-    if (typeof scrubSensitiveText === 'function') {
-      const first = scrubSensitiveText(text);
-      text = first.text;
-      found.push(...first.found);
-    }
-    const apply = (label, pattern, replacement) => {
-      if (pattern.test(text)) found.push(label);
-      pattern.lastIndex = 0;
-      text = text.replace(pattern, replacement);
-    };
-    apply('khóa/mật khẩu/token',
-      /\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|mật khẩu|mat khau|mã xác thực|ma xac thuc|otp|totp|mã đồng bộ|ma dong bo|khóa bí mật)\s*(?:là|la|:|=|-)\s*\S+)/gi,
-      '[đã ẩn bí mật]');
-    apply('email', /[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]');
-    apply('đường dẫn', /https?:\/\/\S+/gi, '[đường dẫn đã ẩn]');
-    apply('thông tin định danh/hồ sơ theo nhãn',
-      /(họ\s*(?:và\s*)?tên|tên bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận)\s*(?:là|:|=|-)\s*[^,;|]+/gi,
-      '$1: [đã ẩn]');
-    apply('họ tên',
-      /(?:Nguyễn|Trần|Lê|Phạm|Hoàng|Huỳnh|Phan|Vũ|Võ|Đặng|Bùi|Đỗ|Hồ|Ngô|Dương|Lý)(?:\s+[A-ZÀ-ỸĐ][\p{Ll}]+){1,3}/gu,
-      '[tên đã ẩn]');
-    apply('họ tên',
-      /((?:bệnh nhân|ông|bà|cháu)\s+)(?:[A-ZÀ-ỸĐ][\p{Ll}]+\s+){1,3}[A-ZÀ-ỸĐ][\p{Ll}]+/gu,
-      '$1[tên đã ẩn]');
-    apply('ngày tháng năm',
-      /\b(?:\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+(?:19|20)\d{2})\b/gi,
-      '[ngày đã ẩn]');
-    apply('năm sinh', /(năm sinh|sinh năm)\s+(?:19|20)\d{2}\b/gi, '$1 [đã ẩn]');
-    apply('dãy số dài (mã/số điện thoại/CCCD)', /\b\d(?:[ .-]?\d){7,}\b/g, '[số đã ẩn]');
-    apply('mã chữ-số dài', /\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]');
-    text = text.replace(/\uE000(\d+)\uE001/g, (all, i) => msgCodes[Number(i)] || '');
-    return { text: cleanText(text), found: [...new Set(found)] };
-  }
-
-  // Dấu hiệu nghi nhạy cảm ngoài phần đã che: chỉ tính khi có giá trị đi
-  // kèm, tên ô như "ngày sinh"/"địa chỉ" đứng một mình không bị nghi.
-  function suspectSignals(question) {
-    const q = noAccentText(question);
-    const signals = [];
-    if (/ngay sinh[^a-z0-9]{0,4}\d|sinh nam\s+\d/.test(q)) signals.push('ngày sinh');
-    if (/dia chi[^a-z0-9]{0,4}(\d|duong|pho|thon|xa |huyen|tinh|so )/.test(q)) signals.push('địa chỉ');
-    if (/chan doan\s*(la|:|=|cua benh nhan)/.test(q)) signals.push('chẩn đoán cá nhân');
-    if (/(cccd|cmnd|can cuoc|the bhyt|ma the|so the|dien thoai|sdt|ma benh nhan|ma bn|ma ho so|ma benh an)[^a-z0-9]{0,4}[a-z0-9]{4,}/.test(q)) signals.push('mã định danh');
-    if (/(benh nhan|ho ten)\s+[A-ZÀ-ỸĐ]/u.test(cleanText(question))) signals.push('họ tên bệnh nhân');
-    return signals;
-  }
-
-  // Bí mật/xác thực không ghi hàng chờ, kể cả đã che. "Token" ký số USB
-  // là nghiệp vụ thường nên chỉ chặn token khi kèm giá trị.
-  function hasSecret(question) {
-    const q = noAccentText(question);
-    return /\b(bearer\s+\S+|sk-[a-z0-9_-]{8,}|aiza[0-9a-z_-]{10,}|ghp_|github_pat_)/.test(q)
-      || /\b(mat khau|password|api[_ -]?key|secret|ma xac thuc|ma dong bo|khoa bi mat|otp|totp|authenticator)\b/.test(q)
-      || /\b(access[_ -]?token|refresh[_ -]?token|token)\s*(la|:|=|-)\s*\S+/.test(q);
-  }
+  // ---- Che dữ liệu nhạy cảm: cổng dùng chung 1.9.4 (P0-008) ----
+  // sensitive-policy.js nạp trước file này (sidepanel + test); không còn
+  // bộ lọc riêng của hàng chờ. Thiếu policy là lỗi đóng gói, dừng rõ ràng
+  // thay vì chạy với bộ lọc yếu hơn.
+  const POLICY = globalThis.HisSensitivePolicy;
+  if (!POLICY) throw new Error('Thiếu sensitive-policy.js: không mở hàng chờ với bộ lọc riêng.');
+  const { scrubQuestion, suspectSignals, hasSecret, assessSensitive } = POLICY;
 
   const GENERIC_WORDS = new Set(('toi minh ban anh chi em dang gap bi loi hong khong duoc nay do roi ro chua biet giup hoi cach lam sao nhu the nao gi khi o dau a oi can muon xin vui long cho thang').split(' '));
   const contentWords = (question) => normalizeForDedup(question).split(' ')
@@ -155,7 +92,8 @@
 
   function buildItem({ question, kind, menu, field, msgCode, appVersion, now }) {
     const scrubbed = scrubQuestion(question);
-    const suspect = scrubbed.found.length > 0 || suspectSignals(question).length > 0;
+    const suspect = [question, menu || '', field || '']
+      .some((value) => assessSensitive(value).suspect);
     const at = new Date(now ?? Date.now()).toISOString();
     const safeKind = kind === 'error' ? 'error' : 'guide';
     const text = scrubbed.text.slice(0, MAX_QUESTION);
@@ -246,8 +184,7 @@
     if (!userQuestion) return { ok: false, reason: 'empty-question' };
     const aiAnswer = scrubbed.answer.text.slice(0, MAX_FEEDBACK_ANSWER);
     const userComment = scrubbed.comment.text.slice(0, MAX_FEEDBACK_COMMENT);
-    const suspect = Object.entries(raw).some(([key, value]) =>
-      scrubbed[key].found.length > 0 || suspectSignals(value).length > 0);
+    const suspect = Object.values(raw).some((value) => assessSensitive(value).suspect);
     const feedbackId = stableHash(['feedback', type,
       normalizeForDedup(userQuestion), normalizeForDedup(aiAnswer),
       normalizeForDedup(userComment)].join('\n'));
@@ -281,24 +218,35 @@
       && typeof record.feedback_id === 'string' && record.feedback_id
       && typeof record.user_question === 'string' && record.user_question.trim()
       && FEEDBACK_TYPES.some((entry) => entry.id === record.feedback_type))
-      .slice(0, MAX_FEEDBACK).map((record) => ({
-        feedback_id: record.feedback_id,
-        request_id: record.feedback_id,
-        created_at: String(record.created_at || ''),
-        addon_version: String(record.addon_version || ''),
-        feedback_type: record.feedback_type,
-        user_question: record.user_question.slice(0, MAX_QUESTION),
-        ai_answer: String(record.ai_answer || '').slice(0, MAX_FEEDBACK_ANSWER),
-        user_comment: String(record.user_comment || '').slice(0, MAX_FEEDBACK_COMMENT),
-        related_menu: String(record.related_menu || '').slice(0, 200),
-        knowledge_reference: String(record.knowledge_reference || '').slice(0, 120),
-        processing_status: 'NEW',
-        admin_note: '',
-        resolution: '',
-        status: record.status === 'suspect' ? 'suspect' : 'pending',
-      }));
+      .slice(0, MAX_FEEDBACK).map((record) => {
+        // 1.9.4: che lại khi ĐỌC (dữ liệu cũ trước cổng chung không được
+        // đi tiếp nguyên văn ra payload/export); chỉ nâng suspect, không
+        // hạ, không xóa bản ghi cũ khỏi storage.
+        const fields = {
+          user_question: [record.user_question, MAX_QUESTION],
+          ai_answer: [String(record.ai_answer || ''), MAX_FEEDBACK_ANSWER],
+          user_comment: [String(record.user_comment || ''), MAX_FEEDBACK_COMMENT],
+          related_menu: [String(record.related_menu || ''), 200],
+          knowledge_reference: [String(record.knowledge_reference || ''), 120],
+        };
+        const suspect = record.status === 'suspect'
+          || Object.values(fields).some(([text]) => assessSensitive(text).blocked);
+        const scrubbed = Object.fromEntries(Object.entries(fields)
+          .map(([key, [text, max]]) => [key, scrubQuestion(text).text.slice(0, max)]));
+        return {
+          feedback_id: record.feedback_id,
+          request_id: record.feedback_id,
+          created_at: String(record.created_at || ''),
+          addon_version: String(record.addon_version || ''),
+          feedback_type: record.feedback_type,
+          ...scrubbed,
+          processing_status: 'NEW',
+          admin_note: '',
+          resolution: '',
+          status: suspect ? 'suspect' : 'pending',
+        };
+      });
   }
-
   // Hợp đồng với relay: phản hồi nghi nhạy cảm luôn bị loại, trường status
   // nội bộ không gửi, tối đa 20 mục và dừng trước giới hạn body của relay
   // (luôn gửi được ít nhất mục đầu tiên).
@@ -336,17 +284,35 @@
   function sanitizeItems(value) {
     if (!Array.isArray(value)) return [];
     return value.filter((item) => item && typeof item.id === 'string' && typeof item.question === 'string')
-      .slice(0, MAX_ITEMS).map((item) => ({
-        id: item.id, question: item.question.slice(0, MAX_QUESTION),
-        kind: item.kind === 'error' ? 'error' : 'guide',
-        menu: String(item.menu || ''), field: String(item.field || ''),
-        msgCode: String(item.msgCode || ''), appVersion: String(item.appVersion || ''),
-        firstAt: String(item.firstAt || ''), lastAt: String(item.lastAt || ''),
-        count: Number(item.count) || 1,
-        status: item.status === 'suspect' ? 'suspect' : 'pending',
-      }));
+      .slice(0, MAX_ITEMS).map((item) => {
+        // Che lại khi đọc như sanitizeFeedback: mục cũ nguyên văn thành
+        // bản đã che + suspect ở mọi đường đọc/payload/export, storage
+        // gốc không bị xóa hay ghi đè tại đây.
+        const raw = [item.question, String(item.menu || ''), String(item.field || '')];
+        return {
+          id: item.id, question: scrubQuestion(item.question).text.slice(0, MAX_QUESTION),
+          kind: item.kind === 'error' ? 'error' : 'guide',
+          menu: scrubQuestion(raw[1]).text.slice(0, 160),
+          field: scrubQuestion(raw[2]).text.slice(0, 120),
+          msgCode: msgCodeOfText(item.msgCode), appVersion: String(item.appVersion || ''),
+          firstAt: String(item.firstAt || ''), lastAt: String(item.lastAt || ''),
+          count: Number(item.count) || 1,
+          status: item.status === 'suspect' || raw.some((t) => assessSensitive(t).blocked)
+            ? 'suspect' : 'pending',
+        };
+      });
   }
 
+  // P2-002: xem trước payload kiểm cả NỘI DUNG, không chỉ ID. Hash ổn
+  // định của JSON chuẩn (khóa sắp xếp) lúc gửi phải khớp payload dựng
+  // lại từ hàng chờ hiện tại; lệch bất cứ trường nào là xem trước lại.
+  function payloadHash(value) {
+    const canon = (v) => Array.isArray(v) ? v.map(canon)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]))
+        : v;
+    return stableHash(JSON.stringify(canon(value)));
+  }
   // Lưu chrome.storage.local (hỗ trợ cả promise lẫn callback của bản
   // web), không có thì bộ nhớ tạm của phiên này.
   function defaultStorage() {
@@ -463,8 +429,9 @@
       if (!confirmed) return { ok: false, reason: 'not-confirmed' };
       // Lô đã xem trước phải còn nguyên trong hàng chờ; đổi rồi thì xem
       // trước lại, không gửi khác với bản Admin đã đọc.
-      const pending = new Set(items.filter((item) => item.status === 'pending').map((item) => item.id));
-      if (!body.items.every((item) => pending.has(item.id))) return { ok: false, reason: 'queue-changed' };
+      if (payload && payloadHash(body) !== payloadHash(buildPayload(items))) {
+        return { ok: false, reason: 'queue-changed' };
+      }
       let response;
       try {
         response = await fetchFn(config.url, {
@@ -522,9 +489,7 @@
         return { ok: false, reason: 'nothing-to-send' };
       }
       if (!confirmed) return { ok: false, reason: 'not-confirmed' };
-      const pending = new Set(records.filter((record) => record.status === 'pending')
-        .map((record) => record.feedback_id));
-      if (!body.feedback.every((item) => pending.has(item.feedback_id))) {
+      if (payload && payloadHash(body) !== payloadHash(buildFeedbackPayload(records))) {
         return { ok: false, reason: 'queue-changed' };
       }
       let response;
@@ -559,15 +524,16 @@
         appVersion: input.appVersion ?? appVersion(),
         now: input.now ?? now(),
       }),
-      removeFeedback: (id) => locked(async () => {
+      removeFeedback: (id) => !isAdmin() ? Promise.resolve({ ok: false, reason: 'admin-locked', removed: false })
+        : locked(async () => {
         const records = await listFeedback();
         const kept = records.filter((record) => record.feedback_id !== id);
         await saveFeedback(kept);
         return { ok: true, removed: kept.length !== records.length };
-      }),
+        }),
       previewFeedback: async () => buildFeedbackPayload(await listFeedback()),
       feedbackConfigStatus: configStatus,
-      scrubQuestion, suspectSignals, hasSecret, isSpecificQuestion, isRecordableQuestion,
+      scrubQuestion, suspectSignals, hasSecret, assessSensitive, payloadHash, isSpecificQuestion, isRecordableQuestion,
       stableId, buildItem, enqueue, buildPayload, toMarkdown, toJson,
       list, recordIfMiss, saveConfig, sendBatch, configStatus,
       deleteConfig: async () => {
@@ -575,8 +541,8 @@
         await storage.remove(RELAY_KEY);
         return { ok: true };
       },
-      remove: (id) => locked(async () => saveItems((await list()).filter((item) => item.id !== id))),
-      clear: () => locked(async () => saveItems([])),
+      remove: (id) => isAdmin() ? locked(async () => saveItems((await list()).filter((item) => item.id !== id))) : Promise.resolve(),
+      clear: () => isAdmin() ? locked(async () => saveItems([])) : Promise.resolve(),
       previewBatch: async () => buildPayload(await list()),
       isAdmin,
     };
@@ -630,8 +596,15 @@
 
   async function renderUnanswered() {
     if (!el('unanswered-section')) return;
-    const [items, config] = await Promise.all([client.list(), client.configStatus()]);
     const admin = client.isAdmin();
+    if (!admin) {
+      // P1-006: ngoài phiên Admin không dựng danh sách/payload hàng chờ.
+      uiState = { items: [], configured: false, admin };
+      el('unanswered-summary').textContent = '';
+      el('unanswered-list').replaceChildren();
+      return;
+    }
+    const [items, config] = await Promise.all([client.list(), client.configStatus()]);
     uiState = { items, configured: config.configured, admin };
     const pending = items.filter((item) => item.status === 'pending').length;
     const suspect = items.length - pending;
@@ -692,6 +665,7 @@
   }
 
   async function openSendPreview() {
+    if (!client.isAdmin()) return;
     const payload = await client.previewBatch();
     if (!payload.items.length) { renderUnanswered(); return; }
     const dialog = el('unanswered-send-preview');
@@ -729,11 +703,14 @@
 
   function initUnansweredUi() {
     if (!el('unanswered-section')) return;
-    el('unanswered-export-md').addEventListener('click', async () =>
-      download('cau-chua-tra-loi.md', toMarkdown(await client.list()), 'text/markdown;charset=utf-8'));
-    el('unanswered-export-json').addEventListener('click', async () =>
-      download('cau-chua-tra-loi.json', toJson(await client.list()), 'application/json;charset=utf-8'));
+    el('unanswered-export-md').addEventListener('click', async () => {
+      if (client.isAdmin()) download('cau-chua-tra-loi.md', toMarkdown(await client.list()), 'text/markdown;charset=utf-8');
+    });
+    el('unanswered-export-json').addEventListener('click', async () => {
+      if (client.isAdmin()) download('cau-chua-tra-loi.json', toJson(await client.list()), 'application/json;charset=utf-8');
+    });
     el('unanswered-clear').addEventListener('click', async () => {
+      if (!client.isAdmin()) return;
       if (!await confirmDialog('Xóa tất cả câu trong hàng chờ, kể cả câu chưa gửi?', 'Xóa tất cả')) return;
       await client.clear();
       setStatus('Đã xóa tất cả câu trong hàng chờ.');

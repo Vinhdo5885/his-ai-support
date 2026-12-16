@@ -15,8 +15,9 @@ function t(name, cond, extra) {
 
 const ctx = { console, URL, Intl, TextEncoder };
 ctx.globalThis = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'extension', 'unanswered.js'), 'utf8'),
-  ctx, { filename: 'unanswered.js' });
+for (const f of ['sensitive-policy.js', 'unanswered.js']) {
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'extension', f), 'utf8'), ctx, { filename: f });
+}
 const U = ctx.HisUnanswered;
 
 const SYNC = 'ma-dong-bo-gia-cho-test';
@@ -169,6 +170,9 @@ const BASE = {
   globalThis.fetch = async (url, opt = {}) => {
     githubCalls++;
     const name = decodeURIComponent(new URL(url).pathname.split('/').at(-1));
+    if (name === 'his-ai-support-private' && !String(url).includes('/contents/')) {
+      return Response.json({ private: true }); // kho riêng giả trong test
+    }
     if (!opt.method || opt.method === 'GET') {
       if (!files.has(name)) return new Response('{}', { status: 404 });
       return Response.json({ content: relay.base64EncodeUtf8(files.get(name)), sha: 'sha-gia' });

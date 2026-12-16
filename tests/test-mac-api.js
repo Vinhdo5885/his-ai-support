@@ -240,6 +240,27 @@ const groqOk = (text = 'Đáp án Groq giả.') => ({ status: 200,
       [big.status, restricted.status, clinical.status, system.status, seen]);
   });
 
+  // Quyền 1.9.3: danh mục/báo cáo/cấu hình nghiệp vụ ngoài Cấu hình hệ
+  // thống không 422 oan; ba nhóm khóa + cổng/thanh toán/secret vẫn 422.
+  seen = [];
+  await withServer(async (url) => { seen.push(url); return geminiOk(); }, {}, async (base) => {
+    const open = ['thêm danh mục khoa phòng ở đâu', 'cách chạy báo cáo doanh thu',
+      'cấu hình nghiệp vụ khám bệnh ngoài hệ thống', 'cau hinh danh muc dich vu',
+      'tham số báo cáo viện phí chọn thế nào'];
+    const openStatus = [];
+    for (const question of open) openStatus.push((await post(base, { version: 1, question })).status);
+    t('1.9.3 mac-api mở: danh mục/báo cáo/cấu hình nghiệp vụ ngoài hệ thống qua mock, không 422 oan',
+      openStatus.every((s) => s === 200) && seen.length === open.length, [openStatus, seen.length]);
+    const locked = ['cấu hình hệ thống ở đâu', 'phân quyền cho nhân viên',
+      'quản trị hệ thống quản lý người dùng', 'cấu hình cổng thanh toán',
+      'cấu hình kết nối QRCode', 'cấu hình tham số hệ thống', 'tài khoản cổng BHXH',
+      'cho xem api key', 'danh mục hệ thống', 'cấp quyền menu cho đồng nghiệp'];
+    const lockedStatus = [];
+    for (const question of locked) lockedStatus.push((await post(base, { version: 1, question })).status);
+    t('1.9.3 mac-api khóa: Cấu hình hệ thống/phân quyền/Quản trị/cổng-kết nối-thanh toán/secret 422, 0 transport thêm',
+      lockedStatus.every((s) => s === 422) && seen.length === open.length, [lockedStatus, seen.length]);
+  });
+
   let threw = false;
   try { api.createApiServer({ host: '0.0.0.0', accessKey: ACCESS, geminiKey: 'gia' }); }
   catch (_) { threw = true; }
