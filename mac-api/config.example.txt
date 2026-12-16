@@ -1,0 +1,11 @@
+# File mẫu, không có khóa thật. Cách dễ hơn: chạy Tao-cau-hinh-lan-dau.command
+# để chương trình tự tạo config.txt và khóa truy cập ngẫu nhiên.
+HOST=127.0.0.1
+PORT=8787
+HIS_API_ACCESS_KEY=
+GEMINI_API_KEY=
+GROQ_API_KEY=
+GEMINI_MODEL=gemini-flash-latest
+GROQ_MODEL=openai/gpt-oss-20b
+RATE_PER_MINUTE=20
+PROVIDER_TIMEOUT_MS=20000

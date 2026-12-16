@@ -3,8 +3,8 @@
 // (only when the user explicitly selects it) clicks navigation items
 // only. It never reads form values, cookies, passwords or tokens.
 (() => {
-  if (window.__hisChatbotHighlightInstalled) return;
-  window.__hisChatbotHighlightInstalled = true;
+  if (window.__hisChatbotHighlightInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotHighlightInstalled = '1.8.5-test-connect';
 
   const STYLE_ID = 'his-chatbot-highlight-style';
   const BADGE_ID = 'his-chatbot-highlight-badge';
@@ -23,6 +23,7 @@
   }
   let iconFrame = null;
   let navKeepTimer = null;
+  let badgeTimer = null;
   let syntheticHoverAt = 0;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -78,7 +79,15 @@
     document.documentElement.appendChild(style);
   }
 
-  function showBadge(html) {
+  function clearBadgeTimer() {
+    if (badgeTimer) { clearTimeout(badgeTimer); badgeTimer = null; }
+  }
+
+  // Chi thanh thanh cong moi truyen autoDismissMs. Thanh loi/dang dieu
+  // huong khong co hen gio, va moi lan hien thanh moi deu huy hen gio cu
+  // de khong tat nham thong bao cua luot sau.
+  function showBadge(html, autoDismissMs = 0) {
+    clearBadgeTimer();
     ensureStyle();
     let badge = document.getElementById(BADGE_ID);
     if (!badge) {
@@ -89,6 +98,12 @@
     badge.innerHTML = html;
     const close = badge.querySelector('button');
     if (close) close.addEventListener('click', stop);
+    if (autoDismissMs > 0) {
+      badgeTimer = setTimeout(() => {
+        badgeTimer = null;
+        if (document.getElementById(BADGE_ID) === badge) badge.remove();
+      }, autoDismissMs);
+    }
   }
 
   function clearHighlight() {
@@ -137,6 +152,7 @@
   }
 
   function stop() {
+    clearBadgeTimer();
     if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
     if (activeNav && !activeNav.finished) reportProgress(activeNav.index || 0, 'stopped');
     if (autoNav) autoNav.cancelled = true;
@@ -180,7 +196,8 @@
     if (path.filter((item) => normalize(item) === normalize(label)).length < 2) return label;
     return index < path.length - 1 ? `${label} ▸` : `${label} (menu con)`;
   }
-  const cleanLabel = (value) => normalize(String(value || '').replace(/[▸▾›»>⌄⌵▼▶]/g, ' '));
+  const MATERIAL_MENU_ICONS = /(arrow_drop_down|arrow_drop_up|expand_more|expand_less|keyboard_arrow_down|keyboard_arrow_right|chevron_right|chevron_left)/gi;
+  const cleanLabel = (value) => normalize(String(value || '').replace(/[▸▾›»>⌄⌵▼▶]/g, ' ').replace(MATERIAL_MENU_ICONS, ' '));
   function visibleContainers() {
     return [...document.querySelectorAll(MENU_CONTAINER)]
       .filter((el) => isVisible(el) && (el.closest(NAV_SCOPE) || el.matches('.cdk-overlay-pane'))
@@ -210,7 +227,8 @@
       || el.hasAttribute('aria-expanded') || el.hasAttribute('aria-controls')
       || li?.hasAttribute('aria-expanded')
       || /has-children|has-submenu|dropdown-submenu|menu-item-has-children/i.test(`${el.className} ${li?.className || ''}`)
-      || /[▸›»▶]/.test(el.textContent || '')
+      || /[▸›»▶▼▾⌄]/.test(el.textContent || '')
+      || /(arrow_drop_down|expand_more|keyboard_arrow_down|keyboard_arrow_right|chevron_right)/i.test(el.textContent || '')
       || el.querySelector('[class*="arrow" i], [class*="caret" i], [class*="chevron" i], [class*="expand" i], [class*="submenu-icon" i]'));
   }
   function hoverElement(el) {
@@ -392,7 +410,7 @@
     if (index >= path.length) {
       reportProgress(path.length, 'done');
       clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
+      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>', 2000);
       closeMenus(state.resolved);
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       state.waitingFor = null;
@@ -475,7 +493,13 @@
           if (overflow) { overflow.click(); el = await resolveStep(ctx, index, token); }
         }
         if (token.cancelled) return { ok: false, stopped: true };
-        if (!el) { reportProgress(index, 'error'); clearHighlight(); return { ok: false, failedStep: index + 1, label: path[index] }; }
+        if (!el) {
+          reportProgress(index, 'error');
+          clearHighlight();
+          showBadge(`<b>Bước ${index + 1}/${path.length}:</b> chưa thấy chắc chắn “${escapeHtml(displayLabel(path, index))}”`
+            + '. Tôi dừng tại đây, không bấm đoán.<button type="button">Đóng</button>');
+          return { ok: false, failedStep: index + 1, label: path[index] };
+        }
         clearHighlight();
         el.classList.add('his-chatbot-highlight-target');
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -501,12 +525,18 @@
       if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
       reportProgress(path.length, 'done');
       clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b>'); setTimeout(() => document.getElementById(BADGE_ID)?.remove(), 1500);
+      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>', 2000);
       closeMenus(ctx.resolved);
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       return { ok: true, steps: path.length, pace };
     } finally { if (autoNav === token) autoNav = null; if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; } }
   }
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || message.type !== 'his-chatbot-ping') return false;
+    sendResponse({ ok: true });
+    return false;
+  });
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-open-menu') return false;
@@ -528,6 +558,7 @@
       sendResponse({ ok: false, error: 'empty-path' });
       return false;
     }
+    stop(); // huy auto-nav/timer cua phien truoc, tranh hai vong dieu huong chong nhau
     activeNav = { navId: message.navId, path, index: 0, finished: false };
     state = { path, route: message.route, index: 0, waitingFor: null, resolved: [], containers: [], snapshots: [] };
     showStep().then((found) => sendResponse({ ok: true, found, label: path[0], steps: path.length }))
@@ -536,14 +567,14 @@
   });
 })();
 
-// ---- Popup watcher: error / notification popups on VNPT HIS ----
-// DEFAULT OFF. Only after the user turns it on does it watch for
-// popups, scrub obvious identifiers, and forward the text to the Side
-// Panel locally. It never calls AI; the panel requires a manual
-// preview + confirmation before any AI request.
+// ---- Popup watcher: error / warning popups on VNPT HIS ----
+// DEFAULT ON when no choice is saved; an explicit false in Settings is
+// respected. It watches only a narrow popup/alert/toast/validation
+// allowlist, scrubs obvious identifiers, and forwards the text to the
+// Side Panel locally. It never calls AI or stores popup text.
 (() => {
-  if (window.__hisChatbotPopupWatcherInstalled) return;
-  window.__hisChatbotPopupWatcherInstalled = true;
+  if (window.__hisChatbotPopupWatcherInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotPopupWatcherInstalled = '1.8.5-test-connect';
 
   let enabled = false;
   let observer = null;
@@ -559,43 +590,51 @@
   };
   try {
     chrome.storage?.local.get('hisChatbotWatchPopups', (items) => {
-      setEnabled(Boolean(items && items.hisChatbotWatchPopups === true));
+      setEnabled(!items || items.hisChatbotWatchPopups !== false);
     });
     chrome.storage?.onChanged.addListener((changes) => {
-      if (changes.hisChatbotWatchPopups) setEnabled(changes.hisChatbotWatchPopups.newValue === true);
+      if (changes.hisChatbotWatchPopups) setEnabled(changes.hisChatbotWatchPopups.newValue !== false);
     });
-  } catch (error) { /* stays off */ }
+  } catch (error) { /* storage unavailable; panel can retry on next open */ }
 
   const SELECTORS = [
     '[role="dialog"]', '[role="alertdialog"]', '[role="alert"]',
     'mat-dialog-container', '.cdk-overlay-pane', '.swal2-popup',
     '.ant-modal', '.ant-notification', '.ant-message',
-    '[class*="dialog"]', '[class*="modal"]', '[class*="popup"]',
+    // Khong dung [class*="dialog"/"modal"/"popup"]: qua rong, de vot
+    // ca khung noi dung nghiep vu. Chi role/component da biet + toast.
     '[class*="toast"]', '[class*="notification"]', '[class*="snackbar"]',
+    'mat-error', '.ant-form-item-explain-error', '[class*="error-message"]',
+    '[class*="validation-error"]', '[class*="invalid-feedback"]',
   ].join(',');
   const seen = new Map();
 
   const scrub = (text) => String(text || '')
     .replace(/\s+/g, ' ').trim()
-    .replace(/\b\d[\d .-]{7,}\d\b/g, '[số đã ẩn]')
+    .replace(/\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]')
+    .replace(/(họ\s*(?:và\s*)?tên|tên bệnh nhân|bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận|điều trị)\s*[:\-]\s*[^,;|\n]+/gi, '$1: [đã ẩn]')
+    .replace(/\b\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d{2}\b/g, '[ngày đã ẩn]')
+    .replace(/\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]')
+    .replace(/\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]')
     .slice(0, 600);
 
   const classify = (text) => {
     const t = text.toLocaleLowerCase('vi-VN')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-    if (/(loi|that bai|khong the|khong duoc|error|failed|exception)/.test(t)) return 'error';
+    // Không spam thành công/xác nhận/thông tin thường. Chỉ lỗi/cảnh báo
+    // rõ ràng mới vào chat; MSG... vẫn được giữ để đối chiếu kho tại máy.
+    if (/(thanh cong|da luu|da gui|hoan thanh|xac nhan|ban co muon|ban co chac|dong y khong)/.test(t)
+        && !/(loi|that bai|error|failed|exception)/.test(t)) return null;
+    if (/(loi|that bai|khong the|khong duoc|khong [a-z ]{0,20}duoc|mat ket noi|bi chan|trung|het han|khong hop le|thieu|bat buoc|error|failed|exception|\bmsg\d+\b)/.test(t)) return 'error';
     if (/(canh bao|chu y|warning|luu y)/.test(t)) return 'warning';
-    if (/(xac nhan|ban co muon|ban co chac|dong y khong)/.test(t)) return 'confirm';
-    if (/(thanh cong|da luu|da gui|hoan thanh)/.test(t)) return 'success';
-    if (/(thong bao|thong tin)/.test(t)) return 'info';
     return null;
   };
 
   function visible(el) {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
-    return rect.width > 40 && rect.height > 20
+    return rect.width > 20 && rect.height > 8
       && style.display !== 'none' && style.visibility !== 'hidden'
       && Number(style.opacity || 1) > 0;
   }
@@ -604,7 +643,7 @@
     if (!enabled || !document.body) return;
     const now = Date.now();
     for (const el of document.querySelectorAll(SELECTORS)) {
-      if (el.closest('#his-chatbot-highlight-badge')) continue;
+      if (el.closest('#his-chatbot-highlight-badge, table, [role="grid"]')) continue;
       if (!visible(el)) continue;
       const text = scrub(el.innerText || el.textContent || '');
       if (text.length < 8 || text.length > 600) continue;
@@ -640,8 +679,8 @@
 // (same sidepanel.html in an iframe) over the page. Side Panel via
 // the toolbar icon keeps working as before.
 (() => {
-  if (window.__hisChatbotBubbleInstalled) return;
-  window.__hisChatbotBubbleInstalled = true;
+  if (window.__hisChatbotBubbleInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotBubbleInstalled = '1.8.5-test-connect';
 
   function install() {
     if (!document.body || document.getElementById('his-chatbot-bubble')) return;
@@ -719,73 +758,122 @@
   else document.addEventListener('DOMContentLoaded', install);
 })();
 
-// ---- Screen Intelligence: structure counts only ----
-// Counts forms/inputs/buttons/tables and reports module + scrubbed
-// URL. Never reads field values or patient record content.
+// ---- Screen Intelligence: route + screen name by default ----
+// v1.8.0-test (audit fix): the panel calls analyze-screen for ordinary
+// guidance questions too, so by DEFAULT this returns only the cleaned
+// route and the screen name from an allowlist of navigation selectors.
+// It never reads body text, row text, field values or
+// patient record content. Structure counts run only with
+// message.structure === true; patient-status counts only with
+// message.status === true (an explicit status question), and then only
+// icons whose title/aria-label EXACTLY matches the allowlist below are
+// counted by selector -- no colour guessing, no text of any row/cell is
+// read. If no allowlisted icon is found the result says unverified
+// instead of inventing numbers.
 (() => {
-  if (window.__hisChatbotScreenIntelInstalled) return;
-  window.__hisChatbotScreenIntelInstalled = true;
-  const visibleCount = (selector) => [...document.querySelectorAll(selector)]
-    .filter((el) => {
-      const rect = el.getBoundingClientRect();
-      const style = window.getComputedStyle(el);
-      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-    }).length;
-  const moduleName = () => {
-    const active = document.querySelector(
-      '[class*="active"] > a, a[class*="active"], [aria-current="page"], .mat-mdc-tab.mdc-tab--active, [class*="breadcrumb"] li:last-child');
-    const text = (active?.innerText || active?.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text && text.length <= 80) return text;
-    return (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Chưa nhận diện';
+  if (window.__hisChatbotScreenIntelInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotScreenIntelInstalled = '1.8.5-test-connect';
+  const isVisibleEl = (el) => {
+    const rect = el.getBoundingClientRect();
+    const style = window.getComputedStyle(el);
+    return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
   };
+  const visibleCount = (selector) => [...document.querySelectorAll(selector)].filter(isVisibleEl).length;
+  // Ten man hinh: chi cac selector dieu huong trong allowlist nay,
+  // khong quet [class*="active"] toan trang, khong lay document.title
+  // (co the chua ten/ma ho so). Tu choi chuoi dai hoac chua day so dai.
+  const SCREEN_NAME_SELECTORS = '[aria-current="page"], [class*="breadcrumb"] li:last-child, '
+    + 'nav [aria-current="true"], [role="navigation"] [aria-current="true"]';
+  const moduleName = () => {
+    for (const el of document.querySelectorAll(SCREEN_NAME_SELECTORS)) {
+      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text && text.length <= 80 && !/\d{6,}/.test(text)) return text;
+    }
+    return '';
+  };
+  const cleanRoute = (pathname) => pathname.split('/').map((seg) =>
+    (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg).join('/');
 
-  // Patient status icons: count colored dots/flags only, no patient data.
+  // Nhan dieu huong dang chon, allowlist cung: chi tra ve nhan khop dung
+  // danh sach menu cap 1 / tab Tiep nhan da khao sat. Khong doc than
+  // trang, bang, dong, gia tri o, ho so, ten co so hay tai khoan; nhan
+  // ngoai danh sach bi bo ngay trong content script.
+  const TOP_MENUS = ['Trang chủ', 'Ngoại trú', 'Viện phí và bảo hiểm',
+    'Cận lâm sàng & Module khác', 'Nội trú', 'Điều trị ngoại trú', 'Dược',
+    'Báo cáo và tra cứu', 'Danh mục', 'Quản trị hệ thống', 'Hồ Sơ Bệnh Án'];
+  const KNOWN_TABS = ['Tiếp nhận bệnh nhân', 'Danh sách bệnh nhân tiếp nhận',
+    'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định'];
+  const navLabel = (el) => (el.textContent || '').replace(/[▼▾⌄▸›»]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const pickLabel = (selectors, allowed) => {
+    for (const selector of selectors) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (!isVisibleEl(el)) continue;
+        const label = navLabel(el);
+        if (allowed.includes(label)) return label;
+      }
+    }
+    return '';
+  };
+  const navLabels = () => ({
+    topMenu: pickLabel(['nav [aria-current="page"]', 'nav [aria-current="true"]',
+      '[role="menubar"] [aria-current="page"]', '[role="navigation"] [aria-current="true"]',
+      'nav .active', 'header nav .active', 'header .active',
+      '[class*="menu"] [class*="active"]', '[class*="Menu"] [class*="active"]'], TOP_MENUS),
+    tab: pickLabel(['[role="tab"][aria-selected="true"]', '.mat-mdc-tab.mdc-tab--active',
+      '.mat-tab-label-active', '.ant-tabs-tab-active', '.nav-tabs .nav-link.active',
+      '[class*="tab"][class*="active"]', '[class*="Tab"][class*="active"]'], KNOWN_TABS),
+  });
+
+  // Nhan trang thai duy nhat duoc dem. Dem bang selector khop dung
+  // title/aria-label ben trong dong bang; code khong doc chu cua dong,
+  // o, hay bat ky thuoc tinh nao khac, va khong doan theo mau bieu tuong
+  // (cach cu dem ca icon khac va doc innerText tung dong benh nhan).
+  const STATUS_LABELS = {
+    choKham: 'Chờ khám', dangKham: 'Đang khám', ketThucKham: 'Kết thúc khám',
+    chuaCls: 'Chưa thực hiện CLS', dangCls: 'Đang thực hiện CLS', daCls: 'Đã thực hiện CLS',
+    uuTien: 'BN ưu tiên', capCuu: 'BN cấp cứu',
+  };
   const patientStatuses = () => {
-    const counts = { choKham: 0, dangKham: 0, ketThucKham: 0, chuaCls: 0, dangCls: 0, daCls: 0, uuTien: 0, capCuu: 0 };
-    const legend = /Chờ khám|Đang khám|Kết thúc khám|Chưa thực hiện CLS|Đang thực hiện CLS|Đã thực hiện CLS/.test(document.body.innerText || '');
-    const rows = document.querySelectorAll('table tbody tr, [role="row"]');
-    rows.forEach((row) => {
-      const text = row.innerText || '';
-      if (/BN ưu tiên/i.test(text)) counts.uuTien += 1;
-      if (/BN cấp cứu/i.test(text)) counts.capCuu += 1;
-      row.querySelectorAll('span, i, svg, [class*="icon"], [class*="flag"], [class*="dot"], [class*="status"]').forEach((el) => {
-        const rect = el.getBoundingClientRect();
-        if (!rect.width || rect.width > 28 || !rect.height || rect.height > 28) return;
-        const st = window.getComputedStyle(el);
-        const color = (st.color + ' ' + st.backgroundColor + ' ' + (el.getAttribute('fill') || '')).toLowerCase();
-        const cls = (el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').toLowerCase();
-        const title = (el.getAttribute('title') || '').toLowerCase();
-        const isFlag = /flag|cls/.test(cls + title);
-        const rgb = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
-        let kind = '';
-        if (/red|#f00|#ff0000/.test(color)) kind = 'red';
-        else if (/orange|#fa8c16|#ff7a00|#f5a623/.test(color)) kind = 'orange';
-        else if (/green|#52c41a|#00a651/.test(color)) kind = 'green';
-        else if (rgb) { const [r,g,b]=rgb.slice(1).map(Number); if (r>180&&g<110&&b<110) kind='red'; else if (r>200&&g>90&&g<190&&b<110) kind='orange'; else if (g>130&&r<170&&b<170) kind='green'; }
-        if (!kind) return;
-        if (isFlag) counts[kind==='red'?'chuaCls':kind==='orange'?'dangCls':'daCls'] += 1;
-        else counts[kind==='red'?'choKham':kind==='orange'?'dangKham':'ketThucKham'] += 1;
-      });
-    });
-    return { legend, counts };
+    const counts = {};
+    let total = 0;
+    for (const [key, label] of Object.entries(STATUS_LABELS)) {
+      const esc = label.replace(/["\\]/g, '\\$&');
+      const found = new Set(document.querySelectorAll(
+        `table tbody [title="${esc}"], table tbody [aria-label="${esc}"], `
+        + `[role="row"] [title="${esc}"], [role="row"] [aria-label="${esc}"]`));
+      counts[key] = [...found].filter(isVisibleEl).length;
+      total += counts[key];
+    }
+    // Khong thay bieu tuong allowlist nao = CHUA XAC MINH duoc cach HIS
+    // danh dau trang thai tren man hinh nay; khong tra so doan.
+    return { verified: total > 0, counts };
   };
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-analyze-screen') return false;
     const started = performance.now();
     const url = new URL(location.href);
+    const hashRoute = url.hash.startsWith('#/') ? url.hash.slice(1).split('?')[0] : '';
+    const route = cleanRoute(hashRoute.split('/').filter(Boolean).length >= 2 ? hashRoute : url.pathname);
     const data = {
       module: moduleName(),
-      route: url.pathname,
-      title: (document.title || '').replace(/\s+/g, ' ').trim().slice(0, 100),
-      url: url.origin + url.pathname, // query/hash stripped (may hold IDs)
-      forms: visibleCount('form'),
-      inputs: visibleCount('input, select, textarea, [contenteditable="true"]'),
-      buttons: visibleCount('button, [role="button"], input[type="button"], input[type="submit"]'),
-      tables: visibleCount('table, [role="table"], [role="grid"]'),
-      patientStatuses: patientStatuses(),
-      elapsedMs: Math.round(performance.now() - started),
+      navLabels: navLabels(),
+      route,
+      title: '', // khong doc document.title (co the chua dinh danh)
+      url: url.origin + route, // query/hash/ID segments stripped
+      forms: null, inputs: null, buttons: null, tables: null,
+      patientStatuses: null,
+      elapsedMs: 0,
       at: new Date().toLocaleTimeString('vi-VN'),
     };
+    if (message.structure === true) {
+      data.forms = visibleCount('form');
+      data.inputs = visibleCount('input, select, textarea, [contenteditable="true"]');
+      data.buttons = visibleCount('button, [role="button"], input[type="button"], input[type="submit"]');
+      data.tables = visibleCount('table, [role="table"], [role="grid"]');
+    }
+    if (message.status === true) data.patientStatuses = patientStatuses();
+    data.elapsedMs = Math.round(performance.now() - started);
     sendResponse({ ok: true, data });
     return false;
   });
@@ -795,8 +883,8 @@
 // Lists visible field labels (with required markers) and button labels
 // so the chatbox can guide data entry on the current form.
 (() => {
-  if (window.__hisChatbotFormScanInstalled) return;
-  window.__hisChatbotFormScanInstalled = true;
+  if (window.__hisChatbotFormScanInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotFormScanInstalled = '1.8.5-test-connect';
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -861,8 +949,8 @@
 // caret position. Never reads form values, table rows, cookies, storage
 // or tokens.
 (() => {
-  if (window.__hisChatbotErrorContextInstalled) return;
-  window.__hisChatbotErrorContextInstalled = true;
+  if (window.__hisChatbotErrorContextInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotErrorContextInstalled = '1.8.5-test-connect';
   const visible = (el) => {
     const r = el.getBoundingClientRect(); const st = window.getComputedStyle(el);
     return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
@@ -946,45 +1034,93 @@
   });
 })();
 
-// ---- Form highlight (no "!"): required empty fields, clears when filled ----
+// ---- Form highlight (no "!"): required empty fields, DEFAULT OFF ----
+// v1.8.0-test (audit fix): this used to read every field value on every
+// keystroke with no switch. Now it runs ONLY when the user has opted in
+// via chrome.storage.local 'hisFormHighlightEnabled' === true (default
+// false; cong tac trong Cài đặt của panel), or a message carries
+// explicit === true for this page session. The automatic
+// 'his-chatbot-highlight-form' the panel sends after navigation, and
+// the in-page form-now event, do NOT enable it. Even when enabled it
+// only checks emptiness locally: values are never stored, returned or
+// sent; password/hidden and other non-entry types are skipped.
 (() => {
-  if (window.__hisChatbotFormHighlightInstalled) return;
-  window.__hisChatbotFormHighlightInstalled = true;
+  if (window.__hisChatbotFormHighlightInstalled === '1.8.5-test-connect') return;
+  window.__hisChatbotFormHighlightInstalled = '1.8.5-test-connect';
   const style = document.createElement('style');
   style.textContent = `.his-form-highlight{outline:3px solid #f5c400!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(245,196,0,.35)!important;background:rgba(255,235,150,.35)!important;border-radius:6px!important}
   .his-form-next{outline:3px solid #f5c400!important;outline-offset:0!important;box-shadow:0 0 0 4px rgba(245,196,0,.35)!important;border-radius:6px!important}`;
   document.documentElement.appendChild(style);
+  let optIn = false;        // storage hisFormHighlightEnabled, mac dinh tat
+  let sessionExplicit = false; // nguoi dung chu dong yeu cau trong phien trang nay
+  const enabled = () => optIn || sessionExplicit;
   const visible=(el)=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
-  const labelOf=(el)=>{const w=el.closest('label,.form-group,[class*="form-item"],[class*="field"],oh-form-item');return (w?.innerText||el.getAttribute('aria-label')||el.placeholder||'');};
+  // Chi chu cua nhan (label/mat-label/[class*=label]) hoac aria-label;
+  // khong doc innerText cua khung bao (co the chua lua chon dropdown).
+  const labelText=(l)=>{ // chu nhan, bo noi dung o nhap/dropdown nam trong nhan
+    if (!l) return '';
+    let t=''; const walk=(n)=>{ for (const c of n.childNodes) {
+      if (c.nodeType===3) t+=c.textContent;
+      else if (c.nodeType===1 && !['INPUT','SELECT','TEXTAREA','OPTION'].includes(c.tagName)) walk(c); } };
+    walk(l); return t;
+  };
+  const labelOf=(el)=>{
+    if (el.id) { const l=document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) return labelText(l); }
+    const w=el.closest('label,.form-group,[class*="form-item"],[class*="field"],oh-form-item,mat-form-field');
+    const l=w && (w.tagName==='LABEL' ? w : w.querySelector('label, mat-label, [class*="label"]'));
+    return (labelText(l)||el.getAttribute('aria-label')||'');
+  };
   const isRequired=(el)=> el.required||el.getAttribute('aria-required')==='true'||labelOf(el).includes('*');
+  // Chi kiem tra rong/khong rong tai cho; gia tri khong duoc luu/gui/tra ve.
   const isEmpty=(el)=> !String(el.value||'').trim();
+  const SKIP_TYPES=['hidden','button','submit','file','checkbox','radio','password','image','reset'];
   function showSaveWarning(btn){
     let icon=document.getElementById('his-save-warning');
     if(!icon){icon=document.createElement('div');icon.id='his-save-warning';icon.innerHTML='<svg viewBox="0 0 48 44" width="36" height="33"><path d="M24 4.5 44 39.5H4Z" fill="#ffc400" stroke="#111" stroke-width="4.5" stroke-linejoin="round"/><path d="M21.4 15h5.2l-.7 13h-3.8Z" fill="#111"/><circle cx="24" cy="33.6" r="2.7" fill="#111"/></svg>';icon.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))';document.body.appendChild(icon);}
     const r=btn.getBoundingClientRect(); icon.style.left=Math.round(r.right-26)+'px'; icon.style.top=Math.round(Math.max(4,r.top-28))+'px';
   }
+  function clearFormHighlight(){
+    document.querySelectorAll('.his-form-highlight,.his-form-next')
+      .forEach((el)=>el.classList.remove('his-form-highlight','his-form-next'));
+    document.getElementById('his-save-warning')?.remove();
+  }
   function refresh(){
+    if (!enabled()) return 0; // tat: khong cham vao bat ky o nao
     let remaining=0;
     document.querySelectorAll('input,select,textarea').forEach((el)=>{
-      if(['hidden','button','submit','file','checkbox','radio','password'].includes((el.type||'').toLowerCase()))return;
+      if(SKIP_TYPES.includes((el.type||'').toLowerCase()))return;
       const need=visible(el)&&isRequired(el)&&isEmpty(el);
       el.classList.toggle('his-form-highlight',need);
       if(need)remaining++;
     });
+    let saveShown=false;
     document.querySelectorAll('button,[role="button"]').forEach((b)=>{
-      const t=(b.innerText||b.textContent||'').trim();
+      const t=(b.textContent||'').trim();
       const isSave = /^(Lưu|Luu)(\s|\(|$)/.test(t) && visible(b);
       b.classList.toggle('his-form-next', isSave);
-      if (isSave) showSaveWarning(b);
+      if (isSave) { showSaveWarning(b); saveShown=true; }
     });
+    if (!saveShown) document.getElementById('his-save-warning')?.remove();
     return remaining;
   }
-  document.addEventListener('input',()=>setTimeout(refresh,50),true);
-  document.addEventListener('change',()=>setTimeout(refresh,50),true);
-  window.addEventListener('his-chatbot-highlight-form-now',()=>setTimeout(refresh,300));
+  try {
+    chrome.storage?.local.get('hisFormHighlightEnabled', (items) => {
+      optIn = Boolean(items && items.hisFormHighlightEnabled === true);
+    });
+    chrome.storage?.onChanged.addListener((changes) => {
+      if (!changes.hisFormHighlightEnabled) return;
+      optIn = changes.hisFormHighlightEnabled.newValue === true;
+      if (enabled()) refresh(); else clearFormHighlight();
+    });
+  } catch (error) { /* storage unavailable; panel can retry on next open */ }
+  document.addEventListener('input',()=>{ if (enabled()) setTimeout(refresh,50); },true);
+  document.addEventListener('change',()=>{ if (enabled()) setTimeout(refresh,50); },true);
+  window.addEventListener('his-chatbot-highlight-form-now',()=>{ if (enabled()) setTimeout(refresh,300); });
   chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
     if(!message||message.type!=='his-chatbot-highlight-form')return false;
-    setTimeout(()=>sendResponse({ok:true,remaining:refresh()}),600);
+    if (message.explicit === true) sessionExplicit = true;
+    if (!enabled()) { sendResponse({ok:true, enabled:false, remaining:null}); return false; }
+    setTimeout(()=>sendResponse({ok:true, enabled:true, remaining:refresh()}),600);
     return true;
   });
 })();

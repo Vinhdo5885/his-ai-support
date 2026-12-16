@@ -1,0 +1,20 @@
+# Mẫu tùy chọn cho ai dùng Wrangler CLI. Cách chính là dán worker.js vào
+# dashboard Cloudflare theo README.md — người không biết lập trình không cần
+# file này.
+#
+# TUYỆT ĐỐI không ghi SYNC_CODE hay GITHUB_TOKEN vào đây. Hai secret đó đặt
+# trong Cloudflare (Settings > Variables and Secrets) hoặc bằng:
+#   wrangler secret put SYNC_CODE
+#   wrangler secret put GITHUB_TOKEN
+
+name = "his-ai-support-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Các giá trị dưới đây không bí mật và đã là mặc định trong code; chỉ cần
+# bỏ ghi chú khi muốn trỏ sang kho/file/nhánh khác.
+# [vars]
+# GITHUB_OWNER = "Vinhdo5885"
+# GITHUB_REPO = "his-ai-support-private"
+# GITHUB_PATH = "FAQ-CHUA-TRA-LOI.md"
+# GITHUB_BRANCH = "main"

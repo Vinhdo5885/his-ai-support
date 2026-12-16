@@ -113,12 +113,18 @@
   .chat-msg.user{background:var(--blue);color:#fff;border-color:var(--blue);align-self:flex-end}
   .chat-msg b{color:var(--navy)}
   .chat-msg.user b{color:#fff}
+  .chat-typing{color:var(--muted)}
+  .typing-dots span{animation:typing-dot 1.2s infinite}
+  .typing-dots span:nth-child(2){animation-delay:.2s}
+  .typing-dots span:nth-child(3){animation-delay:.4s}
+  @keyframes typing-dot{0%,60%,100%{opacity:.25}30%{opacity:1}}
   .chat-msg .src{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
   .chat-msg button{
     margin-top:8px;background:var(--blue);color:#fff;border:none;
     border-radius:var(--radius-sm);padding:6px 10px;font-size:13px;cursor:pointer;
   }
-  .nav-status{display:block;margin-top:6px;font-size:12px;color:var(--muted)}
+  .nav-status{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+  .nav-status.error{font-size:14px;font-weight:600;color:var(--red)}
   .nav-status:empty{display:none}
   .chat-msg button:disabled{opacity:.6;cursor:wait}
   .kind-label{display:inline-block;margin:0 6px 6px 0;padding:1px 7px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--navy);background:#EAF2FA}
@@ -176,20 +182,26 @@
   .admin-auth code{word-break:break-all;font-size:13px}
   .admin-auth input{max-width:180px;font-size:18px;letter-spacing:.25em;font-variant-numeric:tabular-nums}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  dialog#ai-preview{border:1px solid var(--border);border-radius:var(--radius);padding:14px;width:min(92vw,420px);max-height:88vh;overscroll-behavior:contain}
-  dialog#ai-preview::backdrop{background:rgba(18,59,104,.45)}
-  dialog#ai-preview h2{font-size:15px;margin:0 0 6px;color:var(--navy)}
-  #ai-preview-text{width:100%;min-height:130px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px}
-  #ai-preview-warning{background:#FDF0DA;border-radius:var(--radius-sm);padding:8px;font-size:12px}
   .dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
   @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+  .unanswered-item{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg)}
+  .unanswered-body{flex:1;min-width:0}
+  .unanswered-body p{margin:0 0 2px;overflow-wrap:anywhere}
+  .unanswered-item button{flex:0 0 auto;touch-action:manipulation}
+  #unanswered-list{max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+  #unanswered-summary{font-variant-numeric:tabular-nums}
+  dialog.unanswered-dialog{border:1px solid var(--border);border-radius:var(--radius);padding:14px;width:min(92vw,460px);max-height:88vh;overscroll-behavior:contain}
+  dialog.unanswered-dialog::backdrop{background:rgba(18,59,104,.45)}
+  dialog.unanswered-dialog h2{font-size:15px;margin:0 0 6px;color:var(--navy);text-wrap:balance}
+  #unanswered-payload{max-height:46vh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  #unanswered-confirm-text{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <header>
   <img src="icon128.png" alt="" width="30" height="30">
   <div class="titles">
-    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.4.1</span></h1>
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.5</span></h1>
     <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
   </div>
   <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
@@ -241,8 +253,10 @@
     <option value="fast">Nhanh</option>
   </select>
   <p class="muted">Mỗi cấp menu hiện ô sáng và tam giác vàng trước khi bấm để anh/chị kịp theo dõi.</p>
-  <label class="check"><input type="checkbox" id="watch-popups"> Đọc popup Lỗi/Thông báo trên máy này (mặc định tắt)</label>
-  <p class="muted">Chỉ khi bạn bật, addon mới theo dõi popup và xử lý cục bộ. Popup không bao giờ tự gửi AI.</p>
+  <label class="check"><input type="checkbox" id="watch-popups" checked> Tự đọc popup lỗi/cảnh báo trên máy này (mặc định bật)</label>
+  <p class="muted">Popup lỗi/cảnh báo được tự đọc và đối chiếu kho ngay trên máy; có thể tắt tại đây. Popup không bao giờ tự gửi AI.</p>
+  <label class="check"><input type="checkbox" id="form-highlight"> Highlight ô bắt buộc trên form HIS (mặc định tắt)</label>
+  <p class="muted">Chỉ khi bạn bật, addon mới làm sáng các ô bắt buộc chưa nhập trên form đang mở.</p>
 
   </div></details><details class="section"><summary>AI hỗ trợ thêm</summary><div class="body">
   <details id="ai-settings">
@@ -250,26 +264,27 @@
     <label for="ai-provider">Nhà cung cấp</label>
     <select id="ai-provider">
       <option value="">Tắt AI</option>
+      <option value="his-mac">API HIS trên Mac của tôi</option>
       <option value="openai">OpenAI</option>
       <option value="gemini">Google Gemini</option>
       <option value="claude">Anthropic Claude</option>
       <option value="custom">API tương thích OpenAI (tùy chỉnh)</option>
     </select>
-    <label for="ai-key">API key</label>
+    <label for="ai-key">API key / khóa truy cập API Mac</label>
     <input type="password" id="ai-key" autocomplete="off" placeholder="Chỉ lưu trên máy này">
     <label for="ai-model">Model</label>
     <input type="text" id="ai-model" placeholder="Để trống dùng mặc định">
     <div id="ai-endpoint-row" style="display:none">
       <label for="ai-endpoint">Endpoint</label>
-      <input type="text" id="ai-endpoint" placeholder="https://.../v1/chat/completions">
+      <input type="text" id="ai-endpoint" placeholder="http://127.0.0.1:8787/v1/chat">
     </div>
     <label for="ai-mode">Chế độ</label>
     <select id="ai-mode">
-      <option value="fallback">Chỉ khi kho kiến thức chưa có</option>
-      <option value="always">Luôn hỏi AI</option>
-    </select>
+      <option value="fallback">Tự chuyển khi kho kiến thức chưa có</option>
+          </select>
     <p><button class="btn" id="ai-save">Lưu cấu hình AI</button></p>
-    <p class="muted">AI mặc định tắt. Mỗi lần hỏi AI bạn phải xem trước đúng nội dung, sửa/xóa phần nhạy cảm và xác nhận riêng lần đó; hủy thì không gửi. API key lưu trong bộ nhớ extension trên máy này, không phải két bí mật an toàn cho production. Có thể phát sinh chi phí của nhà cung cấp.</p>
+    <p class="muted">API HIS trên Mac: kho trong addon trả trước; chỉ câu chưa có đáp án, không lỗi/Admin/cấu hình/lâm sàng/nhạy cảm sẽ tự chuyển Mac, không hộp xác nhận. Ô khóa ở đây là khóa truy cập API Mac; khóa Gemini/Groq chỉ nằm trên Mac. Bản thử localhost chỉ dùng trên chính Mac đó; máy nhân viên cần HTTPS/tunnel ở đợt sau và Mac phải bật.</p>
+    <p class="muted">AI mặc định tắt. Câu chưa có trong kho sẽ tự chuyển AI đã cấu hình. Không nhập dữ liệu bệnh nhân, mã hồ sơ hay bí mật; câu nghi nhạy cảm/Admin/lâm sàng/hệ thống và popup không tự gửi. API key lưu trong bộ nhớ extension trên máy này, không phải két bí mật an toàn cho production. Có thể phát sinh chi phí của nhà cung cấp.</p>
   </details>
 
   </div></details><details class="section"><summary>Cập nhật addon</summary><div class="body">
@@ -288,6 +303,31 @@
     <a class="btn btn-link" id="his-map-view" href="ban-do.html" target="_blank" rel="noopener noreferrer">Mở xem bản đồ</a>
     <a class="btn btn-ghost btn-link" id="his-map-download" href="BAN-DO-MENU-HIS.md" download="BAN-DO-MENU-HIS.md">Tải file bản đồ</a>
   </div>
+  </div></details><details class="section" id="unanswered-section"><summary>Câu chưa trả lời</summary><div class="body">
+  <p class="muted">Câu kho kiến thức chưa trả lời được lưu trên máy này sau khi che dữ liệu nhạy cảm, tối đa 200 mục. Addon không tự xóa theo thời hạn và không tự gửi đi đâu; hàng chờ đầy thì câu mới không được thêm cho tới khi gửi hoặc xóa bớt. Câu nghi nhạy cảm không gửi đồng bộ được, chỉ xuất file hoặc xóa để Admin xử lý tay.</p>
+  <p class="muted" id="unanswered-summary" aria-live="polite"></p>
+  <div id="unanswered-list"></div>
+  <div class="update-actions">
+    <button type="button" class="btn btn-ghost" id="unanswered-export-md">Xuất Markdown</button>
+    <button type="button" class="btn btn-ghost" id="unanswered-export-json">Xuất JSON</button>
+    <button type="button" class="btn btn-ghost" id="unanswered-clear">Xóa tất cả</button>
+  </div>
+  <p class="muted" id="unanswered-admin-locked">Cấu hình trung gian đồng bộ và nút gửi chỉ dùng trong phiên Admin đang mở. Danh sách, xuất file và xóa câu vẫn dùng được.</p>
+  <div id="unanswered-admin" hidden>
+    <label for="unanswered-relay-url">Địa chỉ trung gian đồng bộ (HTTPS)</label>
+    <input type="url" id="unanswered-relay-url" name="unanswered-relay-url" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://…/unanswered">
+    <label for="unanswered-relay-code">Mã đồng bộ</label>
+    <input type="password" id="unanswered-relay-code" name="unanswered-relay-code" autocomplete="off" spellcheck="false" placeholder="Chỉ lưu trên máy này…">
+    <p class="muted" id="unanswered-config-status" aria-live="polite"></p>
+    <div class="update-actions">
+      <button type="button" class="btn" id="unanswered-config-save">Lưu cấu hình trung gian</button>
+      <button type="button" class="btn btn-ghost" id="unanswered-config-delete">Xóa cấu hình</button>
+    </div>
+  </div>
+  <div class="update-actions">
+    <button type="button" class="btn" id="unanswered-send" disabled>Gửi đồng bộ</button>
+  </div>
+  <p class="muted" id="unanswered-status" aria-live="polite"></p>
   </div></details>
 </div>
 
@@ -318,17 +358,23 @@
   <button id="chat-send" title="Gửi" aria-label="Gửi">&#10148;</button>
 </footer>
 
-<dialog id="ai-preview" aria-labelledby="ai-preview-title">
-  <h2 id="ai-preview-title">Xem trước nội dung gửi AI</h2>
-  <p class="muted">Nhà cung cấp: <b id="ai-preview-provider"></b>. Chỉ nội dung dưới đây (kèm chỉ dẫn hệ thống cố định) được gửi nếu bạn xác nhận. Không kèm tên đăng nhập, đường dẫn trang hay ngữ cảnh màn hình.</p>
-  <p id="ai-preview-warning" aria-live="polite"></p>
-  <label for="ai-preview-text">Nội dung sẽ gửi — bạn sửa hoặc xóa trực tiếp tại đây</label>
-  <textarea id="ai-preview-text" name="ai-preview-text" autocomplete="off"></textarea>
-  <details><summary>Chỉ dẫn hệ thống cố định gửi kèm</summary><p class="muted" id="ai-preview-system"></p></details>
-  <label class="check"><input type="checkbox" id="ai-preview-check"> Tôi đã đọc và nội dung không còn dữ liệu bệnh nhân/bí mật</label>
+<dialog id="unanswered-send-preview" class="unanswered-dialog" aria-labelledby="unanswered-send-title">
+  <h2 id="unanswered-send-title">Xem trước lô câu sẽ gửi</h2>
+  <p class="muted">Đúng nội dung JSON dưới đây được gửi tới trung gian đã cấu hình, kèm mã đồng bộ ở tiêu đề xác thực (mã không hiện tại đây). Câu nghi nhạy cảm không nằm trong lô. Chỉ câu trung gian nhận hoặc đã có mới rời hàng chờ; câu bị từ chối và lỗi mạng đều giữ nguyên.</p>
+  <pre id="unanswered-payload" tabindex="0"></pre>
+  <label class="check"><input type="checkbox" id="unanswered-send-check"> Tôi đã đọc lô này và nội dung không còn dữ liệu bệnh nhân/bí mật</label>
   <div class="dialog-actions">
-    <button type="button" class="btn btn-ghost" id="ai-preview-cancel">Hủy, không gửi</button>
-    <button type="button" class="btn" id="ai-preview-send" disabled>Gửi lần này</button>
+    <button type="button" class="btn btn-ghost" id="unanswered-send-no">Hủy, không gửi</button>
+    <button type="button" class="btn" id="unanswered-send-yes" disabled>Gửi lô này</button>
+  </div>
+</dialog>
+
+<dialog id="unanswered-confirm" class="unanswered-dialog" aria-labelledby="unanswered-confirm-title">
+  <h2 id="unanswered-confirm-title">Xác nhận</h2>
+  <p id="unanswered-confirm-text"></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-ghost" id="unanswered-confirm-no">Hủy</button>
+    <button type="button" class="btn" id="unanswered-confirm-yes">Xóa</button>
   </div>
 </dialog>
 
@@ -339,6 +385,7 @@
 <script src="vendor-qr.js"></script>
 <script src="admin-auth.js"></script>
 <script src="chatbot.js"></script>
+<script src="unanswered.js"></script>
 <script src="update-config.js"></script>
 <script src="update-check.js"></script>
 </body>

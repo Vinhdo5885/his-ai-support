@@ -1631,7 +1631,7 @@ const BOT22_INTENTS = [
 { id:'bot22-tiep-nhan-phan-nhanh', title:'Tiếp nhận — chọn nhánh đối tượng', nav:'tiepNhan', clarify:true, allowRestricted:true,
   patterns:['^(huong dan )?(tiep nhan|tiep nhan kham benh|tiep nhan benh nhan|dang ky kham)$'],
   examples:['Hướng dẫn tôi tiếp nhận.'],
-  text:'Anh/chị đang ở màn hình Tiếp nhận. Anh/chị tiếp nhận bệnh nhân BHYT hay viện phí/dịch vụ/miễn phí? Anh/chị chọn một nhánh, tôi hướng dẫn đúng các bước của nhánh đó.' },
+  text:'Anh/chị muốn tiếp nhận bệnh nhân BHYT hay viện phí/dịch vụ/miễn phí? Anh/chị chọn một nhánh, tôi hướng dẫn đúng các bước của nhánh đó.' },
 { id:'bot22-the-bao-sai', title:'Thẻ BHYT báo sai', nav:'tiepNhan', clarify:true, allowRestricted:true,
   patterns:['the bao sai','ma the bhyt khong hop le'],
   examples:['Thẻ báo sai rồi.'],

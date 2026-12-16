@@ -1,6 +1,49 @@
 # HIS AI Support — Blueprint dự án
 
-> Phiên bản addon hiện tại: **1.4.1-test**. Đây là bản kiểm tra, chưa phải bản production đã nghiệm thu. File này là tài liệu chính để người phát triển hoặc AI/agent khác tiếp tục dự án mà không phải đoán lại kiến trúc.
+> **Agent/người phát triển mới: đọc `AGENTS.md` trước.** File đó ghi bản chuẩn hiện tại, đã làm tới đâu, chưa chứng minh gì, việc tiếp theo và quy tắc bắt buộc, để không phải giải thích lại từ đầu.
+>
+> Bản chuẩn hiện tại: **1.8.5-test** (16/12/2026, bản test, KHÔNG phải production, chưa nghiệm thu HIS thật). Repo gồm `extension/`, `mac-api/` (không có `config.txt`/khóa), `relay/` (chưa triển khai), `tests/`, `docs/`, `assets/` + `scripts/`. **Sau khi clone, bắt buộc chạy `node scripts/tao-logo-png.js`** để tạo lại 5 PNG logo/icon vào `extension/`: PNG là định dạng đúng và GitHub chứa PNG bình thường, nhưng đường đẩy connector của Muse chỉ nhận text UTF-8 nên PNG thật không lên được qua đường đó; repo kèm `assets/logo-base64.json` để khôi phục đúng các PNG.
+
+### Bản 1.8.5-test (16/12/2026) — bản chuẩn hiện tại trên GitHub
+
+Logo HIS CHAT mới chủ dự án gửi: icon Chrome cắt phần biểu tượng (robot + dấu thập, bỏ chữ để icon nhỏ còn nhìn ra), `logo.png` 512×512 đầy đủ có chữ. Kèm `assets/logo-base64.json` + `scripts/tao-logo-png.js` (Node stdlib) và test khôi phục trong thư mục tạm, để agent kéo repo về không còn mất logo. Không đổi hành vi nghiệp vụ so với 1.8.4; test giả/mock **127 + 36 đạt**.
+
+### Bản 1.8.4-test (16/12/2026)
+
+Kiến trúc: kho trên máy trả lời trước; câu kho chưa có (miss thật, đủ điều kiện) ghi hàng chờ trên máy **trước**, rồi tự chuyển AI đã cấu hình (API Mac: Gemini chính, Groq dự phòng), không hộp xác nhận; popup lỗi chỉ cục bộ; Highlight/Tự mở chỉ menu; Admin Authenticator chỉ che giao diện, source công khai đọc được; kho riêng `his-ai-support-private` có tồn tại nhưng relay Cloudflare chưa triển khai/chưa token nên hàng chờ vẫn trên máy.
+
+- 1.8.3-test: bỏ hộp "Gửi lần này", nhận diện màn hình ở đầu panel, popup lỗi mặc định tự đọc cục bộ, miss ghi hàng chờ trước AI. Cài thật 15/12/2026 vẫn "Chưa nhận diện màn hình" ở Tiếp nhận.
+- 1.8.4-test: nhận diện chịu route khác tiền tố, thêm tab Tiếp nhận, dự phòng menu/tab đang chọn, Screen Intelligence hiện route an toàn + cách khớp, chờ nạp cài đặt AI, AI chưa cấu hình thì báo rõ.
+- Test giả/mock chạy lại 16/12/2026: `tests/run-tests.js` **126 đạt, 0 fail**; `tests/test-mac-api.js` **36 đạt, 0 fail**. Không phải bằng chứng HIS thật.
+- **Chưa chứng minh thật:** nhận diện màn hình 1.8.4, tam giác Highlight/Tự mở, popup thật, Gemini trả lời thật (log thật `gemini=timeout`, Groq chưa cấu hình; sáng 16/12 API cũ còn chiếm cổng 8787), máy khác/HTTPS, relay kho riêng. Việc tiếp theo và quy tắc: xem `AGENTS.md`.
+
+### Bản 1.8.2-test (15/12/2026) — gói cài thử API Mac, CHƯA phát hành
+
+Chủ dự án yêu cầu đóng gói để cài thử API. Bản này gồm các sửa sau gói 1.8.1: chào/cảm ơn/ok/tạm biệt đứng một mình; một cửa gửi chống Enter của bộ gõ tiếng Việt/phím lặp/trùng kích hoạt; không thẻ “chưa rõ” thừa; thanh điều hướng thành công tự tắt sau 2 giây; lựa chọn **API HIS trên Mac của tôi**. Khi lưu endpoint localhost, addon xin đúng mẫu quyền `http://127.0.0.1/*` đã khai trong manifest (không gắn cổng vào mẫu quyền; URL gọi vẫn `http://127.0.0.1:8787/v1/chat`). ZIP chỉ addon là `HIS-AI-1.8.2.zip`, thư mục `HIS-AI/`. Chưa đẩy GitHub; API trên Mac đã hiện health thật, nhưng bản addon này chưa được cài/thử Gemini/Groq thật khi đóng gói.
+
+### Bản 1.8.1-test (15/12/2026) — bản sửa sau lần thử Chrome/HIS thật đầu tiên, CHƯA phát hành
+
+Đợt sửa này lúc đầu giữ nguyên số 1.8.0-test nên không phân biệt được với bản cũ; nay nâng lên **1.8.1-test** (manifest `1.8.1` / `1.8.1-test`), chỉ đổi số phiên bản so với gói sửa đó, không đổi hành vi khác. Lịch sử 1.8.0-test giữ ở mục dưới.
+
+- **Tự kết nối trang HIS (15/12/2026, sau lần thử Chrome/HIS thật đầu tiên):** người dùng đã Load unpacked và thử một phần — panel nhận tab HIS, nút Highlight trong chatbox hiện, nhưng tam giác trên menu không hiện và bot không đọc được Trang chủ. Nay thêm quyền `scripting` (host HIS `https://*.vnpthis.vn/*` giữ nguyên): trước Highlight/đọc màn hình addon ping content script, không phản hồi thì tiêm lại `highlight.js` vào đúng tab HIS một lần (từng phần tự đánh dấu, không chạy trùng) rồi gửi lại; tiêm vẫn lỗi thì báo rõ bằng chữ lớn, **không tự reload tab**. Đầu panel phân biệt “Đã kết nối trang HIS” / “Có tab HIS nhưng chưa kết nối” / chưa có tab; content script vắng vẫn nhận diện màn hình bằng route sạch từ `tab.url` (bỏ query/hash/định danh), kể cả Trang chủ. Bỏ chữ cứng “đang ở màn hình Tiếp nhận” trong bot22 (rà toàn bộ bot22, chỉ còn câu điều kiện “Nếu…”); câu một từ mơ hồ như “nhận” hỏi lại kèm lựa chọn có Highlight, không xuống thẻ kho chung; `hasSubmenu()` nhận thêm ▼/▾ và icon chữ Material phổ biến. Selector trên HIS thật **chưa được chứng minh** sau sửa — cần người dùng cài lại và thử.
+- **Logo mới (15/12/2026):** robot y tế trên chữ H, nền xanh dương, từ ảnh chủ dự án gửi; cắt vuông quanh họa tiết, bỏ vùng trống thừa và dấu sao nhỏ góc dưới phải; `logo.png` 512×512, icon 16/32/48/128 đúng kích thước, manifest trỏ đủ.
+- **ZIP cài đặt chỉ chứa addon:** `his-4.0-chatbox-support-v1.8.1-test-addon.zip` chỉ có file chạy của addon (gồm bản đồ menu trong addon), `manifest.json` ở gốc thư mục giải nén để Load unpacked ngay; không kèm `docs/`, `relay/`, `tests/` hay README dự án. Source đầy đủ vẫn ở thư mục dự án.
+- **Test trong gói:** `tests/run-tests.js` (chạy `node tests/run-tests.js`), dữ liệu giả/stub, fetch toàn cục bị chặn — đợt này **74 đạt, 0 fail** (thêm ping fail → tiêm → gửi lại, tiêm fail báo rõ, trạng thái ba mức, route Trang chủ dự phòng, bot22 không chữ cứng, câu ngắn). Test stub không chứng minh Highlight chạy trên DOM HIS thật, selector menu/popup/form thật, hay Chrome thật.
+- **Sửa sau khi đóng gói 1.8.1, đang thử trên web (15/12/2026 tối):** chủ dự án chốt đồng bộ web kiểm tra trước, chỉ đóng gói khi yêu cầu, nên các sửa sau đây đã vào source và bản web nhưng **chưa có ZIP mới và chưa nâng số phiên bản** — khi đóng gói phải nâng số để phân biệt: chào/cảm ơn/ok/tạm biệt đứng một mình trả lời ngắn, không thẻ “chưa rõ”; một cửa gửi duy nhất chặn Enter khi bộ gõ tiếng Việt đang composition, phím lặp và trùng kích hoạt trong 600 ms (nghi phạm lặp bong bóng, chưa tái hiện bằng bộ gõ thật trên Mac); câu trả lời được rồi dừng, không thêm thẻ “chưa rõ” thừa; thanh điều hướng “Đã tới chức năng cần mở” tự tắt sau khoảng 2 giây, nút Đóng tắt ngay, lỗi giữ lại để đọc. Test giả sau đợt này **81 đạt** và lái thử web giả lập đạt các ca trên; người dùng chưa xác nhận trên màn hình của mình, tam giác Highlight trên HIS thật vẫn chưa xác nhận.
+
+- **API HIS trên Mac, bản thử localhost (15/12/2026 tối):** chủ dự án chọn Mac gọi Gemini chính, Groq dự phòng. Kho trong addon trả trước; lựa chọn `API HIS trên Mac của tôi` chỉ mở xem trước cho `miss` thật của người dùng thường, không câu mẫu/error/Admin/blocked/restricted/hệ thống/lâm sàng/nhạy cảm, xác nhận từng lần và payload chỉ `version + question` (không route/popup/ô/menu/hồ sơ). `mac-api/server.js` dùng Node stdlib, bắt buộc loopback, khóa truy cập riêng, giới hạn body/câu/tốc độ/đồng thời/timeout, kiểm tra lại chủ đề và dữ liệu nhạy cảm, không log câu/đáp án/khóa/IP; Gemini lỗi/429/timeout/rỗng mới sang Groq, cả hai lỗi thì addon giữ hàng chờ. Đáp án AI luôn `menuPath=null` trong bản thử vì chưa có ánh xạ menu đã xác minh. Test mock `tests/test-mac-api.js` **25 đạt**, hồi quy `tests/run-tests.js` **85 đạt**. Chưa có khóa thật, chưa gọi Gemini/Groq thật, chưa HTTPS/tunnel/máy nhân viên, Mac phải bật và cửa sổ API phải mở; chưa đóng ZIP addon hay đẩy GitHub trong đợt này.
+
+### Bản 1.8.0-test (15/12/2026) — sửa Highlight + hàng chờ câu chưa trả lời, CHƯA phát hành
+
+Nền là bản 1.7.0 trên GitHub (commit `605cfe34994ae7e875808ae035e565e75cbec293`); hàng chờ câu chưa trả lời và `relay/` ghép tay từ bản 1.4.2 local (bản 1.4.2 đó chưa từng lên GitHub). Bản này **chưa đẩy GitHub, chưa triển khai Cloudflare**; người dùng đã Load unpacked và thử một phần trên Chrome/HIS thật ngày 15/12/2026 (xem bản sửa 1.8.1-test ở trên), còn kiểm thử tự động dưới đây là dữ liệu giả/stub.
+
+- **Highlight không còn bị nuốt:** FAQ và học liệu (chỉ Admin) thừa hưởng đường menu đã xác minh của ý định khớp; lối tắt khám bệnh có menu/route Khám bệnh; kho dự phòng chỉ gắn menu khi câu hỏi khớp đủ tên chức năng (mơ hồ thì không nút, không đoán); chức năng dùng chung chỉ có nút khi câu có ngữ cảnh khám/điều trị ngoại trú; đang ở đúng màn hình vẫn giữ nút Highlight/Tự mở; Highlight và Tự mở tìm tab HIS giống nhau, không gửi sang tab không phải HIS.
+- **FAQ, số thật đo lại bằng test:** 946 mục thô; 925 lập chỉ mục (bỏ FAQ-001..021); **857 tới được bằng khóa duy nhất** (cách hỏi hoặc tiêu đề đầy đủ); **68 còn trùng cả tiêu đề** nên chưa tới được riêng lẻ. Cách hỏi tranh chấp nhiều phân hệ thì hỏi chọn đúng phân hệ, không chọn bừa. **Không tuyên bố 2.839 cách hỏi hay 22 ca BOT đạt**: đó là tuyên bố của bản 1.7.0, kho không có test chứng minh và đợt này không chạy lại toàn bộ.
+- **Cổng audience trước mọi kho:** người thường không nhận nội dung cấu hình/Admin qua FAQ, kho, ý định, học liệu hay lối tắt; học liệu dạy tay/file và file xuất góp ý chỉ trong phiên Admin (dữ liệu đã lưu giữ nguyên). API key chỉ thuộc đúng một nhà cung cấp (tùy chỉnh: đúng một endpoint), đổi nơi mà không nhập key mới thì key cũ bị bỏ. `recordFeedback` ghi đúng mảng góp ý, không chạm học liệu.
+- **Đọc màn hình hẹp lại:** bỏ đọc chữ toàn trang/dòng bệnh nhân; phân tích mặc định chỉ route đã sạch/module, đếm cấu trúc hay biểu tượng trạng thái chỉ khi người dùng xin rõ; Highlight ô bắt buộc trên form **mặc định tắt**, có công tắc trong Cài đặt. 5 file PNG biểu tượng là file thật; bản đồ menu lọc phần cấu hình khỏi giao diện xem (file gốc vẫn trong gói — chỉ che giao diện).
+- **Hàng chờ câu chưa trả lời** (`extension/unanswered.js`): chỉ câu `miss` thật vào hàng chờ trên chính máy; `blocked`/`ambiguous`/`answered`, câu mẫu, phiên Admin, cấu hình/hệ thống, bí mật và popup tự thấy không ghi. Câu được che dữ liệu nhạy cảm, khử trùng, tối đa 200 mục; câu nghi nhạy cảm không gửi đồng bộ được. Chưa cấu hình trung gian thì addon không gọi mạng; chỉ Admin cấu hình, xem trước đúng lô và xác nhận mới gửi. Kho riêng đi kèm là `his-ai-support-private` (Private; theo bản ghi cũ mới có README, chưa có câu hỏi); trung gian Cloudflare trong `relay/` **chưa triển khai, chưa có token/mã thật**.
+- **Che giao diện Admin không phải bảo mật thật:** Authenticator chỉ khóa giao diện trên máy này; tài liệu Admin vẫn dạng rõ trong source/gói, ai có file đều đọc được. Không đưa mật khẩu/token/CCCD/dữ liệu bệnh nhân thật vào gói.
+- **Nhịp phản hồi (15/12/2026):** gửi câu hỏi là hiện “Đang suy nghĩ…” với ba chấm động nhẹ (tắt animation khi `prefers-reduced-motion`); xử lý chạy ngay, câu trả lời cục bộ hiện sau khoảng 1,5 giây kể từ tin nhắn hỏi, việc lâu hơn (đọc lỗi màn hình, AI ngoài) giữ chỉ báo tới khi xong và không cộng thêm thời gian chờ. Một chỉ báo cho hàng lượt hỏi, tự gỡ khi trả lời, gửi liên tiếp không mất/đảo thứ tự; luồng che Admin đi cùng nhịp này, Authenticator vẫn khoảng 5 giây sau tin nhắn.
 
 ### Bản 1.4.2 (15/12/2026)
 
@@ -78,7 +121,7 @@
 
 ### Bản 1.7.0 (15/12/2026)
 
-- Nạp toàn bộ ngân hàng FAQ **946 mục** (`extension/chatbot-faq.js`, nguồn sạch `docs/NGAN-HANG-FAQ-CHATBOT.md`): 2.839 cách hỏi có dấu/không dấu/viết tắt khớp chính xác sau chuẩn hóa; 821 FAQ người dùng cuối trả lời theo HDSD kèm ranh giới không suy diễn và nguồn, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator, người thường bị từ chối lịch sự. Các bước dạng “1) …; 2) …” được trình bày gạch đầu dòng “- Bước 1: …”. Kiểm thử offline toàn bộ 2.839 cách hỏi + 22 ca BOT.
+- Nạp toàn bộ ngân hàng FAQ **946 mục** (`extension/chatbot-faq.js`, nguồn sạch `docs/NGAN-HANG-FAQ-CHATBOT.md`): 2.839 cách hỏi có dấu/không dấu/viết tắt trong dữ liệu (nhiều cách hỏi trùng nhau giữa các mục, xem số thật ở 1.8.0-test); 821 FAQ người dùng cuối trả lời theo HDSD kèm ranh giới không suy diễn và nguồn, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator, người thường bị từ chối lịch sự. Các bước dạng “1) …; 2) …” được trình bày gạch đầu dòng “- Bước 1: …”. Tuyên bố gốc của bản này là đã kiểm thử offline toàn bộ 2.839 cách hỏi + 22 ca BOT, nhưng kho không có test đi kèm và tuyên bố đó chưa được xác minh độc lập; số tới được thật đo lại ở mục 1.8.0-test trên.
 
 ### Bản 1.6.9 (15/12/2026)
 
@@ -191,8 +234,8 @@ Ngoài phạm vi người dùng cuối: quản trị tài khoản/phân quyền,
 Người dùng
   │
   ├─ Side Panel (extension/sidepanel.html)
-  │    ├─ chatbot-intents.js  249 ý định thường + 50 Admin và bước trả lời
-  │    ├─ chatbot-kb.js       525 mục dự phòng
+  │    ├─ chatbot-intents.js  271 ý định thường + 50 Admin và bước trả lời
+  │    ├─ chatbot-kb.js       1.015 mục dự phòng
   │    ├─ chatbot.js          phân loại, tìm kiếm, thẻ trả lời, AI tùy chọn
   │    ├─ update-config.js    địa chỉ version.json mặc định
   │    └─ update-check.js     kiểm tra/so sánh phiên bản
@@ -206,10 +249,10 @@ Người dùng
 Luồng dữ liệu chính:
 
 1. Người dùng nhập câu hỏi trong Side Panel.
-2. `chatbot.js` chuẩn hóa tiếng Việt, phân loại hướng dẫn/lỗi, ưu tiên ý định có cấu trúc; kho 525 mục chỉ dự phòng ngắn.
+2. `chatbot.js` chuẩn hóa tiếng Việt, phân loại hướng dẫn/lỗi, ưu tiên ý định có cấu trúc; kho 1.015 mục chỉ dự phòng ngắn.
 3. Nếu ý định có đường menu chắc chắn, thẻ trả lời hiện Highlight hoặc Tự mở và timeline.
 4. Side Panel gửi thông điệp tới `highlight.js` trong tab HIS; content script chỉ tìm/bấm phần tử menu theo quan hệ cha-con.
-5. Câu lỗi mới kích hoạt đọc popup/kiểm tra dữ liệu theo danh sách cho phép hẹp, xử lý cục bộ và đối chiếu kho.
+5. Popup lỗi/cảnh báo mặc định được tự đọc theo danh sách cho phép hẹp (có thể tắt trong Cấu hình); câu lỗi thủ công cũng đọc popup đang hiện. Cả hai xử lý cục bộ, không gửi popup lên AI.
 6. AI chỉ chạy khi người dùng bật, tự nhập khóa, xem trước đúng nội dung và xác nhận từng lần.
 7. Kiểm tra cập nhật chỉ GET `version.json` HTTPS, không gửi dữ liệu người dùng/bệnh nhân.
 
@@ -232,7 +275,9 @@ Luồng dữ liệu chính:
 | `update-config.js` | Địa chỉ `version.json` mặc định |
 | `update-check.js` | Kiểm tra tối đa 1 lần/24 giờ, kiểm tra ngay, so sánh phiên bản, banner tải ZIP |
 | `version.example.json` | Mẫu định dạng phát hành |
-| `icon.svg` | Biểu tượng trong giao diện; manifest không khai biểu tượng PNG nên Chrome dùng biểu tượng mặc định cho thanh công cụ |
+| `icon.svg`, `icon16/32/48/128.png`, `logo.png` | Biểu tượng; manifest khai PNG thật |
+| `chatbot-faq.js` | Ngân hàng FAQ 946 mục thô (925 lập chỉ mục, 857 khóa duy nhất, 68 trùng cả tiêu đề) |
+| `unanswered.js` | Hàng chờ câu chưa trả lời trên máy, che dữ liệu, xem trước/gửi chỉ Admin |
 | `README.md` | Ghi chú phiên bản và checklist cài bản kiểm tra |
 | `AI_DEVELOPMENT_GUIDE.md` | Hướng dẫn phát triển cũ; nếu trái với Blueprint này thì ưu tiên Blueprint và code hiện tại |
 
@@ -240,7 +285,9 @@ Luồng dữ liệu chính:
 
 ```text
 README.md                 Blueprint này
-version.json              Phiên bản phát hành và link ZIP
+version.json              Đánh dấu bản test chưa phát hành (không phải link tải)
+tests/                    Test dữ liệu giả: node tests/run-tests.js
+relay/                    Trung gian Cloudflare câu chưa trả lời (chưa triển khai, không secret)
 extension/                Source cài đặt; manifest.json nằm tại đây
 docs/
   BAN-DO-MENU-HIS.md
@@ -334,7 +381,7 @@ Các mục ở phần này là đề xuất. Không tự biến đề xuất, gi
 ## 10. Danh sách kiểm tra trước mỗi bản phát hành
 
 - [ ] Cú pháp JavaScript và JSON hợp lệ.
-- [ ] 249 ý định thường + 50 Admin, 525 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
+- [ ] 271 ý định thường + 50 Admin, 525 mục kho và hồi quy điều hướng/cập nhật đạt, hoặc ghi rõ thay đổi có chủ đích.
 - [ ] Quét khóa bí mật, dữ liệu bệnh nhân, email/số điện thoại và đường dẫn cá nhân.
 - [ ] `manifest.json`, giao diện, README và `version.json` cùng phiên bản.
 - [ ] ZIP tải về có `extension/manifest.json` đúng phiên bản.

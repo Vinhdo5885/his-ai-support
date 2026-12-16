@@ -1,8 +1,34 @@
-# His 4.0 Chatbox Support — v1.4.1 (bản kiểm tra)
+# His 4.0 Chatbox Support — v1.8.2-test (bản kiểm tra, chưa phát hành)
 
-Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, 249 ý định thường, 50 Admin, kho 525 mục, 1.077 mã MSG, bản đồ 101+87 chức năng, Highlight menu từng bước.
+Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, 271 ý định thường, 50 Admin, kho 1.015 mục, FAQ 946 mục thô (857 khóa duy nhất), 1.077 mã MSG, bản đồ 101+87 chức năng, Highlight menu từng bước.
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
+
+### Bản 1.8.2-test (15/12/2026) — gói cài thử API Mac, CHƯA phát hành
+
+Chủ dự án yêu cầu đóng gói để cài thử API. Bản này gồm các sửa sau gói 1.8.1: chào/cảm ơn/ok/tạm biệt đứng một mình; một cửa gửi chống Enter của bộ gõ tiếng Việt/phím lặp/trùng kích hoạt; không thẻ “chưa rõ” thừa; thanh điều hướng thành công tự tắt sau 2 giây; lựa chọn **API HIS trên Mac của tôi**. Khi lưu endpoint localhost, addon xin đúng mẫu quyền `http://127.0.0.1/*` đã khai trong manifest (không gắn cổng vào mẫu quyền; URL gọi vẫn `http://127.0.0.1:8787/v1/chat`). ZIP chỉ addon là `HIS-AI-1.8.2.zip`, thư mục `HIS-AI/`. Chưa đẩy GitHub; API trên Mac đã hiện health thật, nhưng bản addon này chưa được cài/thử Gemini/Groq thật khi đóng gói.
+
+### Bản 1.8.1-test (15/12/2026) — bản sửa sau lần thử Chrome/HIS thật đầu tiên, CHƯA phát hành
+
+Đợt sửa này lúc đầu giữ nguyên số 1.8.0-test nên không phân biệt được với bản cũ; nay nâng lên **1.8.1-test** (manifest `1.8.1` / `1.8.1-test`), chỉ đổi số phiên bản so với gói sửa đó, không đổi hành vi khác. Lịch sử 1.8.0-test giữ ở mục dưới.
+
+- **Tự kết nối trang HIS (15/12/2026, sau lần thử Chrome/HIS thật đầu tiên):** người dùng đã Load unpacked và thử một phần — panel nhận tab HIS, nút Highlight trong chatbox hiện, nhưng tam giác trên menu không hiện và bot không đọc được Trang chủ. Nay thêm quyền `scripting` (host HIS `https://*.vnpthis.vn/*` giữ nguyên): trước Highlight/đọc màn hình addon ping content script, không phản hồi thì tiêm lại `highlight.js` vào đúng tab HIS một lần (từng phần tự đánh dấu, không chạy trùng) rồi gửi lại; tiêm vẫn lỗi thì báo rõ bằng chữ lớn, **không tự reload tab**. Đầu panel phân biệt “Đã kết nối trang HIS” / “Có tab HIS nhưng chưa kết nối” / chưa có tab; content script vắng vẫn nhận diện màn hình bằng route sạch từ `tab.url` (bỏ query/hash/định danh), kể cả Trang chủ. Bỏ chữ cứng “đang ở màn hình Tiếp nhận” trong bot22 (rà toàn bộ bot22, chỉ còn câu điều kiện “Nếu…”); câu một từ mơ hồ như “nhận” hỏi lại kèm lựa chọn có Highlight, không xuống thẻ kho chung; `hasSubmenu()` nhận thêm ▼/▾ và icon chữ Material phổ biến. Selector trên HIS thật **chưa được chứng minh** sau sửa — cần người dùng cài lại và thử.
+- **Logo mới (15/12/2026):** robot y tế trên chữ H, nền xanh dương, từ ảnh chủ dự án gửi; cắt vuông quanh họa tiết, bỏ vùng trống thừa và dấu sao nhỏ góc dưới phải; `logo.png` 512×512, icon 16/32/48/128 đúng kích thước, manifest trỏ đủ.
+- **ZIP cài đặt chỉ chứa addon:** `his-4.0-chatbox-support-v1.8.1-test-addon.zip` chỉ có file chạy của addon (gồm bản đồ menu trong addon), `manifest.json` ở gốc thư mục giải nén để Load unpacked ngay; không kèm `docs/`, `relay/`, `tests/` hay README dự án. Source đầy đủ vẫn ở thư mục dự án.
+- **Test trong gói:** `tests/run-tests.js` (chạy `node tests/run-tests.js`), dữ liệu giả/stub, fetch toàn cục bị chặn — đợt này **74 đạt, 0 fail** (thêm ping fail → tiêm → gửi lại, tiêm fail báo rõ, trạng thái ba mức, route Trang chủ dự phòng, bot22 không chữ cứng, câu ngắn). Test stub không chứng minh Highlight chạy trên DOM HIS thật, selector menu/popup/form thật, hay Chrome thật.
+
+- **API HIS trên Mac, bản thử localhost (15/12/2026 tối):** chủ dự án chọn Mac gọi Gemini chính, Groq dự phòng. Kho trong addon trả trước; lựa chọn `API HIS trên Mac của tôi` chỉ mở xem trước cho `miss` thật của người dùng thường, không câu mẫu/error/Admin/blocked/restricted/hệ thống/lâm sàng/nhạy cảm, xác nhận từng lần và payload chỉ `version + question` (không route/popup/ô/menu/hồ sơ). `mac-api/server.js` dùng Node stdlib, bắt buộc loopback, khóa truy cập riêng, giới hạn body/câu/tốc độ/đồng thời/timeout, kiểm tra lại chủ đề và dữ liệu nhạy cảm, không log câu/đáp án/khóa/IP; Gemini lỗi/429/timeout/rỗng mới sang Groq, cả hai lỗi thì addon giữ hàng chờ. Đáp án AI luôn `menuPath=null` trong bản thử vì chưa có ánh xạ menu đã xác minh. Test mock `tests/test-mac-api.js` **25 đạt**, hồi quy `tests/run-tests.js` **85 đạt**. Chưa có khóa thật, chưa gọi Gemini/Groq thật, chưa HTTPS/tunnel/máy nhân viên, Mac phải bật và cửa sổ API phải mở; chưa đóng ZIP addon hay đẩy GitHub trong đợt này.
+
+### Bản 1.8.0-test (15/12/2026) — sửa Highlight + hàng chờ câu chưa trả lời, CHƯA phát hành
+
+Nền là bản 1.7.0 trên GitHub (commit `605cfe34994ae7e875808ae035e565e75cbec293`); hàng chờ câu chưa trả lời và `relay/` ghép tay từ bản 1.4.2 local (bản 1.4.2 đó chưa từng lên GitHub). Bản này **chưa đẩy GitHub, chưa triển khai Cloudflare**; người dùng đã Load unpacked và thử một phần trên Chrome/HIS thật ngày 15/12/2026 (xem bản sửa 1.8.1-test ở trên), còn kiểm thử tự động dưới đây là dữ liệu giả/stub.
+
+- **Highlight không còn bị nuốt:** FAQ và học liệu (chỉ Admin) thừa hưởng đường menu đã xác minh của ý định khớp; lối tắt khám bệnh có menu/route Khám bệnh; kho dự phòng chỉ gắn menu khi câu hỏi khớp đủ tên chức năng (mơ hồ thì không nút, không đoán); chức năng dùng chung chỉ có nút khi câu có ngữ cảnh khám/điều trị ngoại trú; đang ở đúng màn hình vẫn giữ nút Highlight/Tự mở; Highlight và Tự mở tìm tab HIS giống nhau, không gửi sang tab không phải HIS.
+- **FAQ, số thật đo lại bằng test:** 946 mục thô; 925 lập chỉ mục (bỏ FAQ-001..021); **857 tới được bằng khóa duy nhất** (cách hỏi hoặc tiêu đề đầy đủ); **68 còn trùng cả tiêu đề** nên chưa tới được riêng lẻ. Cách hỏi tranh chấp nhiều phân hệ thì hỏi chọn đúng phân hệ, không chọn bừa. **Không tuyên bố 2.839 cách hỏi hay 22 ca BOT đạt**: đó là tuyên bố của bản 1.7.0, kho không có test chứng minh và đợt này không chạy lại toàn bộ.
+- **Cổng audience trước mọi kho:** người thường không nhận nội dung cấu hình/Admin qua FAQ, kho, ý định, học liệu hay lối tắt; học liệu dạy tay/file và file xuất góp ý chỉ trong phiên Admin (dữ liệu đã lưu giữ nguyên). API key chỉ thuộc đúng một nhà cung cấp (tùy chỉnh: đúng một endpoint), đổi nơi mà không nhập key mới thì key cũ bị bỏ. `recordFeedback` ghi đúng mảng góp ý, không chạm học liệu.
+- **Đọc màn hình hẹp lại:** bỏ đọc chữ toàn trang/dòng bệnh nhân; phân tích mặc định chỉ route đã sạch/module, đếm cấu trúc hay biểu tượng trạng thái chỉ khi người dùng xin rõ; Highlight ô bắt buộc trên form **mặc định tắt**, có công tắc trong Cài đặt. 5 file PNG biểu tượng là file thật; bản đồ menu lọc phần cấu hình khỏi giao diện xem (file gốc vẫn trong gói — chỉ che giao diện).
+- **Hàng chờ câu chưa trả lời** (`extension/unanswered.js`): chỉ câu `miss` thật vào hàng chờ trên chính máy; `blocked`/`ambiguous`/`answered`, câu mẫu, phiên Admin, cấu hình/hệ thống, bí mật và popup tự thấy không ghi. Câu được che dữ liệu nhạy cảm, khử trùng, tối đa 200 mục; câu nghi nhạy cảm không gửi đồng bộ được. Chưa cấu hình trung gian thì addon không gọi mạng; chỉ Admin cấu hình, xem trước đúng lô và xác nhận mới gửi. Kho riêng đi kèm là `his-ai-support-private` (Private; theo bản ghi cũ mới có README, chưa có câu hỏi); trung gian Cloudflare trong `relay/` **chưa triển khai, chưa có token/mã thật**.
+- **Che giao diện Admin không phải bảo mật thật:** Authenticator chỉ khóa giao diện trên máy này; tài liệu Admin vẫn dạng rõ trong source/gói, ai có file đều đọc được. Không đưa mật khẩu/token/CCCD/dữ liệu bệnh nhân thật vào gói.
 
 ### Bản 1.4.2 (15/12/2026)
 
@@ -84,7 +110,7 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 ### Bản 1.7.0 (15/12/2026)
 
-- Nạp toàn bộ ngân hàng FAQ **946 mục** (`extension/chatbot-faq.js`, nguồn sạch `docs/NGAN-HANG-FAQ-CHATBOT.md`): 2.839 cách hỏi có dấu/không dấu/viết tắt khớp chính xác sau chuẩn hóa; 821 FAQ người dùng cuối trả lời theo HDSD kèm ranh giới không suy diễn và nguồn, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator, người thường bị từ chối lịch sự. Các bước dạng “1) …; 2) …” được trình bày gạch đầu dòng “- Bước 1: …”. Kiểm thử offline toàn bộ 2.839 cách hỏi + 22 ca BOT.
+- Nạp toàn bộ ngân hàng FAQ **946 mục** (`extension/chatbot-faq.js`, nguồn sạch `docs/NGAN-HANG-FAQ-CHATBOT.md`): 2.839 cách hỏi có dấu/không dấu/viết tắt trong dữ liệu (nhiều cách hỏi trùng nhau giữa các mục, xem số thật ở 1.8.0-test); 821 FAQ người dùng cuối trả lời theo HDSD kèm ranh giới không suy diễn và nguồn, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator, người thường bị từ chối lịch sự. Các bước dạng “1) …; 2) …” được trình bày gạch đầu dòng “- Bước 1: …”. Tuyên bố gốc của bản này là đã kiểm thử offline toàn bộ 2.839 cách hỏi + 22 ca BOT, nhưng kho không có test đi kèm và tuyên bố đó chưa được xác minh độc lập; số tới được thật đo lại ở mục 1.8.0-test trên.
 
 ### Bản 1.6.9 (15/12/2026)
 
@@ -191,7 +217,7 @@ Câu hỏi mẫu để kiểm tra: “hướng dẫn cách nhập tiếp nhận�
 ## Thay đổi an toàn giữ từ v1.2.0
 
 - **Biểu tượng chú ý khi Highlight:** tam giác vàng bo góc, viền đen dày, dấu **!** đen ở giữa (SVG tự vẽ, nền trong suốt) ở góc ô đang sáng. Biểu tượng không chặn chuột, bám theo khi cuộn/đổi kích thước, tự tránh mép màn hình, biến mất khi sang bước/dừng, và không nhấp nháy nếu máy bật giảm chuyển động.
-- **Popup mặc định TẮT.** Chỉ khi bạn bật trong Cấu hình, addon mới theo dõi popup và xử lý cục bộ trên máy. Popup không bao giờ tự gửi AI.
+- **Popup lỗi/cảnh báo mặc định BẬT (1.8.3-test).** Addon tự đọc popup/alert/toast/validation theo allowlist hẹp, che định danh rõ ràng và xử lý cục bộ trên máy; có thể tắt trong Cấu hình, lựa chọn tắt đã lưu được tôn trọng. Popup không bao giờ tự gửi AI/API Mac hay lưu storage.
 - **AI mặc định tắt, xác nhận từng lần.** Mọi lần hỏi AI đều hiện hộp xem trước đúng nội dung sẽ gửi và nhà cung cấp; bạn sửa/xóa trực tiếp, tick xác nhận rồi mới gửi. Bấm Hủy thì không gửi gì. Không kèm tên đăng nhập, đường dẫn trang hay ngữ cảnh màn hình ngoài nội dung bạn thấy.
 - Bộ lọc tự ẩn dấu hiệu nhạy cảm (email, dãy số dài, mã dài, ngày tháng, giá trị sau nhãn như Họ tên/CCCD/Chẩn đoán, token/mật khẩu). **Bộ lọc không bảo đảm bắt hết** — bước đọc lại ở hộp xem trước là bắt buộc.
 - Gemini API key gửi bằng header, không nằm trong địa chỉ URL. Endpoint tùy chỉnh phải là HTTPS và phải được bạn cấp quyền mới lưu. API key không hiện lại trong ô cấu hình; chọn “Tắt AI” rồi lưu để xóa key.
@@ -218,7 +244,7 @@ Câu hỏi mẫu để kiểm tra: “hướng dẫn cách nhập tiếp nhận�
 - [ ] Cuộn trang: biểu tượng bám theo ô; bấm mục thì sang bước tiếp; bấm “Dừng chỉ đường” thì biểu tượng biến mất.
 - [ ] Menu sát mép phải/trên màn hình: biểu tượng không bị cắt mất.
 - [ ] Đổi Cách chỉ đường sang Tự mở rồi đóng/mở lại panel: lựa chọn vẫn được nhớ.
-- [ ] Popup: mặc định tắt; bật lên mới đọc popup và chỉ hướng dẫn cục bộ.
+- [ ] Popup: mặc định bật; lỗi/cảnh báo tự hiện một lần và chỉ hướng dẫn cục bộ, tắt trong Cấu hình thì không tự đọc.
 - [ ] Nếu thử AI bằng câu hỏi giả, không có dữ liệu bệnh nhân: hộp xem trước hiện đúng nội dung; bấm Hủy thì không gửi.
 - [ ] Hỏi “hướng dẫn cách nhập tiếp nhận”: đúng 5 bước ngắn, có nút điều hướng.
 - [ ] Highlight tiếp nhận: 1/3 Ngoại trú, 2/3 Tiếp nhận khám bệnh ▸ (cha), đưa chuột vào cha thì 3/3 sáng đúng Tiếp nhận khám bệnh trong menu con bên phải.

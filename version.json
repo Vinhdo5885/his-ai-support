@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.5",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
-  "notes": "Nạp toàn bộ ngân hàng FAQ 946 mục (2.839 cách hỏi có dấu/không dấu/viết tắt): 821 FAQ người dùng cuối trả lời theo HDSD, 125 FAQ cấu hình/danh mục/quản trị chỉ mở trong Admin Authenticator; kịch bản BOT-01..22 đạt sau sửa.",
-  "publishedAt": "2026-12-15T16:55:00+07:00"
+  "notes": "Ban test 1.8.5-test: logo HIS CHAT moi + script khoi phuc PNG sau khi clone (node scripts/tao-logo-png.js), hanh vi nhu 1.8.4. Chua nghiem thu HIS that, khong phai production.",
+  "publishedAt": "2026-12-16T12:16:00+07:00"
 }

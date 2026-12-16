@@ -1,6 +1,6 @@
 # BẢN ĐỒ MENU HIS VNPT — file duy nhất cho addon His AI Support
 
-Cập nhật: 2026-12-14. File này đi kèm source addon v1.3.6-test và mở/tải được từ Cài đặt của addon.
+Cập nhật: 2026-12-15 (thêm Phần K — bổ sung khảo sát 15/12, chỉ phần chắc chắn; phần 14/12 giữ nguyên khi mâu thuẫn). File này đi kèm source addon và mở/tải được từ Cài đặt của addon.
 
 ## Mục đích
 File này dùng khi xây dựng **hướng dẫn từng bước** cho người dùng và để agent khác viết lại addon mà không phải xem lại từng menu: mỗi chức năng ghi đường menu cha-con (kể cả trùng tên), route sạch, tab, khu vực, nhãn ô nhập/loại ô/dấu bắt buộc *, bộ lọc, cột bảng, phím tắt và **đủ nút chức năng nhìn thấy kể cả nút mờ/khóa**. Hướng dẫn từng bước phải lấy đúng tên menu, tên tab, tên ô và tên nút trong file này; không đoán từ tài liệu nghiệp vụ.
@@ -598,15 +598,58 @@ Cả 9 mục đã bấm mở thật nhưng màn hình **trắng/xám**, không c
 
 Các mục dưới đây **chưa đủ bằng chứng để viết hướng dẫn từng bước chi tiết**; addon chỉ được điều hướng tới menu/màn hình đã ghi và nói rõ giới hạn, không đoán tên ô, tên nút hay điều kiện mở khóa.
 
-1. **Form khám bệnh chi tiết — CHƯA THẤY**: lý do khám, khám, chẩn đoán, chỉ định, kê đơn, kết luận. Danh sách khám bệnh đã cập nhật nhãn mới 2026-12-14 ở mục 4.1; trạng thái/chú thích giữa ảnh cũ (5 trạng thái/8 chú thích) và lượt mới chưa thống nhất, ⋮ chưa mở nhãn con. Người dùng đề nghị mở hồ sơ thật nhưng đã từ chối/dừng, không ghi dữ liệu; cần hồ sơ giả.
+1. **Form khám bệnh chi tiết — CHƯA THẤY**: lý do khám, khám, chẩn đoán, chỉ định, kê đơn, kết luận. Danh sách khám bệnh đã cập nhật nhãn mới 2026-12-14 ở mục 4.1; trạng thái/chú thích giữa ảnh cũ (5 trạng thái/8 chú thích) và lượt mới chưa thống nhất, ⋮ chưa mở nhãn con. [15/12: ⋮ Danh sách khám bệnh đã xác nhận là hộp chọn cột, xem Phần K; form khám chi tiết vẫn CHƯA THẤY, vẫn cần hồ sơ TEST/giả.] Người dùng đề nghị mở hồ sơ thật nhưng đã từ chối/dừng, không ghi dữ liệu; cần hồ sơ giả.
 2. **Form cần hồ sơ/phiếu giả hoặc form trống**: Tiếp nhận sau Tìm BN/Chọn PK và hồ sơ đã lưu, Danh sách phiếu đã chỉ định/Thêm phiếu; sửa thông tin hành chính; Import sau chọn file mẫu giả và lỗi từng dòng; KSK theo đoàn (Thêm mới DM gói dịch vụ/Hội đồng điều trị, Đăng ký dịch vụ, Tiếp nhận khám, Thanh toán với hợp đồng giả); hẹn khám (Thêm lịch hẹn/Thêm khung giờ đang nhập); form gửi tin Truyền thông bệnh nhân; form thu/duyệt/công nợ và sửa XML Viện phí; form kết quả/lấy mẫu/duyệt mổ Cận lâm sàng; form chi tiết điều trị/phiếu/suất ăn/giường Nội trú và mở điều trị ngoại trú; form sau chọn phiếu/dòng/file Dược.
 3. **Form Thêm/Sửa/chọn dòng và hộp thoại con**: Viện phí B1/B10/B23 cùng Thêm mới/Import liên quan; Thêm mới Quản lý thầu thuốc, vật tư; Danh mục (kể cả hộp thoại con Danh mục quản lý gói dịch vụ); Quản trị hệ thống. Khảo sát chỉ-đọc không bấm Thêm/Sửa nên trường ở trạng thái đang nhập chưa được xác minh.
 4. **Báo cáo**: form tham số và nút chạy/in/xuất của từng báo cáo trong 73 báo cáo ở `/new/his/bao-cao/bc` và 164 báo cáo V2 ở `/new/his/bao-cao/xem-bao-cao` — CHƯA KHẢO SÁT vì không chọn dòng/chạy báo cáo.
-5. **Trang placeholder**: Tra cứu `/new/his/bao-cao/tra-cuu` chỉ hiện “tra-cuu works!”; Ký số `/new/his/bao-cao/ky-so` chỉ hiện “ky-so works!”. Không suy đoán chức năng.
-6. **Trang trắng/xám**: cả 9 mục Hồ Sơ Bệnh Án ở Phần I; Quản lý hồ sơ cá nhân `/new/his/danhmuc/qlhscn/quan-ly-ho-so-ca-nhan` trang trắng lúc khảo sát.
+5. **Trang placeholder**: Tra cứu `/new/his/bao-cao/tra-cuu` chỉ hiện “tra-cuu works!”; Ký số `/new/his/bao-cao/ky-so` chỉ hiện “ky-so works!”. Không suy đoán chức năng. [15/12: Tra cứu vẫn placeholder; Ký số nay có lưới cột, xem Phần K — ghi đè trạng thái placeholder của riêng Ký số, vẫn không suy đoán cách ký.]
+6. **Trang trắng/xám**: cả 9 mục Hồ Sơ Bệnh Án ở Phần I; Quản lý hồ sơ cá nhân `/new/his/danhmuc/qlhscn/quan-ly-ho-so-ca-nhan` trang trắng lúc khảo sát. [15/12: Quản lý hồ sơ cá nhân vẫn trắng; hai màn hình EMR mẫu (EMR - Bàn giao, Theo dõi hồ sơ bệnh án) nay có cấu trúc theo lượt kiểm chứng lại, xem Phần K; 7 mục Hồ Sơ Bệnh Án còn lại CHƯA CHỐT, vẫn theo Phần I.]
 7. **Nút mờ chưa rõ điều kiện mở**: nút nghiệp vụ Viện phí khi chưa chọn hồ sơ/dòng (gồm Phát hành, Duyệt/Hủy duyệt, Gửi cổng BHXH, Thu tiền và các nút ở B4–B9, B12–B15, B17–B22 theo B24), nút Dược/Nội trú/Cận lâm sàng sau chọn phiếu/dòng, Sửa/Lưu/Hủy/Xóa ở Danh mục và Quản trị khi chưa chọn, công cụ soạn thảo Nội dung thông báo. Chỉ ghi trạng thái lúc khảo sát, không suy diễn điều kiện.
-8. **Menu ⋮ và nút thả xuống chưa mở xem nhãn con**: ⋮ Danh sách khám bệnh và các lưới Viện phí, Cận lâm sàng, Nội trú, Dược, Danh mục, Quản trị; Xuất XML ▾ (Viện phí B7); In phiếu ▾/Ký số ▾ (Dược); nút biểu tượng không nhãn/tooltip. Lượt sau chỉ mở xem nhãn, không thực thi.
-9. **Cột cuộn ngang/bị che chưa liệt kê hết**: Viện phí B2/B3/B4/B6/B11 và cột chi tiết XML2–XML15; Cận lâm sàng; Nội trú + Điều trị ngoại trú; Dược (đặc biệt Import danh mục); Danh mục; Quản trị hệ thống. Subtab phụ Cận lâm sàng cũng chưa khảo sát đủ.
-10. **Danh mục chung (22) và Danh mục dược (20)**: chỉ ghi tên menu theo yêu cầu người dùng; chi tiết form/route/cột/nút bị bỏ qua có chủ đích, không phải đã khảo sát.
-11. **Quản trị hệ thống chưa rõ**: thông báo lỗi chung lúc mở Quản lý nhóm người dùng; nhãn cụ thể của nút chức năng tài khoản; Quản lý báo cáo mở nội dung DANH SÁCH THÔNG BÁO không khớp tên, Quản lý thông báo bấm 2 lần cùng route/nội dung và không thấy route riêng.
+8. **Menu ⋮ và nút thả xuống chưa mở xem nhãn con**: ⋮ Danh sách khám bệnh và các lưới Viện phí, Cận lâm sàng, Nội trú, Dược, Danh mục, Quản trị; Xuất XML ▾ (Viện phí B7); In phiếu ▾/Ký số ▾ (Dược); nút biểu tượng không nhãn/tooltip. Lượt sau chỉ mở xem nhãn, không thực thi. [15/12: chỉ ⋮ Danh sách khám bệnh chắc chắn là chọn cột; nhãn con Xuất XML ▾ và dropdown khác của lượt đầu chưa kiểm chứng lại nên CHƯA CHỐT; nút thả xuống đang mờ (In bảng kê, In phiếu/Ký số ở Dược) không mở xem nhãn con được, cần hồ sơ/phiếu TEST.]
+9. **Cột cuộn ngang/bị che chưa liệt kê hết**: Viện phí B2/B3/B4/B6/B11 và cột chi tiết XML2–XML15; Cận lâm sàng; Nội trú + Điều trị ngoại trú; Dược (đặc biệt Import danh mục); Danh mục; Quản trị hệ thống. Subtab phụ Cận lâm sàng cũng chưa khảo sát đủ. [15/12: tab XML1–XML15 có thật và 5 cột đầu XML1/XML3 đã kiểm chứng, xem Phần K; danh sách cột XML đầy đủ, cột Import và cột cuộn ngang còn lại CHƯA CHỐT.]
+10. **Danh mục chung (22) và Danh mục dược (20)**: chỉ ghi tên menu theo yêu cầu người dùng; chi tiết form/route/cột/nút bị bỏ qua có chủ đích, không phải đã khảo sát. [15/12: Danh mục cấp 2 18 mục khớp Phần G; số tên Danh mục dược 20/21 và dạng tên DM còn CHƯA CHỐT, giữ G4.]
+11. **Quản trị hệ thống chưa rõ**: thông báo lỗi chung lúc mở Quản lý nhóm người dùng; nhãn cụ thể của nút chức năng tài khoản; Quản lý báo cáo mở nội dung DANH SÁCH THÔNG BÁO không khớp tên, Quản lý thông báo bấm 2 lần cùng route/nội dung và không thấy route riêng. [15/12: chi tiết Quản trị hai lượt đọc khác Phần H ở một số mục nên CHƯA CHỐT, giữ Phần H.]
 12. **Validation và hành vi nhập chưa kiểm chứng ở mọi phân hệ**: định dạng CCCD/điện thoại/thẻ BHYT, ngày hết hạn, trùng lịch, giới hạn số lượng, dropdown và trường phụ thuộc, trường tự điền/khóa sau lưu, thông báo lỗi cụ thể và trình tự nút bấm thực tế. Khảo sát chỉ-đọc không nhập thử, không tìm kiếm, không chọn hồ sơ thật và không bấm nút nghiệp vụ.
+
+---
+
+# PHẦN K. BỔ SUNG KHẢO SÁT 2026-12-15 — chỉ phần chắc chắn
+
+Nguồn: hai lượt khảo sát chỉ-đọc trên tab HIS người dùng chia sẻ ngày 2026-12-15 (khảo sát bổ sung rồi kiểm chứng lại các điểm mâu thuẫn). Chỉ cấu trúc menu/giao diện: không bấm dòng hồ sơ/phiếu, không nhập/tìm kiếm, không nút nghiệp vụ, không giá trị bệnh nhân/hồ sơ/phiếu/nhân viên/tài khoản/cơ sở-khoa-phòng/số lượng/dòng bảng. **Báo cáo lượt đầu sai nhiều bộ nhãn và đã bị lượt kiểm chứng lại bác bỏ ở nhiều phân hệ; các bộ nhãn bị bác bỏ KHÔNG được đưa vào bản đồ.** Phần này không xóa/ghi đè phần 14/12 khi mâu thuẫn: **bản đồ 14/12 vẫn là căn cứ chính** ở mọi điểm ghi CHƯA CHỐT.
+
+## K1. Điểm hai lượt khớp nhau và không mâu thuẫn bản đồ
+
+- **Hành vi menu hover:** hover mục cấp 1 tự mở cấp 2 (không cần click); mục cấp 2 có ▸ thì hover mở cấp 3, vùng phải màn hình mở sang trái; chỉ click mục lá mới điều hướng. Menu hover có thể vẫn phủ màn hình sau điều hướng, rê chuột xuống mới đóng; Esc đóng dropdown/⋮ nhưng không luôn đóng menu hover. Addon Highlight/Tự mở phải tính hành vi hover này, không giả định click cấp 1.
+- **Tiếp nhận 3 cấp đúng như Phần A:** Ngoại trú → Tiếp nhận khám bệnh ▸ (cấp 2 có mũi tên, hover mở cấp 3) → cấp 3: Tiếp nhận khám bệnh; Import Bệnh nhân hợp đồng. Ngoại trú cấp 2 còn lại khớp Phần A: Khám bệnh; Quản lý thông tin hành chính bệnh nhân; Khám sức khỏe theo đoàn; Quản lý hẹn khám ▸; Thống kê người giới thiệu; Truyền thông bệnh nhân.
+- **⋮ Danh sách khám bệnh là hộp chọn cột** (chắc chắn, hai lượt khớp): có “Tìm kiếm cột”, “Tất cả”, từng cột có checkbox + ghim + tay nắm kéo; không phải menu nghiệp vụ. ⋮ ở các lưới khác chưa chốt riêng từng màn hình, không suy rộng thành sự thật cho mọi lưới.
+- **Tab XML1–XML15 có thật** ở Sửa thông tin file XML (`/new/his/vien-phi/sua-thong-tin-xml`, B11).
+- **Tra cứu** (`/new/his/bao-cao/tra-cuu`) vẫn placeholder; **Quản lý hồ sơ cá nhân** (`/new/his/danhmuc/qlhscn/quan-ly-ho-so-ca-nhan`) vẫn trắng/trống.
+- **Cảnh báo khoa phòng:** mở Khám bệnh (và màn hình điều trị) có thể tự hiện hộp XÁC NHẬN chưa thiết lập khoa phòng làm việc, nút Đóng/Đồng ý; khảo sát chỉ bấm Đóng. Khớp quan sát Phần A mục 4.1.
+- **Nút thả xuống đang mờ không mở xem nhãn con được:** In bảng kê (Duyệt bảo hiểm), In phiếu/Ký số (Dược) lúc chưa chọn hồ sơ/phiếu. Nhãn con của chúng vẫn chưa thấy; cần hồ sơ/phiếu TEST, không đoán điều kiện mở khóa.
+
+## K2. Điểm lượt kiểm chứng lại cụ thể, không mâu thuẫn trực tiếp
+
+- **Ký số** (`/new/his/bao-cao/ky-so`) nay có lưới, không còn placeholder như F3 ngày 14/12. Cột hiện: LOẠI BC; KÝ TẬP TRUNG; NGÀY BC; NGÀY KÝ; KÝ LẠI; TRẠNG THÁI KÝ; MÃ NGƯỜI KÝ; KÝ DUYỆT; NGÀY DUYỆT; MÃ NGƯỜI DUYỆT. Hàng lọc có ô “Tìm” dưới từng cột; thân lưới rỗng hiện “[object Object]” và “Không có dữ liệu” (nguyên văn). Chưa khảo sát thao tác ký; không viết bước ký từ mục này.
+- **EMR - Bàn giao** (`/new/his/emr/hsba`) nay có cấu trúc (14/12 trắng): tab BÀN GIAO HSBA | CHI TIẾT BÀN GIAO; nút Tổng hợp; Từ chối; Làm mới; lọc Trạng thái/Loại bệnh án/Ngày ra viện/Mã bệnh án; cột: Mã bệnh án; Họ và Tên; Ngày sinh; Loại BA ra viện; Phiếu yêu cầu; Địa chỉ; Khoa; Ngày ra viện; Ngày bàn giao; Người bàn giao; Trạng thái; Số tờ; Ghi chú; Thao tác. Chỉ nhãn cấu trúc, không dòng/giá trị; form sau chọn dòng chưa khảo sát.
+- **Theo dõi hồ sơ bệnh án** (`/new/his/emr/quanly-hsba`) nay có cấu trúc (14/12 trắng): lọc Trạng thái/Mã bệnh án/Họ tên/Ngày ra viện/Khoa; nút Xuất Excel; ⋮; cột: STT; Mã bệnh án; Họ và Tên; Ngày sinh; Giới tính; Địa chỉ; Khoa; Phòng; Ngày vào viện; Ngày ra viện; Loại bệnh án; Trạng thái HSBA; Ngày bàn giao; Người bàn giao; Ngày duyệt nhận; Người duyệt nhận; Ngày duyệt lãnh đạo; Người duyệt lãnh đạo; Ngày ký lưu trữ; Người ký; Vị trí lưu trữ; Ghi chú; Mã bệnh nhân; Số thẻ BHYT; Chẩn đoán ra viện; Thao tác. Chỉ nhãn cấu trúc.
+- **XML 5 cột đầu đã kiểm chứng** ở Sửa thông tin file XML: XML1 — MA_LK; STT; MA_BN; HO_TEN; SO_CCCD. XML3 — MA_LK; STT; MA_DICH_VU; MA_PTTT_QT; MA_VAT_TU (MA_PTTT_QT ở vị trí 4). Phần cột còn lại chưa chốt (K3); lọc/nút lượt 15/12 đọc khác B11 nên không ghi đè B11.
+- **Danh mục cấp 2 đủ 18 mục, khớp Phần G** (Cấu hình hệ thống ▸ … Danh mục công khám theo user).
+- **Điều trị ngoại trú cấp 2 có Mở điều trị ngoại trú**, khớp Phần D (Điều trị ngoại trú; Mở điều trị ngoại trú).
+
+## K3. CHƯA CHỐT — hai lượt đọc khác nhau, không dùng để viết hướng dẫn
+
+Các mục dưới đây hai lượt 15/12 đọc khác nhau hoặc khác bản đồ đã mở thật 14/12, hoặc chỉ chép từ danh sách phần tử chưa cuộn/chụp xác nhận. **Không ghi bộ nhãn nào trong số đó như sự thật; bản đồ 14/12 vẫn là căn cứ chính** cho tới khi mở lại từng màn hình và đối chiếu nguyên văn:
+
+1. **Đuôi Viện phí và bảo hiểm** sau Chuyển đối tượng (và việc lượt kiểm chứng không nêu B10 Quản lý hồ sơ chứng từ bảo hiểm xã hội): lượt kiểm chứng lại vẫn khác B13–B23 đã mở thật 14/12. Giữ Phần B.
+2. **Cấp 3 Quản lý thuốc, vật tư (Nội trú):** tên lượt kiểm chứng khác D2–D6. Giữ Phần D. Cấp 2 Nội trú và Quản lý suất ăn/hành chính khớp Phần D, không cần ghi lại.
+3. **Dược cấp 2:** lượt kiểm chứng khớp Phần E ở Tra cứu/Nhập kho/Xuất kho/Import dữ liệu nhưng các nhóm còn lại đọc khác cây Phần E đã mở 57/57 lá. Giữ Phần E.
+4. **Chi tiết Quản trị hệ thống:** cấp 2 và cấp 3 Quản lý lịch lượt kiểm chứng khác Phần H; chi tiết cột/nút Quản lý người dùng, Quản lý nhóm người dùng, Quản lý báo cáo/thông báo của lượt đầu chưa kiểm chứng lại. Giữ Phần H.
+5. **Danh mục dược:** số tên 20 hay 21 và dạng tên “DM …”/tên đầy đủ đọc khác G4; ba tên cuối chưa cuộn tới rõ. Giữ G4 (20 tên, chỉ tên). Danh mục chung vẫn chỉ tên theo yêu cầu người dùng.
+6. **Danh sách cột XML đầy đủ** (ngoài 5 cột đầu XML1/XML3 ở K2) và **84 cột Import danh mục thuốc vât tư**: chép từ danh sách phần tử, chưa cuộn ngang/chụp đối chiếu từng tên. Không ghi cứng.
+7. **Cột/nút/subtab/dropdown còn lại của lượt đầu** chưa kiểm chứng lại: nhãn con Xuất XML ▾/Báo cáo ▾/Xuất XML XLSX ▾/Lịch sử điều trị ▾, cột Duyệt bảo hiểm/Xuất file bảo hiểm, subtab và cột Cận lâm sàng, cột ẩn Nội trú/Điều trị ngoại trú, cột Dược ngoài phần đã có ở Phần E, và 7 mục Hồ Sơ Bệnh Án ngoài hai màn hình mẫu ở K2. Không dùng để viết hướng dẫn.
+
+## K4. Trạng thái Phần J sau 15/12
+
+- Đã rõ một phần: J1 (⋮ Khám bệnh là chọn cột), J5 (Ký số có lưới; Tra cứu vẫn placeholder), J6 (hai màn hình EMR mẫu có cấu trúc; Quản lý hồ sơ cá nhân vẫn trắng), J8 (chỉ ⋮ Khám bệnh chắc chắn), J9 (tab XML + 5 cột đầu XML1/XML3).
+- Vẫn cần hồ sơ/phiếu TEST hoặc form trống: form khám chi tiết và mọi form sau chọn hồ sơ/phiếu/dòng (J1, J2), form Thêm/Sửa (J3), nhãn con nút mờ In bảng kê/In phiếu/Ký số và điều kiện mở khóa nút mờ (J7, J8), validation nhập thử (J12).
+- Vẫn chưa khảo sát/chưa chốt: tham số từng báo cáo 73 + 164 (J4), cột cuộn ngang và cột XML đầy đủ (J9), số tên Danh mục dược (J10), chi tiết Quản trị (J11).
