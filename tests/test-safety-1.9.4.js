@@ -343,7 +343,13 @@ function menuDom({ leafHref = ROUTE, leaves = 1, hoverOpens = true } = {}) {
 
   /* ---- TOTP vector RFC 6238 (giả, P1-009) ---- */
   {
-    const ctx = { console, TextEncoder, crypto: crypto.webcrypto, setTimeout, clearTimeout };
+    // ArrayBuffer/Uint8Array/DataView phải cùng realm với crypto.webcrypto
+    // của Node ngoài: vm.createContext tự tạo intrinsics riêng, và
+    // SubtleCrypto của Node 22 từ chối ArrayBuffer cross-realm trong
+    // hotp() (CI run 49836303582 đỏ Suite 5; Node 24 local lại chấp nhận).
+    // Trong Chrome thật code và crypto cùng một realm nên không có lỗi này.
+    const ctx = { console, TextEncoder, ArrayBuffer, Uint8Array, DataView,
+      crypto: crypto.webcrypto, setTimeout, clearTimeout };
     ctx.globalThis = ctx; vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(EXT, 'admin-auth.js'), 'utf8'), ctx);
     const secret = new TextEncoder().encode('12345678901234567890');
