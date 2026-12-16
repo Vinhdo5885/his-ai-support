@@ -184,7 +184,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Manifest / file / giao diện ----
   const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
-  t('Manifest 1.8.9 / 1.8.9-test', man.version === '1.8.9' && man.version_name === '1.8.9-test');
+  t('Manifest 1.9.0 / 1.9.0-test', man.version === '1.9.0' && man.version_name === '1.9.0-test');
   const refs = new Set([man.background.service_worker, man.side_panel.default_path,
     ...Object.values(man.icons), ...Object.values(man.action.default_icon),
     ...man.content_scripts.flatMap(c => c.js),
