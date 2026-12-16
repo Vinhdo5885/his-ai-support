@@ -7,7 +7,7 @@ Cập nhật: 16/12/2026. Bản chuẩn hiện tại: **1.8.7-test** (bản test
 - **Local:** 1.8.7-test. Dấu chống trùng trong `extension/highlight.js` vẫn là `1.8.6-test-connect` vì đợt 1.8.7 không đổi `highlight.js` — đó không phải lỗi lệch phiên bản.
 - **Web kiểm tra:** web giả lập đã đồng bộ 1.8.7 và probe bấm thật 22/22 đạt (gợi ý menu, Sao chép/Trả lời/Gửi AI khóa/Phản hồi, 0 lỗi console, 0 mạng ngoài; phiên Admin trên web không lái được mà không tạo cửa sau nên theme Admin chỉ kiểm tĩnh + test giả).
 - **GitHub công khai `his-chatbot`:** đẩy 1.8.7-test trong chính commit chứa file này (HEAD trước khi đẩy là 1.8.5-test `ad0a61184357781acb56b7f062a3ec0792c215ab`; mã commit 1.8.7 xem HEAD của kho).
-- **ZIP/Release:** chưa ZIP 1.8.7, chưa Release.
+- **ZIP/Release:** ZIP chỉ-addon 1.8.7 đã đóng và chép sang Mac ngày 16/12/2026 (`HIS-AI-1.8.7.zip`, 24 file, 817.506 byte, SHA-256 `3df0b7a7fb8bf91407d7a699735d018b32dc158cf6e77bcb2979882f48f3d561`); chưa Release, Chrome thật chưa cài.
 - **Chrome/HIS thật:** lần cuối xác nhận là 1.8.3 (kết nối được tab HIS nhưng chưa nhận diện màn hình, tam giác Highlight chưa xác nhận). 1.8.4–1.8.7 chưa có kết quả thật.
 - **Kho phản hồi riêng `his-ai-support-private`:** Private; cập nhật 13:20 +07 ngày 16/12/2026: người dùng đã Save cấp quyền, Muse nay đọc được kho này qua connector và đã xác minh kho chỉ có `README.md`. Relay Cloudflare/Sheets/OAuth/token vẫn **chưa triển khai** (cần token/mã đồng bộ chủ dự án tự đặt trong Cloudflare và quyết định cách gửi; addon chưa tự gửi lên kho riêng) nên chưa có phản hồi hay câu chưa trả lời nào tự đồng bộ vào.
 - **API Mac:** code 0.1.2-test đã chép; tiến trình cũ từng chiếm cổng 8787 (`EADDRINUSE`), log thật từng `gemini=timeout groq=not-configured`; Groq chưa cấu hình, Gemini trả lời thật chưa chứng minh.
@@ -103,9 +103,9 @@ Thứ tự gợi ý của thiết kế V1 sau phần cục bộ đã làm: menu 
 - 1.8.2-test: chào hỏi, chống lặp bong bóng (bộ gõ tiếng Việt), bỏ thẻ “chưa rõ” thừa, thanh điều hướng tự tắt 2 giây, API HIS trên Mac.
 - 1.8.3-test: bỏ hộp “Gửi lần này” (miss tự chuyển AI), nhận diện màn hình ở đầu panel, popup lỗi mặc định tự đọc cục bộ, miss ghi hàng chờ trước AI.
 - 1.8.4-test: nhận diện chịu route khác tiền tố + tab Tiếp nhận + dự phòng menu/tab, Screen Intelligence, chờ nạp cài đặt AI, AI chưa cấu hình báo rõ.
-- 1.8.5-test (16/12/2026): logo HIS CHAT mới + base64/script khôi phục PNG. Không đổi hành vi nghiệp vụ. Đây là bản còn trên GitHub `his-chatbot` (`ad0a611`).
-- 1.8.6-test (16/12/2026, local): thông báo bản mới một dòng + hộp highlights + cache; `main.zip` thiếu PNG nên chưa cài ngay được.
-- 1.8.7-test (16/12/2026, local): Smart Menu A cục bộ, thao tác một bong bóng (Sao chép/Trả lời/Gửi AI), Feedback 6 loại + hàng chờ riêng + relay code nhận feedback, theme Admin hổ phách-đỏ sau xác thực. Chi tiết và giới hạn ở Bảng 1; web giả lập đã đồng bộ 1.8.7 và probe bấm thật 22/22 đạt (gợi ý menu, Sao chép/Trả lời/Gửi AI khóa/Phản hồi, 0 lỗi console, 0 mạng ngoài; phiên Admin trên web không lái được mà không tạo cửa sau nên theme Admin chỉ kiểm tĩnh + test giả); chưa ZIP, chưa đẩy GitHub, Chrome thật lần cuối xác nhận 1.8.3.
+- 1.8.5-test (16/12/2026): logo HIS CHAT mới + base64/script khôi phục PNG. Không đổi hành vi nghiệp vụ. Từng là bản trên GitHub `his-chatbot` (`ad0a611`); GitHub nay đã 1.8.7-test.
+- 1.8.6-test (16/12/2026, lịch sử; đã lên GitHub cùng commit 1.8.7): thông báo bản mới một dòng + hộp highlights + cache; `main.zip` thiếu PNG nên chưa cài ngay được.
+- 1.8.7-test (16/12/2026): Smart Menu A cục bộ, thao tác một bong bóng (Sao chép/Trả lời/Gửi AI), Feedback 6 loại + hàng chờ riêng + relay code nhận feedback, theme Admin hổ phách-đỏ sau xác thực. Chi tiết và giới hạn ở Bảng 1; web giả lập đã đồng bộ 1.8.7 và probe bấm thật 22/22 đạt (gợi ý menu, Sao chép/Trả lời/Gửi AI khóa/Phản hồi, 0 lỗi console, 0 mạng ngoài; phiên Admin trên web không lái được mà không tạo cửa sau nên theme Admin chỉ kiểm tĩnh + test giả); đã đẩy GitHub `his-chatbot` (commit code `58ea419c362acb4f93f3f23e5a5e123f1d237309`), ZIP chỉ-addon 1.8.7 đã đóng/chép Mac ngày 16/12/2026, Chrome thật chưa cài, lần cuối xác nhận 1.8.3.
 
 ## CHƯA chứng minh trên HIS thật — không được nói đã xong
 

@@ -1,4 +1,4 @@
-# His 4.0 Chatbox Support — v1.8.2-test (bản kiểm tra, chưa phát hành)
+# His 4.0 Chatbox Support — tài liệu lịch sử addon (bản hiện tại 1.8.7-test, xem `../AGENTS.md` và `../README.md`)
 
 Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side Panel, nút chat nổi, 271 ý định thường, 50 Admin, kho 1.015 mục, FAQ 946 mục thô (857 khóa duy nhất), 1.077 mã MSG, bản đồ 101+87 chức năng, Highlight menu từng bước.
 
