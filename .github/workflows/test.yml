@@ -1,4 +1,11 @@
-name: Test HIS AI Support
+# CI mock/unit của HIS AI Support (1.9.4-test, P0-004/P1-009/P2-003).
+# Xanh ở đây CHỈ là test giả/mock/DOM stub trong bộ nhớ — không phải
+# nghiệm thu Chrome/HIS thật, API Mac thật hay relay thật.
+# Connector GitHub của Muse không đẩy binary nên 5 PNG được sinh từ
+# assets/logo-base64.json trước test; thiếu file thì test FAIL có tên.
+# Chưa ghim SHA cho action (chỉ tag lớn v4 đã dùng trên branch PR #1);
+# ghim SHA cần lấy đúng SHA từ GitHub ở đợt đẩy, không bịa tại đây.
+name: Test HIS AI Support (mock/unit, khong phai HIS that)
 
 on:
   push:
@@ -13,24 +20,38 @@ on:
 permissions:
   contents: read
 
+# Push branch + PR cùng branch dùng chung một nhóm để không chạy trùng.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
-  node-tests:
+  node-tests-mock-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.14.0"
       - name: Generate extension PNG assets
         run: node scripts/tao-logo-png.js
-      - name: Run chatbot tests
+      - name: Suite 1 - chatbot mock tests
+        if: always()
         run: node tests/run-tests.js
-      - name: Run menu suggestion tests
+      - name: Suite 2 - menu suggestion tests
+        if: always()
         run: node tests/test-menu-suggestions.js
-      - name: Run feedback and relay mock tests
+      - name: Suite 3 - feedback and relay mock tests
+        if: always()
         run: node tests/test-feedback.js
-      - name: Run Mac API mock tests
+      - name: Suite 4 - Mac API mock tests
+        if: always()
         run: node tests/test-mac-api.js
+      - name: Suite 5 - safety DOM stub and sensitive corpus tests
+        if: always()
+        run: node tests/test-safety-1.9.4.js
