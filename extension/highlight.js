@@ -248,7 +248,7 @@
     const byItem = new Map();
     for (const el of root.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"], [role="treeitem"]')) {
       if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, [role="tablist"], [role="tab"], table, [role="grid"]`)) continue;
-      if (root === document && !el.closest(NAV_SCOPE) && !el.matches('[role="menuitem"], [role="treeitem"]') && !(topLevel && el.getBoundingClientRect().top < 200)) continue;
+      if (root === document && !el.closest(NAV_SCOPE)) continue;
       if (!isVisible(el)) continue;
       const own = cleanLabel(ownText(el)); const full = cleanLabel(el.textContent);
       let score = 0;
@@ -271,36 +271,7 @@
     return exact.length ? exact : list;
   }
 
-  function topMenuFallback(label) {
-    const wanted = cleanLabel(label);
-    const found = [];
-    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
-      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < 0 || rect.top > 220 || !rect.width || !rect.height) return;
-      const text = cleanLabel(el.textContent);
-      if (text === wanted || (text.startsWith(wanted) && text.length <= wanted.length + 4)) found.push({ el, area: rect.width * rect.height, top: rect.top, left: rect.left });
-    });
-    found.sort((a,b)=>(a.top-b.top)||(a.area-b.area)||(a.left-b.left));
-    return found[0]?.el || null;
-  }
-
-  function submenuFallback(label, wantParent) {
-    const wanted = cleanLabel(label); const found = [];
-    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
-      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
-      if (!isVisible(el)) return;
-      const text = cleanLabel(el.textContent);
-      if (text !== wanted && !(text.startsWith(wanted) && text.length <= wanted.length + 4)) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < 60 || rect.width > 420) return;
-      found.push({ el, parent: hasSubmenu(el), area: rect.width*rect.height, left: rect.left, top: rect.top });
-    });
-    const filtered = found.filter((c)=> wantParent ? c.parent : !c.parent);
-    const list = filtered.length ? filtered : found;
-    list.sort((a,b)=>(a.left-b.left)||(a.area-b.area)||(a.top-b.top));
-    return list[0]?.el || null;
-  }
+  // Fallback quét toàn document đã bị vô hiệu hóa: không đoán menu ngoài NAV_SCOPE.
   function chooseCandidate(candidates, path, index, route) {
     let list = candidates;
     if (!list.length) return null;
@@ -345,7 +316,7 @@
     while (!token?.cancelled) {
       let el = null;
       if (index === 0) {
-        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route) || topMenuFallback(ctx.path[0]);
+        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route);
       } else {
         const parent = ctx.resolved[index - 1];
         if (!parent?.isConnected) return null;
@@ -357,13 +328,20 @@
           el = chooseCandidate(menuCandidates(container, ctx.path[index]), ctx.path, index, ctx.route);
         }
       }
-      if (!el && index > 0) el = submenuFallback(ctx.path[index], index < ctx.path.length - 1);
       if (el) { ctx.resolved[index] = el; return el; }
       if (Date.now() - started >= timeoutMs) return null;
       await wait(100);
     }
     return null;
   }
+  function isSafeNavigationTarget(el, index, ctx) {
+    if (!el?.isConnected || !isVisible(el) || !el.closest(NAV_SCOPE)) return false;
+    if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"], [role="grid"]`)) return false;
+    if (cleanLabel(el.textContent) !== cleanLabel(ctx.path[index])) return false;
+    if (index > 0 && !ctx.containers[index]?.contains(el)) return false;
+    return true;
+  }
+
   function keepMenuOpen(ctx, index) {
     if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
     if (index < 1) return;
@@ -513,12 +491,20 @@
         await wait(pace.showMs);
         if (token.cancelled) return { ok: false, stopped: true };
         hoverElement(el);
+        if (!isSafeNavigationTarget(el, index, ctx)) {
+          reportProgress(index, 'error');
+          clearHighlight();
+          showBadge('<b>Phần tử điều hướng không còn nằm trong menu hợp lệ. Đã dừng, không bấm.</b><button type="button">Đóng</button>');
+          return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
+        }
         if (index < path.length - 1) {
           // Menu cha thường mở menu con bằng hover; chỉ bấm khi hover
-          // chưa làm menu con hiện (bấm menu cha có thể đóng/điều hướng).
+          // chưa làm menu con hiện và phần tử vẫn thuộc menu hợp lệ.
           const opened = await resolveStep(ctx, index + 1, token, 800);
-          if (!opened && !token.cancelled) el.click();
-        } else el.click();
+          if (!opened && !token.cancelled && isSafeNavigationTarget(el, index, ctx)) el.click();
+          else if (!opened && !token.cancelled) return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
+        } else if (isSafeNavigationTarget(el, index, ctx)) el.click();
+        else return { ok: false, failedStep: index + 1, reason: 'unsafe-navigation-target' };
         await wait(pace.settleMs);
         if (token.cancelled) return { ok: false, stopped: true };
       }
