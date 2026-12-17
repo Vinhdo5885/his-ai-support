@@ -1771,7 +1771,7 @@ const WEB195_INTENTS = [
   examples:['báo cáo thế nào','mẫu báo cáo'],
   text:'Mỗi mẫu báo cáo có tham số lọc riêng, HDSD hiện chỉ ghi khung chung Chọn loại báo cáo → Xuất báo cáo → Ký số → Xuất Excel, chưa mô tả tham số từng mẫu. Anh/chị nêu đúng tên mẫu báo cáo cần chạy (ví dụ báo cáo doanh thu, báo cáo thuốc, báo cáo BHYT), tôi hướng dẫn đúng chức năng đó thay vì một quy trình chung cho mọi mẫu.' },
 { id:'195-dang-ky-lich-kham-menu', title:'Đăng ký lịch khám', clarify:true,
-  patterns:['dang ky lich kham o dau','menu dang ky lich kham','cai dat hen kham'],
+  patterns:['^dang ky lich kham$','dang ky lich kham o dau','menu dang ky lich kham','cai dat hen kham'],
   examples:['đăng ký lịch khám ở đâu','cài đặt hẹn khám'],
   text:'Đăng ký lịch khám nằm ở Ngoại trú → Quản lý hẹn khám → Đăng ký lịch khám (cùng nhóm còn Danh sách bệnh nhân đăng ký khám và Thiết lập khung giờ khám). Tôi không thấy menu Cài đặt hẹn khám riêng trên HIS hiện tại; thiết lập khung giờ là mục gần nhất. Anh/chị muốn đăng ký lịch cho bệnh nhân hay thiết lập khung giờ khám ạ?' },
 { id:'195-menu-khong-thay', title:'Chức năng không thấy trên menu HIS hiện tại', clarify:true,

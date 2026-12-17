@@ -184,7 +184,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
 
   // ---- Manifest / file / giao diện ----
   const man = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
-  t('Manifest 1.9.1 / 1.9.1-test', man.version === '1.9.1' && man.version_name === '1.9.1-test');
+  t('Manifest 1.9.5 / 1.9.5-test', man.version === '1.9.5' && man.version_name === '1.9.5-test');
   const refs = new Set([man.background.service_worker, man.side_panel.default_path,
     ...Object.values(man.icons), ...Object.values(man.action.default_icon),
     ...man.content_scripts.flatMap(c => c.js),
@@ -712,8 +712,8 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
       && html2.includes('>Hủy</button>') && html2.includes('>Tải</a>')
       && html2.includes('v1.8.9'));
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-    t('version.json 1.9.1 + highlights + zipUrl main.zip HTTPS',
-      vj.version === '1.9.1' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
+    t('version.json 1.9.5 + highlights + zipUrl main.zip HTTPS',
+      vj.version === '1.9.5' && Array.isArray(vj.highlights) && vj.highlights.length >= 1
       && vj.zipUrl === 'https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip');
   }
 
@@ -1126,7 +1126,7 @@ const HIS_TAB = { id: 7, active: true, url: 'https://gia-lap.vnpthis.vn/new/his/
     const EXCEPTIONS = ['admin-lt-tram-dms', 'admin-lt-tram-menu', 'admin-lt-tram-tong', 'badn-ban-giao', 'bao-ho-tro'];
     const certain = all.filter(i => !i.shared && ga.intentNav(i));
     const shared = all.filter(i => i.shared);
-    t('1.8.9 kiểm kê ý định có bước: 293 = 253 nav chắc chắn (gồm bổ sung 1.9.0 + nhập bù/xuất thừa kiểm kê 1.9.1) + 35 shared + 5 ngoại lệ từng mã',
+    t('1.8.9 kiểm kê ý định có bước: 293 = 253 nav chắc chắn (gồm bổ sung 1.9.0 + nhập bù/xuất thừa kiểm kê 1.9.5) + 35 shared + 5 ngoại lệ từng mã',
       all.length === 293 && certain.length === 253 && shared.length === 35
       && all.filter(i => !i.shared && !ga.intentNav(i)).map(i => i.id).sort().join() === EXCEPTIONS.join()
       && ga.intentNav(all.find(i => i.id === 'admin-lt-tram-kho-tuyen-duoi')).menuPath.join('>') === 'Danh mục>Danh mục dược>Danh mục kho'

@@ -4,7 +4,7 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
 
-### Bản 1.9.1-test (17/12/2026)
+### Bản 1.9.5-test (17/12/2026)
 
 - Bổ sung kịch bản còn thiếu 1.9.5 (insufficient 34 + conflicting 19) đối chiếu nguồn web VNPT công khai + bản đồ menu: nhập bù/xuất thừa kiểm kê có bước, liên thông đơn thuốc cổng dược, EMR kết xuất/lưu trữ/mượn trả, import danh mục/tài khoản cổng/bệnh án chuyên khoa/xóa bệnh nhân/báo cáo từng mẫu nêu giới hạn. Nguồn: `docs/BO-SUNG-KICH-BAN-1.9.5-WEB.md`. Chưa có bằng chứng menu live đợt này.
 

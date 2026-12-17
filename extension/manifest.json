@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "His 4.0 Chatbox Support",
-  "version": "1.9.1",
-  "version_name": "1.9.1-test",
+  "version": "1.9.5",
+  "version_name": "1.9.5-test",
   "description": "Bản kiểm tra: hướng dẫn Tiếp nhận, Khám bệnh, Điều trị ngoại trú, Cận lâm sàng/PACS, BADN, XML, Dashboard, CV BHXH, tra mã MSG, điều hướng menu cha-con và kiểm tra bản mới trên GitHub.",
   "permissions": [
     "sidePanel",
