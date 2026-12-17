@@ -4,6 +4,10 @@ Chatbox hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối: Side 
 
 > Đây là **bản kiểm tra**, chưa phải bản production đã nghiệm thu. Chưa kiểm chứng trên DOM HIS thật trong đợt tạo bản này.
 
+### Bản 1.9.1-test (17/12/2026)
+
+- Bổ sung kịch bản còn thiếu 1.9.5 (insufficient 34 + conflicting 19) đối chiếu nguồn web VNPT công khai + bản đồ menu: nhập bù/xuất thừa kiểm kê có bước, liên thông đơn thuốc cổng dược, EMR kết xuất/lưu trữ/mượn trả, import danh mục/tài khoản cổng/bệnh án chuyên khoa/xóa bệnh nhân/báo cáo từng mẫu nêu giới hạn. Nguồn: `docs/BO-SUNG-KICH-BAN-1.9.5-WEB.md`. Chưa có bằng chứng menu live đợt này.
+
 ### Bản 1.9.0-test (16/12/2026) — sửa ca khớp sai Emma test video + nhận diện màn hình Khám
 
 - “xuất dược bhyt” ra Duyệt phát thuốc ngoại trú (Dược → Duyệt thuốc, vật tư bệnh nhân → Duyệt phát thuốc ngoại trú: danh sách phiếu, chọn phiếu, Duyệt phiếu → Chấp nhận, in phiếu); “nhập thuốc” ra Nhập kho từ nhà cung cấp có bước; “xuất thuốc” hỏi làm rõ 3 trường hợp; “xử lý lỗi” phân biệt popup đang hiện (đọc màn hình trực tiếp, không xin ảnh) với lỗi cụ thể; “điều trị ngoại trú” có bước thao tác thật. “đơn thuốc” giữ nguyên.

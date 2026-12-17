@@ -1,10 +1,10 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "zipUrl": "https://github.com/Vinhdo5885/his-ai-support/archive/refs/heads/main.zip",
   "highlights": [
-    "Sửa khớp sai: xuất dược BHYT, nhập thuốc, xuất thuốc, xử lý lỗi, điều trị ngoại trú có bước thật.",
-    "Nhận diện màn hình Khám bệnh > Chỉ định dịch vụ CLS bằng menu trái/tiêu đề form/nhánh route."
+    "Bổ sung chức năng còn thiếu theo kịch bản 1.9.5 đối chiếu nguồn web VNPT: nhập bù/xuất thừa kiểm kê có bước mở menu, liên thông đơn thuốc cổng dược, EMR kết xuất/lưu trữ/mượn trả nêu đúng phạm vi.",
+    "Mục chưa xác minh được bước form thật thì bot nêu giới hạn và hướng BA/quản trị xác nhận, không bịa bước."
   ],
-  "notes": "Ban test 1.9.0-test: sua cac ca Emma test video 16/12/2026. main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js sau khi tai). Chua nghiem thu HIS that.",
-  "publishedAt": "2026-12-16T16:10:00+07:00"
+  "notes": "Ban test 1.9.1-test: bo sung kich ban con thieu 1.9.5 (insufficient 34 + conflicting 19) doi chieu web cong khai VNPT + ban do menu; nhap bu/xuat thua kiem ke, lien thong don thuoc, EMR ket xuat/luu tru/muon tra, import danh muc/tai khoan cong/benh an chuyen khoa/xoa benh nhan/bao cao tung mau neu gioi han. Menu doi chieu bang chung HIS that 17/12/2026 (chi mo menu, theo phan quyen tai khoan hien tai). main.zip thieu 5 PNG logo/icon (chay node scripts/tao-logo-png.js). Khong phai production.",
+  "publishedAt": "2026-12-17T09:00:00+07:00"
 }
