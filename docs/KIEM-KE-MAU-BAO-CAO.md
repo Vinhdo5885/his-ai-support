@@ -1,0 +1,180 @@
+# Kiểm kê mẫu báo cáo HIS AI Support (18/12/2026)
+
+Nguồn: danh sách 164 báo cáo trong Báo cáo V2 (docs/BAN-DO-MENU-HIS.md F4), đối chiếu kho kịch bản 1.9.24 bằng câu hỏi đúng tên báo cáo.
+
+- Tổng mẫu trong bản đồ: 164
+- Bot trả lời được (answered): 147, trong đó có Bước: 121
+- Chưa trả lời đủ (miss/ambiguous/blocked): 17
+- Mẫu 01/BH, 02/BH: có hướng dẫn riêng 1.9.24. Mẫu 06/DM, 03/DM: không thấy trong danh sách 164, bot báo rõ chưa thấy.
+
+## Đã trả lời được (147)
+
+- Bảng thanh toán tiền phẫu thuật, thủ thuật (bot22-thanh-toan) — có Bước
+- Báo cáo 01/BH TT12 (Nhiều đơn vị) (bao-cao-01-bh) — có Bước
+- Báo cáo 02/BH TT12 (Nhiều đơn vị) (bao-cao-02-bh) — có Bước
+- Báo cáo 14a (kho KB)
+- Báo cáo bảng chấm công PTTT (kho KB) — có Bước
+- Báo cáo bán hàng thuốc (kho KB) — có Bước
+- Báo cáo chấm công thủ thuật (kho KB) — có Bước
+- Báo cáo chỉ định dịch vụ chi tiết (h005-chi-dinh-cls) — có Bước
+- Báo cáo chi tiết bệnh nhân (kho KB) — có Bước
+- Báo cáo chi trả phẫu thuật thủ thuật (kho KB) — có Bước
+- Báo cáo công tác dược (kho KB) — có Bước
+- Báo cáo công nợ (kho KB) — có Bước
+- Báo cáo Cơ sở, giường bệnh hoạt động KCB (kho KB) — có Bước
+- Báo cáo danh sách bệnh nhân đang điều trị (h013-xn-barcode) — có Bước
+- Báo cáo danh sách bệnh nhân PTTT (kho KB) — có Bước
+- Báo cáo danh sách khám bệnh (h005-danh-sach-kham) — có Bước
+- Báo cáo danh sách nhập viện (kho KB) — có Bước
+- Báo cáo danh sách ra viện (kho KB) — có Bước
+- Báo cáo danh sách trẻ sơ sinh (kho KB) — có Bước
+- Báo cáo hoạt động khám chữa bệnh (Tiên Điền HTH) (kho KB) — có Bước
+- Hoạt động khám chữa bệnh tổng hợp (kho KB) — có Bước
+- Báo cáo kết quả khám sức khỏe toàn dân (kho KB) — có Bước
+- Báo cáo kết quả phân loại khám sức khỏe (kho KB)
+- Báo cáo khám bệnh (kho KB) — có Bước
+- Báo cáo khám chữa bệnh theo quý (kho KB) — có Bước
+- Báo cáo khảo sát thời gian chờ đợi của người bệnh tại khoa khám bệnh (kho KB) — có Bước
+- Báo cáo khoa (kho KB) — có Bước
+- Báo cáo kiểm kê hàng tháng (kho KB)
+- Biên bản kiểm nhập hóa đơn (kho KB) — có Bước
+- Báo cáo lượt khám theo đối tượng BHYT (doi-doi-tuong) — có Bước
+- Báo cáo nhập kho theo hóa đơn (kho KB) — có Bước
+- Báo cáo phụ cấp PTTT (kho KB) — có Bước
+- Sổ chuyển tuyến (chuyen-tuyen) — có Bước
+- Báo cáo sổ chuyển viện (h005-xu-tri-chuyen-vien) — có Bước
+- Báo cáo sổ phẫu thuật (kho KB) — có Bước
+- Sổ suất ăn (kho KB)
+- Báo cáo sổ theo dõi nhà cung cấp phân phối (kho KB)
+- Sổ tiếp nhận bệnh nhân đến khám (tiep-nhan-moi) — có Bước
+- Sổ vào - ra - chuyển viện (h005-xu-tri-chuyen-vien) — có Bước
+- Sổ Xét nghiệm (kho KB) — có Bước
+- Báo cáo thu chi thuốc (kho KB) — có Bước
+- Báo cáo thu chi viện phí chi tiết (kho KB) — có Bước
+- Báo cáo thu chi VPI (kho KB) — có Bước
+- Báo cáo thu tiền viện phí (bot22-thanh-toan) — có Bước
+- Báo cáo tiếp nhận (tiep-nhan-moi) — có Bước
+- Báo cáo Tiếp nhận CCCD (tiep-nhan-moi) — có Bước
+- Báo cáo tình hình bác sĩ khám bệnh theo dịch vụ (chi tiết) (kho KB) — có Bước
+- Báo cáo tình hình bác sĩ khám bệnh theo dịch vụ (tổng hợp) (kho KB)
+- Báo cáo tình hình phẫu thuật thủ thuật (kho KB) — có Bước
+- Báo cáo tổng hợp nhập chuyển kho (kho KB) — có Bước
+- Báo cáo tổng hợp tháng (kho KB) — có Bước
+- Báo cáo tổng hợp thông tin chuyển tuyến (chuyen-tuyen) — có Bước
+- Báo cáo tổng hợp tình hình bệnh nhân (kho KB) — có Bước
+- Báo cáo tổng hợp xuất chuyển kho (kho KB) — có Bước
+- Báo cáo tổng kết khám sức khỏe (kho KB) — có Bước
+- Báo cáo tồn kho (kho KB) — có Bước
+- Báo cáo xuất kho theo thuốc (kho KB) — có Bước
+- Báo cáo xuất kho theo thuốc mới (kho KB) — có Bước
+- Bảng kê hóa đơn tạm ứng (kho KB)
+- Bảng kê hóa đơn thu chi ra viện % ngoại trú, % nội trú (kho KB)
+- Bảng kê hoá đơn thu dịch vụ, thu ngoài (kho KB) — có Bước
+- Bảng kê hóa đơn thu phí (Ngoại trú) (kho KB)
+- Bảng kê hóa đơn thu phí (Nội trú) (kho KB) — có Bước
+- Bảng kê thu chi ra viện nội ngoại trú (kho KB)
+- Báo cáo bán hàng (kho KB) — có Bước
+- Báo cáo chi phí BHYT khoa (kho KB) — có Bước
+- Báo cáo chi phí BHYT phòng (ngoại trú) (kho KB) — có Bước
+- Báo cáo chi phí KCB các khoa BHYT theo tháng (kho KB) — có Bước
+- Báo cáo chi tiết bệnh nhân ksk theo đoàn (kho KB) — có Bước
+- Báo cáo chi tiết doanh thu toàn viện (kho KB) — có Bước
+- Báo cáo danh sách bệnh nhân lưu trú (kho KB) — có Bước
+- Báo cáo danh sách tử vong (kho KB) — có Bước
+- Sổ điện tâm đồ (kho KB) — có Bước
+- Báo cáo doanh thu theo bác sĩ chỉ định (h005-chi-dinh-cls) — có Bước
+- Báo cáo hoạt động cận lâm sàng (kho KB)
+- Báo cáo hoạt động khám bệnh (FAQ-704) — có Bước
+- Báo cáo hoạt động khám bệnh TYT (kho KB) — có Bước
+- Báo cáo hoạt động phòng khám (kho KB) — có Bước
+- Báo cáo hoạt động tài chính (kho KB) — có Bước
+- Báo cáo khám chữa bệnh năm (các khoa) (kho KB) — có Bước
+- Báo cáo khám chữa bệnh năm (toàn viện) (kho KB) — có Bước
+- Báo cáo khám chữa bệnh hàng quý (kho KB) — có Bước
+- Báo cáo kết quả thực hiện 6 tháng (kho KB) — có Bước
+- Báo cáo khám sức khoẻ dưới 18 tuổi (h005-ksk-duoi-18) — có Bước
+- Báo cáo khám sức khoẻ dưới 6 tuổi (kho KB) — có Bước
+- Báo cáo khám sức khoẻ trên 18 tuổi (h005-ksk-tren-18) — có Bước
+- Báo cáo lãi lỗ thuốc (kho KB) — có Bước
+- Báo cáo người mắc bệnh đái tháo đường (kho KB) — có Bước
+- Báo cáo người mắc bệnh phổi tắc nghẽn mạn tính, hen phế quản (kho KB) — có Bước
+- Báo cáo người mắc tâm thần phân liệt, trầm cảm, sa sút trí tuệ (kho KB) — có Bước
+- Báo cáo người mắc tăng huyết áp (sinh-ton) — có Bước
+- Báo cáo nhập kho theo thuốc (duoc-nhap-nha-cung-cap) — có Bước
+- Báo cáo pttt chi tiết (kho KB) — có Bước
+- Báo cáo sổ đi buồng điều dưỡng trưởng (kho KB)
+- Sổ khám bệnh lớn (kho KB)
+- sổ khám bệnh lớn HMIS (kho KB)
+- Sổ Nội soi (kho KB) — có Bước
+- Báo cáo sổ siêu âm (kho KB)
+- Sổ thủ thuật (kho KB) — có Bước
+- Sổ X-Quang (h005-chi-dinh-cls) — có Bước
+- Báo cáo sử dụng thuốc kháng sinh (kho KB) — có Bước
+- Báo cáo sử dụng thuốc (kho KB) — có Bước
+- Báo cáo sử dụng thuốc theo đối tượng (kho KB) — có Bước
+- Báo cáo sử dụng vật tư hóa chất (kho KB) — có Bước
+- Báo cáo sử dụng vật tư tiêu hao (kho KB) — có Bước
+- Báo cáo tài chính bệnh viện theo ngày (kho KB) — có Bước
+- Báo cáo 21/BHYT (kho KB) — có Bước
+- Báo cáo 21/BHYT (Nhiều đơn vị) (kho KB) — có Bước
+- Báo cáo thống kê bệnh theo mã ICD (kho KB)
+- Báo cáo 20/BHYT (Nhiều đơn vị) (kho KB) — có Bước
+- Báo cáo 19/BHYT (kho KB) — có Bước
+- Báo cáo 19/BHYT (Nhiều đơn vị) (kho KB) — có Bước
+- BC Thu các khoa (chào cờ) (kho KB)
+- Báo cáo thu các khoa theo quý (kho KB) — có Bước
+- Báo cáo tổng hợp thu tiền viện phí theo dịch vụ (bot22-thanh-toan) — có Bước
+- Báo cáo tình hình bệnh tật tử vong (kho KB) — có Bước
+- Báo cáo tổng hợp KSK theo đoàn (kho KB) — có Bước
+- Báo cáo tổng hợp loại dịch vụ CDHA (kho KB)
+- Báo cáo tổng hợp phiếu xuất khoa phòng (kho KB) — có Bước
+- Báo cáo tổng hợp PTTT (kho KB) — có Bước
+- Báo cáo tổng hợp theo bác sĩ (kho KB) — có Bước
+- Báo cáo tổng hợp thực thu theo ngày (kho KB) — có Bước
+- Báo cáo tổng hợp tuần (theo khoa) (kho KB) — có Bước
+- Báo cáo tổng hợp tuần (toàn viện) (kho KB) — có Bước
+- Bảng kê trả lại tiền thừa cho bệnh nhân (kho KB)
+- Bảng kê tổng hợp viện phí hàng ngày (kho KB) — có Bước
+- Báo cáo xuất kho không theo bác sĩ (kho KB) — có Bước
+- Báo cáo xuất kho theo bác sĩ (kho KB) — có Bước
+- DASHBOARD KHÁM SỨC KHỎE (kho KB)
+- Danh sách bệnh nhân BHYT chưa nhận thuốc (duoc-duyet-phat-ngoai-tru) — có Bước
+- Danh sách bệnh nhân đã phát thuốc chưa duyệt kế toán (duoc-duyet-phat-ngoai-tru) — có Bước
+- Danh sách bệnh nhân thanh toán viện phí (bot22-thanh-toan) — có Bước
+- Giấy chứng sinh YTDP (195-nt-cap-giay-chung-sinh) — có Bước
+- Sổ quản lý hộ khẩu gia đình (kho KB)
+- Báo cáo kiểm kê thuốc TT22 (h005-chi-dinh-thuoc-vat-tu) — có Bước
+- Báo cáo kiểm kê vật tư y tế tiêu hao TT22 (lt-bc-tt22) — có Bước
+- Báo cáo kiểm kê hóa chất TT22 (lt-bc-tt22) — có Bước
+- Biên bản kiểm kê tủ trực các khoa (kho KB) — có Bước
+- Biên bản kiểm kê cuối năm (kho KB)
+- Thống kê dịch vụ Cận lâm sàng (kho KB) — có Bước
+- TH Thu VP các khoa theo tháng (kho KB)
+- TH Thu VP các khoa theo tuần (kho KB) — có Bước
+- TT23 sổ đái tháo đường HIS (kho KB)
+- TT23 sổ đẻ HIS (kho KB)
+- TT23 sổ khám thai HIS (195-nt-so-kham-thai) — có Bước
+- TT23 sổ phá thai HIS (kho KB)
+- TT23 sổ tăng huyết áp HIS (sinh-ton) — có Bước
+
+## Chưa có hướng dẫn đủ (17)
+
+- Báo cáo C79a-HD TT178 (2012) (Nhiều đơn vị) (miss)
+- Báo cáo C79a-TH TT178 (2012) (Nhiều đơn vị) (miss)
+- Báo cáo C79-HD TT102 (2018) (Nhiều đơn vị) (miss)
+- Báo cáo 80A-HD TT178 (2012) (Nhiều đơn vị) (miss)
+- Báo cáo 80A-TH TT178 (2012) (Nhiều đơn vị) (miss)
+- Báo cáo chi tiết dịch vụ Cận lâm sàng (ambiguous)
+- Sổ theo dõi chi tiết khách hàng (blocked)
+- Sổ theo dõi xuất, nhập, tồn thuốc phối hợp, độc dược (ambiguous)
+- Báo cáo C79-HD TT102 (2018) (miss)
+- Báo cáo C79a-HD TT178 (2012) (miss)
+- Báo cáo C79a-TH TT178 (2012) (miss)
+- Báo cáo C80-HD TT102 (2018) (miss)
+- Báo cáo danh sách cận lâm sàng, thuốc bệnh nhân (ambiguous)
+- Báo cáo kết quả quản lý bệnh không lây nhiễm và rối loạn tâm thần (blocked)
+- Báo cáo người mắc bệnh không lây nhiễm và rối loạn tâm thần khác (ambiguous)
+- BC thu VP các khoa tháng (miss)
+- TT23 sổ phổi tắc nghẽn mạn tính HIS (miss)
+
+Lưu ý: answered là bot có đáp án khi hỏi đúng tên mẫu, chưa kiểm chứng từng đáp án đúng ngữ cảnh mẫu trên HIS thật.

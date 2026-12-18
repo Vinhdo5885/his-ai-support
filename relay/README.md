@@ -1,3 +1,20 @@
+# Relay Sheet + Telegram — HIS AI Support (1.9.14)
+
+> **Kiến trúc hiện tại:** Sheet là nơi lưu chính. Bốn luồng người dùng
+> 🚑 Nhờ admin hỗ trợ, ⚠️ Lỗi chưa có hướng dẫn, ❓ Câu chưa có trong kho,
+> 💬 Phản hồi tự gửi qua endpoint công khai của relay mặc định, không cần
+> Admin/cấu hình/`SYNC_CODE`/`GITHUB_TOKEN` trên máy người dùng. Relay
+> validate chặt, lọc nhạy cảm, rate-limit, khử trùng Sheet và chỉ báo
+> Telegram dòng mới (hoặc retry rõ ràng sau lỗi Telegram). 📚 Kiến thức
+> Admin dạy vẫn cần `SYNC_CODE` chỉ lưu trên máy Admin. Secret Sheet/
+> Telegram chỉ ở Cloudflare. Dán `relay-bundle.js` vào Worker rồi Deploy;
+> dán `apps-script.gs` vào Apps Script rồi triển khai phiên bản mới.
+>
+> Phần hướng dẫn GitHub/token phía dưới là lịch sử kiến trúc cũ, không còn
+> là điều kiện để bốn luồng người dùng hoạt động.
+
+---
+
 # Relay câu hỏi chưa trả lời — HIS AI Support
 
 Relay là một chương trình nhỏ chạy trên Cloudflare Workers, đứng giữa addon và

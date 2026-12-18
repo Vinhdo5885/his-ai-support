@@ -2,17 +2,67 @@
 // Highlights menu labels with a warning-triangle overlay. Auto-open
 // (only when the user explicitly selects it) clicks navigation items
 // only. It never reads form values, cookies, passwords or tokens.
+// Dau chong trung theo DUNG version manifest. Dau co dinh
+// '1.8.6-test-connect' cua moi ban khien tab HIS mo truoc khi cap nhat/
+// Reload addon khong cai duoc content script moi: script cu bi Chrome
+// cat (ping khong phan hoi), panel tiem lai nhung moi phan deu thay dau
+// cu va tu choi chay. Cung version tiem lai la no-op; khac version thi
+// the he moi thay the he cu (listener DOM cua he cu kiem generation nen
+// nam im, khong chong listener). Chi dung thuoc tinh window vi tiem lai
+// cung file khong duoc khai bao lai const/let cap cao nhat.
 (() => {
-  if (window.__hisChatbotHighlightInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotHighlightInstalled = '1.8.6-test-connect';
+  let version = '';
+  try { const m = chrome.runtime.getManifest(); version = m.version_name || m.version || ''; } catch (error) { /* ngoai extension */ }
+  window.__hisChatbotContentVersion = version || 'khong-ro-version';
+  if (window.__hisChatbotGenerationVersion !== window.__hisChatbotContentVersion) {
+    window.__hisChatbotGeneration = (window.__hisChatbotGeneration || 0) + 1;
+    window.__hisChatbotGenerationVersion = window.__hisChatbotContentVersion;
+  }
+  // Cung luat che dinh danh voi chatbot.js: toan so, >=4 so lien tiep,
+  // UUID, chuoi dai tron nhieu so. Slug ban do co so le (his4, mau09,
+  // tt22) giu nguyen; luat cu che dt-ht-lt-his4 thanh :id.
+  window.__hisChatbotCleanRoute = (route) => String(route || '').split('/').map((seg) => {
+    const digits = (seg.match(/\d/g) || []).length;
+    return (/^\d+$/.test(seg) || /\d{4,}/.test(seg)
+      || /^[0-9a-f]{8}-[0-9a-f-]{13,}$/i.test(seg)
+      || (seg.length >= 12 && digits >= 4)) ? ':id' : seg;
+  }).join('/');
+  window.__hisChatbotCurrentRoute = () => {
+    const url = new URL(location.href);
+    const hashRoute = /^#!?\//.test(url.hash)
+      ? url.hash.replace(/^#!?/, '').split('?')[0] : '';
+    return window.__hisChatbotCleanRoute(
+      hashRoute.split('/').filter(Boolean).length ? hashRoute : url.pathname);
+  };
+})();
+
+(() => {
+  if (window.__hisChatbotHighlightInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotHighlightInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
 
   const STYLE_ID = 'his-chatbot-highlight-style';
-  const BADGE_ID = 'his-chatbot-highlight-badge';
   const ICON_ID = 'his-chatbot-highlight-icon';
+  const BADGE_ID = 'his-chatbot-highlight-badge';
   let state = null;
   let autoNav = null; // {cancelled} token for auto-open
   let activeNav = null; // {navId, path, index, finished} for the panel timeline
+  // Chan doan lan dieu huong gan nhat cho phien Admin: duong menu da
+  // biet + so ung vien tung cap + ket qua. Khong chu trang/ho so, chi o
+  // bo nho tab, panel chi xin khi Admin dang mo.
+  let lastNavDiagnostic = null;
+  function beginNavDiagnostic(mode, path) {
+    lastNavDiagnostic = { mode, path: [...path], steps: [], outcome: 'đang chạy', overflow: '' };
+    return lastNavDiagnostic;
+  }
+  window.__hisChatbotLastNavDiagnostic = () => lastNavDiagnostic
+    ? JSON.parse(JSON.stringify(lastNavDiagnostic)) : null;
   function reportProgress(index, status) {
+    if (lastNavDiagnostic && status !== 'current') {
+      lastNavDiagnostic.outcome = { done: 'hoàn thành', error: `dừng ở cấp ${index + 1}`,
+        stopped: 'đã dừng/hủy' }[status] || status;
+    }
     if (!activeNav) return;
     activeNav.index = index;
     if (status === 'done' || status === 'error') activeNav.finished = true;
@@ -25,6 +75,7 @@
   let navKeepTimer = null;
   let badgeTimer = null;
   let syntheticHoverAt = 0;
+  let hoverAdvanceTimer = null;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -58,6 +109,10 @@
         box-shadow: 0 8px 24px rgba(0,0,0,.3);
       }
       #${BADGE_ID} b { color: #ffa94d; }
+      #${BADGE_ID} button {
+        margin-left: 10px; border: 0; border-radius: 6px; padding: 3px 9px;
+        background: #e8590c; color: #fff; cursor: pointer; font-weight: 700;
+      }
       #${ICON_ID} {
         position: fixed; z-index: 2147483647; width: 36px; height: 33px;
         pointer-events: none; line-height: 0;
@@ -72,20 +127,131 @@
       @media (prefers-reduced-motion: reduce) {
         .his-chatbot-highlight-target, #${ICON_ID} { animation: none !important; }
       }
-      #${BADGE_ID} button {
-        margin-left: 10px; border: 0; border-radius: 6px; padding: 3px 9px;
-        background: #e8590c; color: #fff; cursor: pointer; font-weight: 700;
-      }`;
+`;
     document.documentElement.appendChild(style);
   }
+
+  // 1.9.19: thanh menu/header HIS that co the la custom element hoac
+  // nam trong shadow DOM mo (anh that 18/12/2026: thanh ngang hien ro
+  // Trang chu/Ngoai tru/... ma Highlight bao chua thay, dau panel
+  // khong hien ten co so). Quet sau co gioi han qua composed tree:
+  // childNodes + shadowRoot mo + slot assignedNodes. Shadow dong
+  // (closed) khong doc duoc thi dung, khong doan. Moi luat an toan cu
+  // (nhan chinh xac cap 1 da khao sat, hinh hoc hang tren >=3 nhan,
+  // loai form/bang/tab/menu con doc, trung mo ho dung) giu nguyen.
+  const isCustomTag = (el) => /^[a-z][a-z0-9]*-[a-z0-9-]+$/i.test(String(el?.tagName || ''));
+  function composedParent(el) {
+    if (!el) return null;
+    if (el.parentElement) return el.parentElement;
+    try { return el.getRootNode?.()?.host || null; } catch (error) { return null; }
+  }
+  function composedAncestors(el, maxDepth = 24) {
+    const out = []; let node = el;
+    while (node && out.length < maxDepth) { out.push(node); node = composedParent(node); }
+    return out;
+  }
+  function composedClosest(el, selector) {
+    return composedAncestors(el).find((node) => node.matches?.(selector)) || null;
+  }
+  function composedContains(ancestor, el) {
+    return Boolean(ancestor && el && composedAncestors(el).includes(ancestor));
+  }
+  function inShadow(el) {
+    try { return Boolean(el?.getRootNode?.()?.host); } catch (error) { return false; }
+  }
+  // Duyet sau co tran node/do sau; prune(el) true thi khong xuong con
+  // (dung cat nhanh duoi dai tren khi quet menu cap 1/header).
+  function deepElements(root, { maxNodes = 9000, maxDepth = 28, prune = null } = {}) {
+    const out = []; const seen = new Set();
+    const start = root === document ? document.documentElement : root;
+    const stack = start ? [{ node: start, depth: 0 }] : [];
+    while (stack.length && out.length < maxNodes) {
+      const { node, depth } = stack.pop();
+      if (!node || seen.has(node)) continue;
+      seen.add(node);
+      if (node !== start) out.push(node);
+      if (depth >= maxDepth) continue;
+      if (prune && node !== start && prune(node)) continue;
+      const kids = [];
+      const pushKids = (parent) => {
+        for (const child of parent?.childNodes || []) {
+          if (child.nodeType === 1 || (child.tagName && child.nodeType === undefined)) kids.push(child);
+        }
+      };
+      pushKids(node);
+      if (node.shadowRoot) pushKids(node.shadowRoot);
+      if (String(node.tagName || '').toLowerCase() === 'slot' && node.assignedNodes) {
+        try { node.assignedNodes({ flatten: true })
+          .filter((n) => n.nodeType === 1 || n.tagName).forEach((n) => kids.push(n)); } catch (error) { /* slot la */ }
+      }
+      for (let i = kids.length - 1; i >= 0; i -= 1) stack.push({ node: kids[i], depth: depth + 1 });
+    }
+    return out;
+  }
+  // Chu sau gom ca shadow/slot, co tran do dai de khong doc than trang.
+  function deepText(el, maxLen = 400) {
+    let text = ''; let budget = 600;
+    const walk = (node, depth) => {
+      if (!node || depth > 20 || budget <= 0 || text.length > maxLen) return;
+      budget -= 1;
+      for (const child of node.childNodes || []) {
+        if (child.nodeType === 3) { text += ` ${child.textContent}`; continue; }
+        if (!child.tagName) continue;
+        if (child.matches?.('svg, script, style, template')) continue;
+        walk(child, depth + 1);
+        if (child.shadowRoot) walk(child.shadowRoot, depth + 1);
+        if (String(child.tagName || '').toLowerCase() === 'slot' && child.assignedNodes) {
+          try { child.assignedNodes({ flatten: true }).forEach((n) => {
+            if (n.nodeType === 3) text += ` ${n.textContent}`; else walk(n, depth + 1);
+          }); } catch (error) { /* bo qua */ }
+        }
+      }
+    };
+    walk(el, 0);
+    if (el?.shadowRoot) walk(el.shadowRoot, 0);
+    return text.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+  }
+  globalThis.__hisChatbotDeep = { deepElements, deepText, composedParent,
+    composedAncestors, composedClosest, composedContains, inShadow, isCustomTag };
+  let highlightedEl = null;
+  function markHighlight(el) {
+    clearHighlight();
+    highlightedEl = el;
+    el.classList.add('his-chatbot-highlight-target');
+    // Style document khong vao shadow DOM: dat inline !important de
+    // muc trong shadow van sang; clearHighlight go dung cac thuoc tinh.
+    try {
+      el.style.setProperty('outline', '3px solid #f5c400', 'important');
+      el.style.setProperty('outline-offset', '0', 'important');
+      el.style.setProperty('box-shadow', '0 0 0 4px rgba(245, 196, 0, .35)', 'important');
+      el.style.setProperty('border-radius', '6px', 'important');
+    } catch (error) { /* class van la duong chinh ngoai shadow */ }
+  }
+  function clearHighlight() {
+    if (iconFrame !== null) { cancelAnimationFrame(iconFrame); iconFrame = null; }
+    document.getElementById(ICON_ID)?.remove();
+    document.querySelectorAll('.his-chatbot-highlight-target')
+      .forEach((el) => el.classList.remove('his-chatbot-highlight-target'));
+    if (highlightedEl) {
+      highlightedEl.classList?.remove('his-chatbot-highlight-target');
+      try {
+        for (const prop of ['outline', 'outline-offset', 'box-shadow', 'border-radius']) {
+          highlightedEl.style.removeProperty(prop);
+        }
+      } catch (error) { /* phan tu da roi DOM */ }
+      highlightedEl = null;
+    }
+  }
+
 
   function clearBadgeTimer() {
     if (badgeTimer) { clearTimeout(badgeTimer); badgeTimer = null; }
   }
 
-  // Chi thanh thanh cong moi truyen autoDismissMs. Thanh loi/dang dieu
-  // huong khong co hen gio, va moi lan hien thanh moi deu huy hen gio cu
-  // de khong tat nham thong bao cua luot sau.
+  // 1.9.9 chốt cuối: hộp góc dưới trái trang HIS giữ lại, nhưng hoàn
+  // thành tự đóng sau khoảng 2 giây; lỗi/dừng tự đóng sau 8 giây đủ
+  // đọc và vẫn có nút Đóng rõ. Đang chạy có nút Dừng. Panel chat cũng
+  // tự đóng sau hoàn tất và có Đóng đóng sớm.
   function showBadge(html, autoDismissMs = 0) {
     clearBadgeTimer();
     ensureStyle();
@@ -104,13 +270,6 @@
         if (document.getElementById(BADGE_ID) === badge) badge.remove();
       }, autoDismissMs);
     }
-  }
-
-  function clearHighlight() {
-    if (iconFrame !== null) { cancelAnimationFrame(iconFrame); iconFrame = null; }
-    document.getElementById(ICON_ID)?.remove();
-    document.querySelectorAll('.his-chatbot-highlight-target')
-      .forEach((el) => el.classList.remove('his-chatbot-highlight-target'));
   }
 
   // Self-drawn SVG: rounded yellow triangle, thick black border, black "!".
@@ -151,13 +310,22 @@
     iconFrame = requestAnimationFrame(tick);
   }
 
+  let highlightExpiryTimer = null;
+  function armHighlightExpiry() {
+    if (highlightExpiryTimer) clearTimeout(highlightExpiryTimer);
+    // Highlight thu cong khong treo vo han: 45 giay khong sang buoc
+    // moi thi tu tat khung/badge/icon.
+    highlightExpiryTimer = setTimeout(() => { highlightExpiryTimer = null; stop(); }, 45000);
+  }
   function stop() {
-    clearBadgeTimer();
+    if (highlightExpiryTimer) { clearTimeout(highlightExpiryTimer); highlightExpiryTimer = null; }
+    if (hoverAdvanceTimer) { clearTimeout(hoverAdvanceTimer); hoverAdvanceTimer = null; }
     if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
     if (activeNav && !activeNav.finished) reportProgress(activeNav.index || 0, 'stopped');
     if (autoNav) autoNav.cancelled = true;
     state = null;
     clearHighlight();
+    clearBadgeTimer();
     document.getElementById(BADGE_ID)?.remove();
   }
 
@@ -173,13 +341,38 @@
     for (const node of el.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
     }
+    for (const node of el.shadowRoot?.childNodes || []) {
+      if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
+    }
     return text.replace(/\s+/g, ' ').trim();
+  }
+  const LEAF_TAGS = new Set(['a', 'button', 'li', 'span', 'div', 'p', 'strong', 'b', 'small', 'label']);
+  const isMenuLeaf = (el) => LEAF_TAGS.has(String(el?.tagName || '').toLowerCase())
+    || isCustomTag(el)
+    || ['menuitem', 'button', 'treeitem'].includes(el?.getAttribute?.('role') || '');
+  const EXCLUDED_SCOPE = `#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, `
+    + '[role="tablist"], [role="tab"], table, [role="grid"]';
+  // Quet sau dai tren co cache ngan: menu cap 1 chi o dai tren cung,
+  // cat nhanh form/bang/tab va nhanh nam han duoi dai de khong doc
+  // than trang. Cache 150ms tranh quet lai cho tung ung vien.
+  let topBandCache = { at: 0, els: [] };
+  function topBandElements() {
+    if (Date.now() - topBandCache.at < 150 && topBandCache.els.length) return topBandCache.els;
+    const els = deepElements(document, { prune: (el) => {
+      if (el.matches?.('form, table, [role="grid"], [role="tablist"], script, style, template')) return true;
+      const r = el.getBoundingClientRect();
+      return r.top > 280 && r.height > 0;
+    } });
+    topBandCache = { at: Date.now(), els };
+    return els;
   }
 
   // Vùng menu/điều hướng duy nhất addon được chạm vào.
-  const NAV_SCOPE = 'nav, header, aside, [role="navigation"], [role="menu"], [role="menubar"], '
-    + '[role="tree"], [class*="menu" i], [class*="sidebar" i], [class*="navigation" i], '
-    + '[class*="topbar" i], [class*="header" i], [class*="dropdown" i], .cdk-overlay-pane';
+  const NAV_SCOPE = 'nav, header, aside, app-header, app-topbar, app-navbar, app-menu, '
+    + '[role="navigation"], [role="menu"], [role="menubar"], [role="tree"], '
+    + '[class*="menu" i], [class*="sidebar" i], [class*="navigation" i], [class*="navbar" i], '
+    + '[class*="nav-item" i], [class*="nav-link" i], [class*="topbar" i], [class*="header" i], '
+    + '[class*="dropdown" i], .cdk-overlay-pane';
   // ---- Menu cha -> menu con (tên có thể lặp lại) ----
   // Video kiểm tra thật 14/12/2026: "Ngoại trú" mở dropdown; trong đó
   // "Tiếp nhận khám bệnh" là menu CHA có mũi tên, di chuột vào mới hiện
@@ -196,173 +389,554 @@
     if (path.filter((item) => normalize(item) === normalize(label)).length < 2) return label;
     return index < path.length - 1 ? `${label} ▸` : `${label} (menu con)`;
   }
-  const MATERIAL_MENU_ICONS = /(arrow_drop_down|arrow_drop_up|expand_more|expand_less|keyboard_arrow_down|keyboard_arrow_right|chevron_right|chevron_left)/gi;
-  const cleanLabel = (value) => normalize(String(value || '').replace(/[▸▾›»>⌄⌵▼▶]/g, ' ').replace(MATERIAL_MENU_ICONS, ' '));
+  const MATERIAL_MENU_ICONS = /(arrow_drop_down|arrow_drop_up|expand_more|expand_less|keyboard_arrow_down|keyboard_arrow_right|keyboard_arrow_left|chevron_right|chevron_left)/gi;
+  // Chuan hoa de SO nhan: mui ten/hinh trang tri, glyph icon font (vung
+  // rieng PUA), ky tu rong 0, khoang trang la. Sau chuan hoa van khop
+  // CHINH XAC ca nhan, khong khop mot phan o duong Tu mo.
+  const cleanLabel = (value) => normalize(String(value || '')
+    .replace(/[\u200b-\u200d\ufeff\u00ad\ue000-\uf8ff]/g, ' ')
+    .replace(/[▸▾›‹»«>⌄⌵▼▶►◄▲▴▹▿❯❮→∨∧]/g, ' ').replace(MATERIAL_MENU_ICONS, ' ')
+    .replace(/\(\s*\d+\s*\)\s*$/, ''));
+  // Thanh ngang tren cung cua HIS that co the dung the/class tuy bien
+  // (navbar/nav-item/top-menu...) khong khop NAV_SCOPE; ban 1.4.6 tung
+  // phai tim o dai tren cung, P0-006 sau do bo fallback toan trang nen
+  // loi nay quay lai. Du phong 1.9.8 KHONG quet toan trang: chi muc
+  // cap 1 nhan chinh xac, bam duoc, o dai tren cung va nam trong mot
+  // hang chua it nhat 3 nhan menu cap 1 da khao sat cung dong. Nut
+  // nghiep vu trung nhan don le/o noi dung chinh khong du bang chung;
+  // hai ung vien cung du bang chung thi chooseCandidate dung mo ho.
+  const TOP_LEVEL_LABELS = ['Trang chủ', 'Ngoại trú', 'Viện phí và bảo hiểm',
+    'Cận lâm sàng & Module khác', 'Nội trú', 'Điều trị ngoại trú', 'Dược',
+    'Báo cáo và tra cứu', 'Danh mục', 'Quản trị hệ thống', 'Hồ Sơ Bệnh Án']
+    .map((label) => cleanLabel(label));
+  const TOP_LEAF_SELECTOR = 'a, button, li, span, div, p, strong, b, small, label, [role="menuitem"], [role="button"]';
+  // Ảnh HIS thật 18/12/2026: "Dược" xanh đang chọn trên thanh ngang
+  // nhưng Highlight báo chưa thấy. Thanh thật có thể nằm trong main
+  // bao toàn app hoặc wrapper ngang mang class dropdown-menu; luật cũ
+  // loại cả hai, và ứng viên trùng nhãn khiến chọn mơ hồ dừng. Nay
+  // main/wrapper ngang chỉ qua khi hàng trên cùng có nhiều nhãn cấp 1
+  // đã khảo sát; form/bảng/tab/menu con dọc vẫn loại tuyệt đối.
+  function inVerticalSubmenu(el) {
+    const box = composedClosest(el, SUBMENU_LIKE);
+    if (!box || box === el) return false;
+    const r = box.getBoundingClientRect();
+    // Wrapper ngang của cả thanh menu: thấp, rộng, ở dải trên. Menu
+    // con dọc thật cao hơn hoặc hẹp hơn nên vẫn bị loại.
+    return !(r.top >= -4 && r.top <= 220 && r.height <= 96 && r.width >= 300);
+  }
+  function isActiveMenuItem(el) {
+    for (const node of composedAncestors(el).slice(0, 5)) {
+      const cls = ` ${String(node.className || '').toLowerCase()} `;
+      if (/\s(active|selected|current|is-active|is-selected|dang-chon|menu-active|nav-active)\s/.test(cls)) return true;
+      const current = node.getAttribute?.('aria-current');
+      if (current && current !== 'false') return true;
+      if (node.getAttribute?.('aria-selected') === 'true') return true;
+      if (node.getAttribute?.('data-active') === 'true') return true;
+    }
+    return false;
+  }
+  const TOP_LABEL_BY_CLEAN = {
+    'trang chu': 'Trang chủ', 'ngoai tru': 'Ngoại trú',
+    'vien phi va bao hiem': 'Viện phí và bảo hiểm',
+    'can lam sang & module khac': 'Cận lâm sàng & Module khác',
+    'noi tru': 'Nội trú', 'dieu tri ngoai tru': 'Điều trị ngoại trú',
+    'duoc': 'Dược', 'bao cao va tra cuu': 'Báo cáo và tra cứu',
+    'danh muc': 'Danh mục', 'quan tri he thong': 'Quản trị hệ thống',
+    'ho so benh an': 'Hồ Sơ Bệnh Án',
+  };
+  function topLabelOf(el) {
+    const own = cleanLabel(ownText(el));
+    const named = cleanLabel(el.getAttribute?.('aria-label') || el.getAttribute?.('title') || '');
+    if (TOP_LEVEL_LABELS.includes(own)) return own;
+    if (TOP_LEVEL_LABELS.includes(named)) return named;
+    const full = cleanLabel(elementLabel(el));
+    return TOP_LEVEL_LABELS.includes(full) ? full : '';
+  }
+  function topRowLabels(item) {
+    const rect = item.getBoundingClientRect();
+    const centerY = rect.top + rect.height / 2;
+    const labels = new Set();
+    for (const el of topBandElements()) {
+      if (!isMenuLeaf(el) || !isVisible(el)) continue;
+      if (composedClosest(el, `${EXCLUDED_SCOPE}, form`)) continue;
+      if (inVerticalSubmenu(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < -4 || r.top > 220 || Math.abs((r.top + r.height / 2) - centerY) > 30 || r.height > 96) continue;
+      const found = topLabelOf(el);
+      if (found) labels.add(found);
+    }
+    return labels;
+  }
+  function isTopBarMenuItem(item, label) {
+    if (!item || !TOP_LEVEL_LABELS.includes(cleanLabel(label))) return false;
+    if (composedClosest(item, `${EXCLUDED_SCOPE}, form`)) return false;
+    if (inVerticalSubmenu(item)) return false;
+    const rect = item.getBoundingClientRect();
+    if (!isVisible(item) || rect.top < -4 || rect.top > 220 || rect.height < 12 || rect.height > 96 || rect.width < 28) return false;
+    const labels = topRowLabels(item);
+    // Nút nghiệp vụ trong main nằm cùng hàng nhưng chồng hình học lên
+    // mục menu thật không phải mục thanh ngang.
+    for (const el of topBandElements()) {
+      if (!isMenuLeaf(el) || composedContains(item, el) || composedContains(el, item)) continue;
+      if (!isVisible(el) || composedClosest(el, 'table, [role="grid"], [role="tablist"], [role="tab"], form')) continue;
+      if (inVerticalSubmenu(el)) continue;
+      const found = topLabelOf(el);
+      if (!found || found === cleanLabel(label)) continue;
+      const r = el.getBoundingClientRect();
+      const overlapX = Math.min(rect.left + rect.width, r.left + r.width) - Math.max(rect.left, r.left);
+      const overlapY = Math.min(rect.top + rect.height, r.top + r.height) - Math.max(rect.top, r.top);
+      if (overlapX > 8 && overlapY > 8) return false;
+    }
+    // Trong main bao toàn app đòi bằng chứng mạnh hơn: >=4 nhãn cùng
+    // hàng, hoặc mục đang active/selected kèm >=3 nhãn. Nội dung form
+    // trùng nhãn không có hàng menu này nên không qua.
+    const needed = composedClosest(item, 'main') && !isActiveMenuItem(item) ? 4 : 3;
+    return labels.size >= needed && labels.has(cleanLabel(label));
+  }
+  const inNavScope = (item, label, topLevel = false) => Boolean(composedClosest(item, NAV_SCOPE))
+    || (topLevel && isTopBarMenuItem(item, label));
+  // Nhan cua mot muc menu: bo icon (mat-icon chua chu nhu "home",
+  // "people", "expand_more"), mui ten, so dem badge va menu con long
+  // ben trong, ke ca nhan nam trong custom element/shadow DOM/slot va
+  // tach node (Ngoai + tru). Sau chuan hoa van khop chinh xac ca nhan.
+  function elementLabel(el) {
+    let text = '';
+    const walk = (node, depth) => {
+      if (!node || depth > 20 || text.length > 240) return;
+      for (const child of node.childNodes || []) {
+        if (child.nodeType === 3) { text += ` ${child.textContent}`; continue; }
+        if (!child.tagName) continue;
+        if (child.matches?.('svg, i, mat-icon, [aria-hidden="true"], [class*="icon" i], '
+          + '[class*="caret" i], [class*="chevron" i], [class*="arrow" i], '
+          + '[class*="badge" i], [class*="count" i]')) continue;
+        if (child.matches?.(MENU_CONTAINER)) continue;
+        if (/^(home|people|person|group|local_hospital|medical_services|payments|science|bed|medication|description|settings|menu|more_vert|more_horiz|expand_more|expand_less|arrow_drop_down|chevron_right)$/
+          .test(deepText(child, 60).trim())) continue;
+        walk(child, depth + 1);
+        if (child.shadowRoot) walk(child.shadowRoot, depth + 1);
+        if (String(child.tagName).toLowerCase() === 'slot' && child.assignedNodes) {
+          try { child.assignedNodes({ flatten: true }).forEach((n) => {
+            if (n.nodeType === 3) text += ` ${n.textContent}`; else walk(n, depth + 1);
+          }); } catch (error) { /* bo qua slot la */ }
+        }
+      }
+    };
+    walk(el, 0);
+    if (el?.shadowRoot) walk(el.shadowRoot, 0);
+    return text.replace(/\s+/g, ' ').trim()
+      || String(el.getAttribute?.('aria-label') || '').trim();
+  }
+  window.__hisChatbotElementLabel = elementLabel;
+  function isDirectMenuItem(root, item) {
+    const chain = composedAncestors(item).slice(1);
+    for (const node of chain) {
+      if (node === root) break;
+      if (node.matches?.(MENU_CONTAINER)) {
+        const above = chain.slice(chain.indexOf(node) + 1);
+        for (const up of above) {
+          if (up === root) break;
+          if (up.matches?.('li, [role="menuitem"], [role="treeitem"]') || isCustomTag(up)) return false;
+        }
+      }
+    }
+    return true;
+  }
+  const isMenuContainer = (el) => Boolean(el?.matches?.(MENU_CONTAINER))
+    || (isCustomTag(el) && /(submenu|sub-menu|dropdown|overlay|menu-panel)/i
+      .test(`${el.tagName} ${el.className || ''}`));
   function visibleContainers() {
-    return [...document.querySelectorAll(MENU_CONTAINER)]
-      .filter((el) => isVisible(el) && (el.closest(NAV_SCOPE) || el.matches('.cdk-overlay-pane'))
-        && !el.closest(`#${BADGE_ID}, table, [role="grid"], [role="tablist"]`));
+    return deepElements(document)
+      .filter((el) => isMenuContainer(el) && isVisible(el)
+        && (composedClosest(el, NAV_SCOPE) || el.matches('.cdk-overlay-pane, [role="menu"], [role="listbox"]')
+          || isCustomTag(el))
+        && !composedClosest(el, `#${BADGE_ID}, table, [role="grid"], [role="tablist"]`));
   }
   function submenuDom(el) {
     for (const attr of ['aria-controls', 'aria-owns']) {
-      const id = el.getAttribute(attr);
-      const target = id && document.getElementById(id.split(/\s+/)[0]);
+      const id = el.getAttribute(attr)?.split(/\s+/)[0];
+      if (!id) continue;
+      const target = document.getElementById(id)
+        || deepElements(document).find((node) => node.id === id);
       if (target) return target;
     }
-    const roots = [el, el.closest('li')].filter(Boolean);
+    const roots = [el, composedClosest(el, 'li')].filter(Boolean);
     for (const root of roots) {
-      const found = [...root.querySelectorAll(MENU_CONTAINER)]
-        .find((c) => c !== el && !c.contains(el) && !c.closest('table, [role="tablist"]'));
+      const found = deepElements(root)
+        .find((c) => c !== el && isMenuContainer(c) && !composedContains(c, el)
+          && !composedClosest(c, 'table, [role="tablist"]'));
       if (found) return found;
     }
-    const sibling = [...(el.parentElement?.children || [])]
-      .find((c) => c !== el && c.matches?.(MENU_CONTAINER));
+    const parent = composedParent(el);
+    const sibling = [...(parent?.children || [])]
+      .find((c) => c !== el && isMenuContainer(c));
     return sibling || null;
   }
   function hasSubmenu(el) {
     if (!el) return false;
-    const li = el.closest('li');
+    const li = composedClosest(el, 'li');
+    const text = deepText(el, 240);
     return Boolean(submenuDom(el)
-      || ['true', 'menu', 'listbox'].includes(el.getAttribute('aria-haspopup') || '')
+      || !['', 'false'].includes(el.getAttribute('aria-haspopup') || '')
       || el.hasAttribute('aria-expanded') || el.hasAttribute('aria-controls')
       || li?.hasAttribute('aria-expanded')
-      || /has-children|has-submenu|dropdown-submenu|menu-item-has-children/i.test(`${el.className} ${li?.className || ''}`)
-      || /[▸›»▶▼▾⌄]/.test(el.textContent || '')
-      || /(arrow_drop_down|expand_more|keyboard_arrow_down|keyboard_arrow_right|chevron_right)/i.test(el.textContent || '')
-      || el.querySelector('[class*="arrow" i], [class*="caret" i], [class*="chevron" i], [class*="expand" i], [class*="submenu-icon" i]'));
+      || ['dropdown', 'menu'].includes(el.getAttribute('data-toggle') || el.getAttribute('data-bs-toggle') || '')
+      || /has-children|has-child|has-submenu|dropdown-submenu|dropdown-toggle|menu-item-has-children|expandable|submenu-toggle/i.test(`${el.className} ${li?.className || ''}`)
+      || /[▸›»▶▼▾⌄]/.test(text)
+      || /(arrow_drop_down|expand_more|keyboard_arrow_down|keyboard_arrow_right|chevron_right)/i.test(text)
+      || deepElements(el, { maxNodes: 300 }).some((node) => node.matches?.(
+        '[class*="arrow" i], [class*="caret" i], [class*="chevron" i], [class*="expand" i], [class*="submenu-icon" i]')));
   }
   function hoverElement(el) {
     if (!el?.isConnected) return;
     syntheticHoverAt = Date.now();
     try { el.focus({ preventScroll: true }); } catch (error) { /* không focus được vẫn hover */ }
     const rect = el.getBoundingClientRect();
-    const opts = { bubbles: true, cancelable: true, view: window,
+    const opts = { bubbles: true, cancelable: true, view: window, composed: true,
       clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
     for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove']) {
       const Ctor = type.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent;
       try { el.dispatchEvent(new Ctor(type, opts)); } catch (error) { /* bỏ qua loại sự kiện không hỗ trợ */ }
     }
   }
-  function menuCandidates(root, label, topLevel = false) {
+  // Phan tu cha bam duoc co the la div/custom element class tuy bien
+  // boc span nhan + mui ten tach rieng, hoac host cua shadow chua
+  // nhan. Chon to tien cao nhat van dung nguyen nhan, kich thuoc nhu
+  // mot muc menu; thanh chua nhieu nhan khong bao gio khop nguyen
+  // nhan nen khong bi chon nham. Khong suy tu listener.
+  function menuItemElement(el, label) {
+    const wanted = cleanLabel(label);
+    const semantic = composedAncestors(el).slice(0, 5)
+      .find((node) => node.matches?.('a, button, [role="menuitem"], [role="treeitem"], [role="button"]'));
+    if (semantic && (cleanLabel(elementLabel(semantic)) === wanted
+        || cleanLabel(semantic.getAttribute?.('aria-label') || '') === wanted)) return semantic;
+    const li = composedClosest(el, 'li');
+    if (li) {
+      let inner = el;
+      for (const node of composedAncestors(el).slice(1)) {
+        if (node === li) break;
+        if (cleanLabel(elementLabel(node)) === wanted) inner = node;
+      }
+      if (inner !== el || cleanLabel(elementLabel(el)) === wanted) return inner;
+      if (cleanLabel(elementLabel(li)) === wanted) return li;
+    }
+    let item = el;
+    for (const node of composedAncestors(el).slice(1, 7)) {
+      const tag = String(node.tagName || '').toLowerCase();
+      if (['body', 'html', 'main', 'form', 'table', 'ul', 'ol'].includes(tag)) break;
+      if (node.matches?.(MENU_CONTAINER)) break;
+      const rect = node.getBoundingClientRect();
+      if (cleanLabel(elementLabel(node)) !== wanted
+          || rect.height < 12 || rect.height > 96 || rect.width < 28 || rect.width > 360) break;
+      item = node;
+    }
+    return item;
+  }
+  // Ca Tu mo lan Highlight thu cong chi tim trong NAV_SCOPE/dung
+  // container cha (P0-006): khong fallback quet toan trang. Cap 1
+  // ngoai NAV_SCOPE chi qua hinh hoc hang tren (isTopBarMenuItem) voi
+  // nhan chinh xac da khao sat, ke ca custom element/shadow DOM.
+  function menuCandidates(root, label, topLevel = false, strict = false) {
     const wanted = cleanLabel(label);
     const byItem = new Map();
-    for (const el of root.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"], [role="treeitem"]')) {
-      if (el.closest(`#${BADGE_ID}, #${ICON_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, [role="tablist"], [role="tab"], table, [role="grid"]`)) continue;
-      if (root === document && !el.closest(NAV_SCOPE) && !el.matches('[role="menuitem"], [role="treeitem"]') && !(topLevel && el.getBoundingClientRect().top < 200)) continue;
+    const pool = root === document ? topBandElements() : deepElements(root);
+    for (const el of pool) {
+      if (!isMenuLeaf(el) || isMenuContainer(el)) continue;
+      if (composedClosest(el, EXCLUDED_SCOPE)) continue;
       if (!isVisible(el)) continue;
-      const own = cleanLabel(ownText(el)); const full = cleanLabel(el.textContent);
+      const own = cleanLabel(ownText(el)); const full = cleanLabel(elementLabel(el));
+      const named = cleanLabel(el.getAttribute?.('aria-label') || '');
       let score = 0;
-      if (own === wanted) score = 100;
+      if (own === wanted || named === wanted) score = 100;
       else if (full === wanted) score = 90;
-      else if (own.includes(wanted) && own.length <= wanted.length + 24) score = 60;
+      else if (!strict && own.includes(wanted) && own.length <= wanted.length + 24) score = 60;
       if (!score) continue;
-      const item = el.closest('a, button, [role="menuitem"], [role="treeitem"], li, [role="button"]') || el;
-      if (!isVisible(item) || (root !== document && !root.contains(item))) continue;
-      if (topLevel && item.closest(SUBMENU_LIKE)) continue; // cấp 1 không nằm trong dropdown/menu con
-      // Trong một menu con chỉ lấy mục của đúng cấp đó, không lấy mục
-      // nằm sâu trong menu con lồng bên trong.
-      if (root !== document && item.parentElement?.closest(MENU_CONTAINER) !== root) continue;
+      const item = menuItemElement(el, label);
+      if (!(root !== document && composedContains(root, item)) && !inNavScope(item, label, topLevel)) continue;
+      if (topLevel && root === document && !composedClosest(item, NAV_SCOPE) && score < 90) continue;
+      if (!isVisible(item) || (root !== document && !composedContains(root, item))) continue;
+      if (topLevel && inVerticalSubmenu(item)) continue;
+      if (root !== document && !isDirectMenuItem(root, item)) continue;
       if (!byItem.has(item) || score > byItem.get(item)) byItem.set(item, score);
     }
-    // li bọc a cùng nhãn là một mục, không phải hai ứng viên mơ hồ.
     const items = [...byItem].map(([el, score]) => ({ el, score }));
-    const list = items.filter((c) => !items.some((o) => o !== c && c.el.contains(o.el)));
+    const list = items.filter((c) => !items.some((o) => o !== c && composedContains(c.el, o.el)));
     const exact = list.filter((c) => c.score >= 90);
     return exact.length ? exact : list;
   }
 
-  function topMenuFallback(label) {
-    const wanted = cleanLabel(label);
-    const found = [];
-    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
-      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < 0 || rect.top > 220 || !rect.width || !rect.height) return;
-      const text = cleanLabel(el.textContent);
-      if (text === wanted || (text.startsWith(wanted) && text.length <= wanted.length + 4)) found.push({ el, area: rect.width * rect.height, top: rect.top, left: rect.left });
-    });
-    found.sort((a,b)=>(a.top-b.top)||(a.area-b.area)||(a.left-b.left));
-    return found[0]?.el || null;
+  // Chan doan Admin an toan khi Highlight/Tu mo fail cap 1: chi nhan
+  // cap 1 da khao sat, tag/class rut gon cua leaf/item/ancestor gan,
+  // hinh hoc, active, shadow/custom, row labels, ly do loai, version.
+  // Khong noi dung form/benh nhan/route/ten dang nhap.
+  function safeClassList(el) {
+    return String(el?.className || '').split(/\s+/).filter(Boolean)
+      .map((token) => token.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40))
+      .filter((token) => token && !/\d{5,}/.test(token)).slice(0, 6);
   }
+  const safeNodeInfo = (el) => ({
+    tag: String(el?.tagName || '').toLowerCase().slice(0, 40),
+    class: safeClassList(el),
+    custom: isCustomTag(el), inShadow: inShadow(el),
+  });
+  function topMenuDiagnostic(label) {
+    const wantedLabel = TOP_LEVEL_LABELS.includes(cleanLabel(label)) ? label : 'Ngoại trú';
+    const wanted = cleanLabel(wantedLabel);
+    const leafByItem = new Map();
+    for (const el of deepElements(document)) {
+      if (!isMenuLeaf(el) || isMenuContainer(el)) continue;
+      const own = cleanLabel(ownText(el));
+      const named = cleanLabel(el.getAttribute?.('aria-label') || '');
+      if (own !== wanted && named !== wanted
+          && cleanLabel(elementLabel(el)) !== wanted) continue;
+      const item = menuItemElement(el, wantedLabel);
+      const depth = composedAncestors(el).length;
+      if (!leafByItem.has(item) || depth > leafByItem.get(item).depth) {
+        leafByItem.set(item, { el, depth });
+      }
+    }
+    const candidates = [];
+    for (const [item, { el }] of leafByItem) {
+      const rect = item.getBoundingClientRect();
+      const rowLabels = topRowLabels(item);
+      const active = isActiveMenuItem(item);
+      let reason = 'accepted';
+      if (!isVisible(item)) reason = 'not-visible';
+      else if (composedClosest(item, 'form')) reason = 'in-form';
+      else if (composedClosest(item, 'table, [role="grid"]')) reason = 'in-table-or-grid';
+      else if (composedClosest(item, '[role="tablist"], [role="tab"]')) reason = 'in-tab';
+      else if (inVerticalSubmenu(item)) reason = 'in-vertical-submenu';
+      else if (rect.top < -4 || rect.top > 220) reason = 'below-top-band';
+      else if (rect.height < 12 || rect.height > 96 || rect.width < 28) reason = 'item-size';
+      else if (!composedClosest(item, NAV_SCOPE) && !isTopBarMenuItem(item, wantedLabel)) {
+        reason = composedClosest(item, 'main') ? 'in-main-or-form' : 'row-labels<3';
+      }
+      candidates.push({
+        label: wantedLabel,
+        leafTag: String(el.tagName || '').toLowerCase(),
+        itemTag: String(item.tagName || '').toLowerCase(),
+        leafClass: safeClassList(el), itemClass: safeClassList(item),
+        leaf: safeNodeInfo(el), item: safeNodeInfo(item),
+        ancestors: composedAncestors(item).slice(1, 4).map(safeNodeInfo),
+        active,
+        rect: { top: Math.round(rect.top), left: Math.round(rect.left),
+          width: Math.round(rect.width), height: Math.round(rect.height) },
+        rowLabels: [...rowLabels].map((x) => TOP_LABEL_BY_CLEAN[x] || x),
+        rowLabelCount: rowLabels.size, reason,
+      });
+      if (candidates.length >= 12) break;
+    }
+    const acceptedList = candidates.filter((c) => c.reason === 'accepted');
+    const accepted = acceptedList.length;
+    const activeAccepted = acceptedList.filter((c) => c.active).length;
+    if (accepted > 1 && activeAccepted !== 1) acceptedList.forEach((c) => { c.reason = 'duplicate-ambiguous'; });
+    else if (accepted > 1) acceptedList.forEach((c) => { if (!c.active) c.reason = 'duplicate-inactive'; });
+    const rowLabels = new Set();
+    for (const el of topBandElements()) {
+      if (!isMenuLeaf(el) || !isVisible(el)) continue;
+      if (composedClosest(el, 'table, [role="grid"], form, [role="tablist"], [role="tab"]')) continue;
+      if (inVerticalSubmenu(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < -4 || r.top > 220 || r.height > 96) continue;
+      const found = topLabelOf(el);
+      if (found) rowLabels.add(found);
+    }
+    return {
+      contentScriptVersion: String(window.__hisChatbotContentVersion || ''),
+      wantedLabel,
+      topLabels: [...rowLabels].map((x) => TOP_LABEL_BY_CLEAN[x] || x),
+      candidateCount: candidates.length,
+      acceptedCount: accepted,
+      ambiguous: accepted > 1 && activeAccepted !== 1,
+      candidates,
+    };
+  }
+  window.__hisChatbotTopMenuDiagnostic = topMenuDiagnostic;
 
-  function submenuFallback(label, wantParent) {
-    const wanted = cleanLabel(label); const found = [];
-    document.querySelectorAll('a, button, li, span, div, [role="menuitem"], [role="button"]').forEach((el) => {
-      if (el.closest(`#${BADGE_ID}, #his-chatbot-float-panel, #his-chatbot-bubble, table, [role="tablist"]`)) return;
-      if (!isVisible(el)) return;
-      const text = cleanLabel(el.textContent);
-      if (text !== wanted && !(text.startsWith(wanted) && text.length <= wanted.length + 4)) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < 60 || rect.width > 420) return;
-      found.push({ el, parent: hasSubmenu(el), area: rect.width*rect.height, left: rect.left, top: rect.top });
-    });
-    const filtered = found.filter((c)=> wantParent ? c.parent : !c.parent);
-    const list = filtered.length ? filtered : found;
-    list.sort((a,b)=>(a.left-b.left)||(a.area-b.area)||(a.top-b.top));
-    return list[0]?.el || null;
+  // 'match' | 'mismatch' | 'unknown' (không có href dùng được, vd menu
+  // Angular chỉ có click handler): Tự mở chỉ chặn khi CHỨNG MINH sai route.
+  function routeState(el, route) {
+    if (!route) return 'unknown';
+    const href = el.getAttribute?.('href') || deepElements(el, { maxNodes: 200 })
+      .find((node) => node.getAttribute?.('href'))?.getAttribute('href') || '';
+    if (!href || href === '#' || /^javascript:/i.test(href)) return 'unknown';
+    let pathname = '';
+    if (/^#!?\//.test(href)) pathname = href.replace(/^#!?/, '').split('?')[0];
+    else {
+      try {
+        const url = new URL(href, window.location.href);
+        pathname = /^#!?\//.test(url.hash)
+          ? url.hash.replace(/^#!?/, '').split('?')[0] : url.pathname;
+      } catch (error) { return 'unknown'; }
+    }
+    // So theo doan, bo tien to truoc "his" o ca hai ben. Luat hau to cu
+    // doi phan chung >=3 doan nen href dung ma ngan (/trang-chu,
+    // /bao-cao/bc, /emr/hsba khi thieu /new/his) bi coi la sai route va
+    // Tu mo dung oan. href la cha cua route ban do (vd /xet-nghiem so
+    // voi route con thong-tin-benh-nhan) la "chua chung minh sai", chi
+    // route mau thuan that moi la mismatch.
+    const core = (value) => {
+      const segs = String(value || '').split(/[?#]/)[0].split('/').filter(Boolean);
+      const at = segs.indexOf('his');
+      return at >= 0 ? segs.slice(at + 1) : segs;
+    };
+    const a = core(pathname), b = core(route);
+    if (!a.length || !b.length) return 'unknown';
+    const endsWith = (segs, tail) => tail.length <= segs.length
+      && tail.every((seg, i) => seg === segs[segs.length - tail.length + i]);
+    const startsWith = (segs, head) => head.length <= segs.length
+      && head.every((seg, i) => seg === segs[i]);
+    if (endsWith(a, b) || startsWith(a, b)) return 'match';
+    if (a.length >= 2 && startsWith(b, a)) return 'unknown';
+    return 'mismatch';
   }
-  function chooseCandidate(candidates, path, index, route) {
+  function chooseCandidate(candidates, path, index, route, strict = false) {
     let list = candidates;
     if (!list.length) return null;
     const duplicate = path.filter((i) => normalize(i) === normalize(path[index])).length > 1;
     if (index < path.length - 1) {
       const parents = list.filter((c) => hasSubmenu(c.el));
       if (parents.length) list = parents;
-      else if (duplicate || list.length > 1) return null; // không chắc là menu cha: dừng, không đoán
+      // Nhieu ung vien ma khong phan biet duoc cha: mo ho that, dung.
+      // DUNG MOT ung vien nhan chinh xac trong dung container thi di
+      // tiep du khong thay dau mui ten/aria (menu hover overlay cua HIS
+      // co the khong co dau nao); cap sau se tu dung neu menu con khong
+      // mo ra. Luat cu dung oan ca cha-con trung ten o day.
+      else if (list.length > 1) return null;
     } else {
       const leaves = list.filter((c) => !hasSubmenu(c.el));
       if (leaves.length) list = leaves;
-      else if (duplicate) return null;
+      // La duy nhat bi nhan nham co menu con (icon mui ten trang tri)
+      // van qua kiem route o duoi; nhieu ung vien con lai thi dung.
       if (route) {
-        const byRoute = list.filter((c) => {
-          const href = c.el.getAttribute?.('href') || c.el.querySelector?.('a[href]')?.getAttribute('href') || '';
-          try { return new URL(href, window.location.href).pathname.replace(/\/$/, '') === route.replace(/\/$/, ''); }
-          catch (error) { return false; }
-        });
-        if (byRoute.length) list = byRoute;
+        if (strict) {
+          // Lá có href sai route bị loại hẳn; còn ứng viên khớp route thì
+          // chỉ giữ ứng viên khớp.
+          list = list.filter((c) => routeState(c.el, route) !== 'mismatch');
+          const byRoute = list.filter((c) => routeState(c.el, route) === 'match');
+          if (byRoute.length) list = byRoute;
+          if (!list.length) return null;
+        } else {
+          const byRoute = list.filter((c) => routeState(c.el, route) === 'match');
+          if (byRoute.length) list = byRoute;
+        }
       }
     }
     if (list.length === 1) return list[0].el;
-    if (index === 0) { // menu cấp 1 trên thanh ngang: lấy mục trên cùng, trái nhất
-      const sorted = [...list].sort((a,b)=>{const ra=a.el.getBoundingClientRect(),rb=b.el.getBoundingClientRect();return (ra.top-rb.top)||(ra.left-rb.left);});
-      if (sorted[0].el.getBoundingClientRect().top < 200) return sorted[0].el;
+    // Cấp 1 trùng nhãn: đúng một mục đang active/selected/aria-current
+    // (ảnh Dược xanh đang chọn) là bằng chứng phân biệt; hai mục cùng
+    // active hoặc không mục nào active vẫn dừng mơ hồ, không chọn trái nhất.
+    if (index === 0) {
+      const active = list.filter((c) => isActiveMenuItem(c.el));
+      if (active.length === 1) return active[0].el;
     }
     return null; // còn mơ hồ thì dừng tại cấp này
   }
-  function findSubmenu(parent, snapshot, label) {
+  const parentLabel = (el) => elementLabel(el);
+  function findSubmenu(parent, snapshot, label, strict = false) {
     const dom = submenuDom(parent);
-    if (dom) return dom;
+    // Container con cua dung cha da xac minh (ke ca cha thanh ngang
+    // ngoai NAV_SCOPE) la bang chung du; overlay tach roi van phai moi
+    // hien sau hover va chua dung muc can tim o duoi.
+    if (dom && (composedClosest(dom, NAV_SCOPE) || composedContains(parent, dom)
+        || composedContains(composedClosest(parent, 'li'), dom)
+        || isTopBarMenuItem(parent, parentLabel(parent)))) return dom;
+    if (dom) return null; // container của cha ngoài NAV_SCOPE: không đoán overlay khác (cả Tự mở lẫn thủ công)
     // Menu con tách rời (overlay): chỉ nhận container MỚI hiện sau khi
     // mở đúng menu cha này, không chứa menu cha và chứa mục cần tìm.
     const fresh = visibleContainers().filter((c) => !(snapshot && snapshot.has(c))
-      && !c.contains(parent) && menuCandidates(c, label).length);
-    return fresh.length === 1 ? fresh[0] : null;
+      && !composedContains(c, parent) && menuCandidates(c, label, false, strict).length);
+    // Mot overlay thuong la .cdk-overlay-pane > [role=menu] > ul: ba
+    // container long nhau cung chua muc can tim, khong phai ba menu mo
+    // ho. Giu lop ngoai cung; con hai overlay tach roi moi la mo ho.
+    const outer = fresh.filter((c) => !fresh.some((o) => o !== c && composedContains(o, c)));
+    return outer.length === 1 ? outer[0] : null;
   }
   async function resolveStep(ctx, index, token, timeoutMs = 4000) {
     const cached = ctx.resolved[index];
-    if (cached?.isConnected && isVisible(cached)) return cached;
+    if (cached?.isConnected && isVisible(cached) && inNavScope(cached, ctx.path[index], index === 0)) return cached;
+    const strict = Boolean(ctx.strictAuto);
     const started = Date.now(); let lastHover = 0;
     while (!token?.cancelled) {
-      let el = null;
+      let el = null; let candidates = []; let hasContainer = false;
       if (index === 0) {
-        el = chooseCandidate(menuCandidates(document, ctx.path[0], true), ctx.path, 0, ctx.route) || topMenuFallback(ctx.path[0]);
+        // Cap 1 trong menu thu gon: container overlay ma nut ⋮ vua mo
+        // (muc trong do bi luat topLevel loai vi nam trong dropdown).
+        const box = ctx.containers[0];
+        if (box?.isConnected && isVisible(box)) {
+          hasContainer = true;
+          candidates = menuCandidates(box, ctx.path[0], false, strict);
+        } else {
+          hasContainer = true; // vung dieu huong cua trang
+          candidates = menuCandidates(document, ctx.path[0], true, strict);
+        }
+        el = chooseCandidate(candidates, ctx.path, 0, ctx.route, strict);
       } else {
         const parent = ctx.resolved[index - 1];
         if (!parent?.isConnected) return null;
-        if (Date.now() - lastHover > 450) { hoverElement(parent); lastHover = Date.now(); }
+        if (Date.now() - lastHover > 250) { hoverElement(parent); lastHover = Date.now(); }
         let container = ctx.containers[index];
-        if (!container?.isConnected) container = findSubmenu(parent, ctx.snapshots[index - 1], ctx.path[index]);
+        // Container cu bi an/thay DOM khi menu dong mo lai: tim lai,
+        // khong cho mai mot node da chet.
+        if (!container?.isConnected || !isVisible(container)) {
+          const found = findSubmenu(parent, ctx.snapshots[index - 1], ctx.path[index], strict);
+          if (found && isVisible(found)) container = found;
+        }
         if (container && isVisible(container)) {
+          hasContainer = true;
           ctx.containers[index] = container;
-          el = chooseCandidate(menuCandidates(container, ctx.path[index]), ctx.path, index, ctx.route);
+          candidates = menuCandidates(container, ctx.path[index], false, strict);
+          el = chooseCandidate(candidates, ctx.path, index, ctx.route, strict);
         }
       }
-      if (!el && index > 0) el = submenuFallback(ctx.path[index], index < ctx.path.length - 1);
+      if (ctx.diag) ctx.diag.steps[index] = { index, label: ctx.path[index],
+        candidates: candidates.length, container: hasContainer };
+      // P0-006 + hòa giải vòng 3: không đường nào có fallback quét
+      // toàn trang. Không thấy trong NAV_SCOPE/container cha thì hết
+      // thời gian chờ là dừng và nói rõ ở showStep/openByMenu.
       if (el) { ctx.resolved[index] = el; return el; }
       if (Date.now() - started >= timeoutMs) return null;
-      await wait(100);
+      await wait(50);
     }
     return null;
+  }
+  // Menu thu gon ⋮ cua thanh dieu huong (ban do: Ho So Benh An nam trong
+  // ⋮; ⋮ cua luoi la hop chon cot, ngoai NAV_SCOPE/bang nen bi loai).
+  // Chi bam khi DUNG MOT nut thu gon trong vung dieu huong, va chi nhan
+  // overlay MOI hien sau cu bam do chua dung muc cap 1 can tim.
+  async function openOverflowMenu(ctx, token) {
+    if (ctx.overflowTried) return false;
+    ctx.overflowTried = true;
+    const strict = Boolean(ctx.strictAuto);
+    const icons = ['⋮', '⋯', '…', '...', '☰', '≡', 'more_vert', 'more_horiz', 'menu'];
+    const buttons = deepElements(document)
+      .filter((el) => (el.matches?.('button, a, [role="button"], [role="menuitem"]') || isCustomTag(el))
+        && isVisible(el) && composedClosest(el, NAV_SCOPE) && !composedClosest(el, SUBMENU_LIKE)
+        && !composedClosest(el, `#${BADGE_ID}, table, [role="grid"], [role="tablist"]`))
+      .filter((el) => {
+        const text = deepText(el, 60);
+        const named = String(el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+        return icons.includes(text)
+          || /^(more_vert|more_horiz|thêm|xem thêm|menu|mở menu|danh mục khác)$/i.test(named);
+      });
+    const outer = buttons.filter((el) => !buttons.some((o) => o !== el && composedContains(o, el)));
+    if (ctx.diag) ctx.diag.overflow = `${outer.length} nút thu gọn trong vùng điều hướng`;
+    if (outer.length !== 1 || token?.cancelled) return false;
+    const snapshot = new Set(visibleContainers());
+    outer[0].click();
+    const started = Date.now();
+    while (!token?.cancelled && Date.now() - started < 1800) {
+      const fresh = visibleContainers().filter((c) => !snapshot.has(c)
+        && menuCandidates(c, ctx.path[0], false, strict).length);
+      const boxes = fresh.filter((c) => !fresh.some((o) => o !== c && composedContains(o, c)));
+      if (boxes.length === 1) {
+        ctx.containers[0] = boxes[0];
+        if (ctx.diag) ctx.diag.overflow = 'đã mở ⋮ duy nhất, thấy cấp 1 trong overlay';
+        return true;
+      }
+      if (boxes.length > 1) return false; // mo ho that
+      await wait(100);
+    }
+    return false;
   }
   function keepMenuOpen(ctx, index) {
     if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
@@ -405,67 +979,76 @@
   }
 
   async function showStep() {
-    if (!state) return;
+    if (!state || !isCurrent()) return;
+    const current = state;
     const { path, index } = state;
     if (index >= path.length) {
       reportProgress(path.length, 'done');
-      clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>', 2000);
-      closeMenus(state.resolved);
+      // Hoan thanh la tat ngay khung/badge/icon, khong treo cho.
+      stop();
+      closeMenus(current.resolved);
+      window.__hisChatbotNavDoneAt = Date.now();
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
-      state.waitingFor = null;
       return;
     }
-    const label = path[index];
-    const el = await resolveStep(state, index, null, index === 0 ? 600 : 2500);
+    reportProgress(index, 'current');
+    if (index > 0) showBadge(`<b>Bước ${index + 1}/${path.length}:</b> đang mở menu con “${escapeHtml(displayLabel(path, index))}”…`
+      + '<button type="button">Dừng chỉ đường</button>');
+    let el = await resolveStep(state, index, null, index === 0 ? 600 : 4000);
+    if (!el && index === 0 && state === current
+        && await openOverflowMenu(state, null)) {
+      el = await resolveStep(state, 0, null, 1500);
+    }
+    // Da dung/huy hoac co luot dieu huong moi trong luc cho menu mo cham:
+    // khong sang muc cua luot cu, khong cham state da bi xoa.
+    if (state !== current || !isCurrent()) return false;
     clearHighlight();
     if (!el) {
       reportProgress(index, 'error');
       showBadge(`<b>Bước ${index + 1}/${path.length}:</b> chưa thấy chắc chắn “${escapeHtml(displayLabel(path, index))}”`
         + (index ? ' trong menu con vừa mở. Tôi dừng tại đây, không bấm đoán.' : ' trên thanh menu. Có thể menu đang thu gọn hoặc tài khoản chưa được cấp quyền.')
-        + '<button type="button">Đóng</button>');
+        + '<button type="button">Đóng</button>', 8000);
       state.waitingFor = null;
       return false;
     }
-    el.classList.add('his-chatbot-highlight-target');
+    markHighlight(el);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
     showIcon(el);
     state.waitingFor = el;
+    state.lastStepAt = Date.now();
+    armHighlightExpiry();
     state.snapshots[index] = new Set(visibleContainers());
     keepMenuOpen(state, index);
     reportProgress(index, 'current');
     const last = index === path.length - 1;
-    showBadge(`<b>Bước ${index + 1}/${path.length}:</b> ${last || index === 0 ? 'bấm' : 'đưa chuột vào'} “${escapeHtml(displayLabel(path, index))}” đang sáng`
+    showBadge(`<b>Bước ${index + 1}/${path.length}:</b> bấm “${escapeHtml(displayLabel(path, index))}” đang sáng`
       + `${last ? (index ? ' trong menu con để mở chức năng.' : ' để mở chức năng.') : (index === 0 ? ' để mở menu.' : ' để mở menu con bên phải.')}`
       + '<button type="button">Dừng chỉ đường</button>');
     return true;
   }
 
+  const eventTarget = (event) => event.composedPath?.()[0] || event.target;
+  // Chot 18/12/2026 12:40: Highlight thu cong tung buoc, KHONG timeline
+  // tu chay, KHONG hover tu sang cap. Highlight buoc N cho nguoi dung
+  // bam dung muc dang sang -> highlight mat -> doc menu cap tiep theo
+  // -> highlight buoc N+1, toi muc cuoi. Bam sai muc khac khong nhay
+  // buoc, nhac bam muc dang sang. Tu mo la che do rieng (openByMenu).
   document.addEventListener('click', (event) => {
-    if (!state || !state.waitingFor) return;
-    if (event.target.closest(`#${BADGE_ID}`)) return;
-    if (state.waitingFor.contains(event.target) || event.target === state.waitingFor) {
+    if (!isCurrent() || !state || !state.waitingFor) return;
+    const target = eventTarget(event);
+    if (composedClosest(target, `#${BADGE_ID}`)) return;
+    if (composedContains(state.waitingFor, target)) {
+      clearHighlight();
       state.index += 1;
       state.waitingFor = null;
-      // Let the menu expand / page navigate before looking for the next label.
-      setTimeout(showStep, 500);
+      reportProgress(Math.min(state.index, state.path.length - 1), 'current');
+      setTimeout(showStep, 120);
+    } else {
+      showBadge(`<b>Bước ${state.index + 1}/${state.path.length}:</b> anh/chị bấm mục “${escapeHtml(displayLabel(state.path, state.index))}” đang sáng nhé.`
+        + '<button type="button">Dừng chỉ đường</button>');
     }
   }, true);
-  // Menu cha mở bằng hover: người dùng đưa chuột vào mục đang sáng
-  // thì sang cấp menu con, không bắt phải bấm menu cha.
-  let hoverAdvanceTimer = null;
-  document.addEventListener('mouseover', (event) => {
-    if (!state?.waitingFor || state.index < 1 || state.index >= state.path.length - 1) return;
-    const target = state.waitingFor;
-    if (!(target.contains(event.target) || event.target === target) || !hasSubmenu(target)) return;
-    clearTimeout(hoverAdvanceTimer);
-    hoverAdvanceTimer = setTimeout(() => {
-      if (!state || state.waitingFor !== target) return;
-      state.index += 1; state.waitingFor = null; showStep();
-    }, 400);
-  }, true);
-
 
   // Tự mở chức năng bằng cách click lần lượt từng cấp menu trong cùng
   // phiên (mở thẳng route bằng URL thường bị HIS báo không cấp quyền).
@@ -477,31 +1060,52 @@
     normal: { showMs: 450, settleMs: 200 },
     fast: { showMs: 250, settleMs: 120 },
   };
+  // Kiểm lại ngay trước .click() (P0-006): DOM có thể đã đổi trong lúc
+  // chờ nhịp/hover. Phần tử phải còn trong NAV_SCOPE, đúng container cha,
+  // nhãn chính xác, là ứng viên duy nhất khi tìm lại, và lá không sai route.
+  function safeToClick(ctx, index, el) {
+    if (!el?.isConnected || !isVisible(el) || !inNavScope(el, ctx.path[index], index === 0)) return false;
+    if (composedClosest(el, EXCLUDED_SCOPE)) return false;
+    const wanted = cleanLabel(ctx.path[index]);
+    const exactLeaf = deepElements(el, { maxNodes: 400 }).filter(isMenuLeaf)
+      .some((n) => !inVerticalSubmenu(n) && (cleanLabel(ownText(n)) === wanted
+        || cleanLabel(n.getAttribute?.('aria-label') || '') === wanted));
+    if (cleanLabel(ownText(el)) !== wanted && cleanLabel(elementLabel(el)) !== wanted
+        && cleanLabel(el.getAttribute?.('aria-label') || '') !== wanted && !exactLeaf) return false;
+    let root = document;
+    if (index > 0 || ctx.containers[0]) {
+      root = ctx.containers[index];
+      if (!root?.isConnected || !composedContains(root, el)) return false;
+    } else if (inVerticalSubmenu(el)) return false;
+    if (index === ctx.path.length - 1 && routeState(el, ctx.route) === 'mismatch') return false;
+    return chooseCandidate(
+      menuCandidates(root, ctx.path[index], root === document, true),
+      ctx.path, index, ctx.route, true) === el;
+  }
   async function openByMenu(path, speed, navId, route) {
     activeNav = { navId, path, index: 0, finished: false };
     const pace = NAV_PACE[speed] || NAV_PACE.normal;
     const token = { cancelled: false };
     autoNav = token;
-    const ctx = { path, route, resolved: [], containers: [], snapshots: [] };
+    const ctx = { path, route, resolved: [], containers: [], snapshots: [], strictAuto: true,
+      diag: beginNavDiagnostic('Tự mở', path) };
     try {
       for (let index = 0; index < path.length; index += 1) {
         let el = await resolveStep(ctx, index, token, index === 0 ? 600 : 4000);
-        if (!el && index === 0 && !token.cancelled) {
-          const overflow = [...document.querySelectorAll('button, [role="button"]')]
-            .find((item) => isVisible(item) && item.closest(NAV_SCOPE)
-              && ['⋮', '…', '...'].includes((item.textContent || '').trim()));
-          if (overflow) { overflow.click(); el = await resolveStep(ctx, index, token); }
+        if (!el && index === 0 && !token.cancelled
+            && await openOverflowMenu(ctx, token)) {
+          el = await resolveStep(ctx, 0, token, 1500);
         }
         if (token.cancelled) return { ok: false, stopped: true };
         if (!el) {
           reportProgress(index, 'error');
           clearHighlight();
           showBadge(`<b>Bước ${index + 1}/${path.length}:</b> chưa thấy chắc chắn “${escapeHtml(displayLabel(path, index))}”`
-            + '. Tôi dừng tại đây, không bấm đoán.<button type="button">Đóng</button>');
+            + '. Tôi dừng tại đây, không bấm đoán.<button type="button">Đóng</button>', 8000);
           return { ok: false, failedStep: index + 1, label: path[index] };
         }
         clearHighlight();
-        el.classList.add('his-chatbot-highlight-target');
+        markHighlight(el);
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
         showIcon(el);
@@ -513,28 +1117,74 @@
         await wait(pace.showMs);
         if (token.cancelled) return { ok: false, stopped: true };
         hoverElement(el);
+        const failClick = () => {
+          reportProgress(index, 'error');
+          clearHighlight();
+          showBadge(`<b>Bước ${index + 1}/${path.length}:</b> chưa thấy chắc chắn “${escapeHtml(displayLabel(path, index))}”`
+            + '. Tôi dừng tại đây, không bấm đoán.<button type="button">Đóng</button>', 8000);
+          return { ok: false, failedStep: index + 1, label: path[index] };
+        };
         if (index < path.length - 1) {
           // Menu cha thường mở menu con bằng hover; chỉ bấm khi hover
           // chưa làm menu con hiện (bấm menu cha có thể đóng/điều hướng).
-          const opened = await resolveStep(ctx, index + 1, token, 800);
-          if (!opened && !token.cancelled) el.click();
-        } else el.click();
+          // Cho hover mo menu con toi da 1000 ms roi bam cha: menu mo
+          // nhanh tra ve ngay, menu chi mo bang click khong phai cho
+          // 1,8 giay/cap nhu truoc; nhip Vua 450+200 ms giu nguyen.
+          const opened = await resolveStep(ctx, index + 1, token, 1000);
+          const containerOpen = ctx.containers[index + 1]?.isConnected
+            && isVisible(ctx.containers[index + 1]);
+          if (!opened && !containerOpen && !token.cancelled) {
+            if (!safeToClick(ctx, index, el)) return failClick();
+            el.click();
+          }
+          // Container đã mở nhưng cấp sau mơ hồ/sai route: không bấm cha,
+          // vòng cấp sau sẽ dừng an toàn khi hết thời gian chờ.
+        } else {
+          if (!safeToClick(ctx, index, el)) return failClick();
+          el.click();
+        }
         await wait(pace.settleMs);
         if (token.cancelled) return { ok: false, stopped: true };
       }
       if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; }
       reportProgress(path.length, 'done');
       clearHighlight();
-      showBadge('<b>Đã tới chức năng cần mở.</b><button type="button">Đóng</button>', 2000);
+      clearBadgeTimer();
+      document.getElementById(BADGE_ID)?.remove();
+      window.__hisChatbotNavDoneAt = Date.now();
       closeMenus(ctx.resolved);
       setTimeout(() => window.dispatchEvent(new CustomEvent('his-chatbot-highlight-form-now')), 700);
       return { ok: true, steps: path.length, pace };
     } finally { if (autoNav === token) autoNav = null; if (navKeepTimer) { clearInterval(navKeepTimer); navKeepTimer = null; } }
   }
 
+  // Doi man hinh/route: xoa highlight/badge/icon cu (tru khi dang
+  // Tu mo hoac vua sang buoc moi trong 1,5 giay - do la mot phan cua
+  // dieu huong dang huong dan). Form highlight nghe su kien rieng.
+  let lastRouteKey = window.__hisChatbotCurrentRoute();
+  setInterval(() => {
+    if (!isCurrent()) return;
+    const route = window.__hisChatbotCurrentRoute();
+    if (route === lastRouteKey) return;
+    lastRouteKey = route;
+    window.dispatchEvent(new CustomEvent('his-chatbot-route-changed'));
+    const guiding = autoNav || (state?.waitingFor
+      && Date.now() - (state.lastStepAt || 0) < 1500);
+    if (!guiding && (state || highlightedEl
+        || document.getElementById(BADGE_ID))) stop();
+  }, 1000);
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || message.type !== 'his-chatbot-clear-highlight') return false;
+    stop();
+    window.dispatchEvent(new CustomEvent('his-chatbot-clear-all-highlight'));
+    sendResponse({ ok: true });
+    return false;
+  });
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || message.type !== 'his-chatbot-ping') return false;
-    sendResponse({ ok: true });
+    let version = '';
+    try { const m = chrome.runtime.getManifest(); version = m.version_name || m.version || ''; } catch (error) { /* ngoài extension */ }
+    sendResponse({ ok: true, version });
     return false;
   });
 
@@ -560,42 +1210,24 @@
     }
     stop(); // huy auto-nav/timer cua phien truoc, tranh hai vong dieu huong chong nhau
     activeNav = { navId: message.navId, path, index: 0, finished: false };
-    state = { path, route: message.route, index: 0, waitingFor: null, resolved: [], containers: [], snapshots: [] };
+    state = { path, route: message.route, index: 0, waitingFor: null, resolved: [], containers: [], snapshots: [],
+      diag: beginNavDiagnostic('Highlight', path) };
     showStep().then((found) => sendResponse({ ok: true, found, label: path[0], steps: path.length }))
       .catch(() => sendResponse({ ok: false }));
     return true;
   });
 })();
 
-// ---- Popup watcher: error / warning popups on VNPT HIS ----
-// DEFAULT ON when no choice is saved; an explicit false in Settings is
-// respected. It watches only a narrow popup/alert/toast/validation
-// allowlist, scrubs obvious identifiers, and forwards the text to the
-// Side Panel locally. It never calls AI or stores popup text.
+// ---- Popup reader: error / warning popups on VNPT HIS (1.9.8) ----
+// KHONG tu doc nua: khong observer, khong storage setting, khong tu gui
+// bong bong khi mo panel/menu. Chi khi nguoi dung bam nut doc loi
+// (panel gui his-chatbot-read-popups) moi quet mot lan allowlist hep,
+// che dinh danh, tra ket qua cho panel xu ly cuc bo. Khong AI/storage.
 (() => {
-  if (window.__hisChatbotPopupWatcherInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotPopupWatcherInstalled = '1.8.6-test-connect';
-
-  let enabled = false;
-  let observer = null;
-  const setEnabled = (value) => {
-    enabled = value === true;
-    if (enabled && document.body && !observer) {
-      observer = new MutationObserver(schedule);
-      observer.observe(document.body, { childList: true, subtree: true });
-      schedule();
-    } else if (!enabled && observer) {
-      observer.disconnect(); observer = null; seen.clear();
-    }
-  };
-  try {
-    chrome.storage?.local.get('hisChatbotWatchPopups', (items) => {
-      setEnabled(!items || items.hisChatbotWatchPopups !== false);
-    });
-    chrome.storage?.onChanged.addListener((changes) => {
-      if (changes.hisChatbotWatchPopups) setEnabled(changes.hisChatbotWatchPopups.newValue !== false);
-    });
-  } catch (error) { /* storage unavailable; panel can retry on next open */ }
+  if (window.__hisChatbotPopupWatcherInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotPopupWatcherInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
 
   const SELECTORS = [
     '[role="dialog"]', '[role="alertdialog"]', '[role="alert"]',
@@ -607,9 +1239,8 @@
     'mat-error', '.ant-form-item-explain-error', '[class*="error-message"]',
     '[class*="validation-error"]', '[class*="invalid-feedback"]',
   ].join(',');
-  const seen = new Map();
 
-  const scrub = (text) => String(text || '')
+  const localScrub = (text) => String(text || '')
     .replace(/\s+/g, ' ').trim()
     .replace(/\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]')
@@ -618,18 +1249,45 @@
     .replace(/\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]')
     .replace(/\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]')
     .slice(0, 600);
+  // 1.9.4 P1-005: popup qua cổng nhạy cảm dùng chung khi policy đã nạp
+  // (manifest/tiêm lại đều nạp sensitive-policy.js trước file này).
+  const scrub = (text) => globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(text).text.slice(0, 600)
+    : localScrub(text);
 
   const classify = (text) => {
-    const t = text.toLocaleLowerCase('vi-VN')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const t = ` ${text.toLocaleLowerCase('vi-VN')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, ' ')} `;
     // Không spam thành công/xác nhận/thông tin thường. Chỉ lỗi/cảnh báo
     // rõ ràng mới vào chat; MSG... vẫn được giữ để đối chiếu kho tại máy.
-    if (/(thanh cong|da luu|da gui|hoan thanh|xac nhan|ban co muon|ban co chac|dong y khong)/.test(t)
-        && !/(loi|that bai|error|failed|exception)/.test(t)) return null;
-    if (/(loi|that bai|khong the|khong duoc|khong [a-z ]{0,20}duoc|mat ket noi|bi chan|trung|het han|khong hop le|thieu|bat buoc|error|failed|exception|\bmsg\d+\b)/.test(t)) return 'error';
-    if (/(canh bao|chu y|warning|luu y)/.test(t)) return 'warning';
+    // 1.9.8: khop cum co ngu canh, khong khop chu con: "gioi thieu"
+    // (Thong ke nguoi gioi thieu trong menu that) tung bi regex "thieu"
+    // doc thanh loi thieu du lieu; "trung tam" cung khong phai trung lap.
+    if (/( thanh cong | da luu | da gui | hoan thanh | xac nhan | ban co muon | ban co chac | dong y khong )/.test(t)
+        && !/( loi | that bai | error | failed | exception )/.test(t)) return null;
+    if (/( loi | that bai | khong the | khong duoc | mat ket noi | bi chan | trung lap | trung ma | trung du lieu | da ton tai | het han | khong hop le | thieu thong tin | thieu du lieu | thieu truong | con thieu | bat buoc | error | failed | exception | msg\d+ )/.test(t)) return 'error';
+    if (/( canh bao | chu y | warning | luu y )/.test(t)) return 'warning';
     return null;
   };
+  // Menu/dropdown dieu huong (cdk-overlay-pane chua danh sach chuc nang)
+  // khong phai popup loi, ke ca nhan chua chu de bi hieu nham. Chi
+  // toast/alert/dialog/validation that moi qua; dialog chua menu +
+  // thong bao loi rieng thi phan tu alert/toast con tu duoc quet.
+  const NAV_OVERLAY = '[role="menu"], [role="menubar"], [role="listbox"], [role="navigation"], '
+    + '[class*="dropdown-menu" i], [class*="submenu" i], [class*="sub-menu" i], '
+    + '[class*="main-menu" i], [class*="top-menu" i]';
+  function isNavigationOverlay(el) {
+    if (el.closest(NAV_OVERLAY) || el.querySelector(NAV_OVERLAY)) return true;
+    if (el.querySelector('[role="menuitem"], [role="option"]')) return true;
+    const items = [...el.querySelectorAll('a, button, li, [role="button"]')]
+      .filter((x) => visible(x) && (x.innerText || x.textContent || '').trim().length >= 2
+        && (x.innerText || x.textContent || '').trim().length <= 80);
+    // Danh sach >=3 muc bam duoc ngan = menu chuc nang; hop loi thuong
+    // chi 1-2 nut Dong/Dong y. Validation rieng (mat-error...) khong
+    // qua ham nay nen khong bi loai oan.
+    return items.length >= 3 && !el.querySelector('[role="alert"], [role="alertdialog"]');
+  }
 
   function visible(el) {
     const rect = el.getBoundingClientRect();
@@ -639,36 +1297,26 @@
       && Number(style.opacity || 1) > 0;
   }
 
-  function scan() {
-    if (!enabled || !document.body) return;
-    const now = Date.now();
+  function collectPopups() {
+    const found = [];
+    if (!isCurrent() || !document.body) return found;
     for (const el of document.querySelectorAll(SELECTORS)) {
       if (el.closest('#his-chatbot-highlight-badge, table, [role="grid"]')) continue;
-      if (!visible(el)) continue;
+      if (!visible(el) || isNavigationOverlay(el)) continue;
       const text = scrub(el.innerText || el.textContent || '');
       if (text.length < 8 || text.length > 600) continue;
       const kind = classify(text);
       if (!kind) continue;
-      // Prefer the smallest matching element to avoid duplicate parents.
       if ([...el.querySelectorAll(SELECTORS)].some((child) => visible(child)
         && scrub(child.innerText || child.textContent || '').length >= 8)) continue;
-      const last = seen.get(text) || 0;
-      if (now - last < 30000) continue;
-      seen.set(text, now);
-      try {
-        // No route/title/username attached: popup text only.
-        chrome.runtime.sendMessage({ type: 'his-chatbot-popup', kind, text });
-      } catch (error) { /* side panel may be closed */ }
+      if (!found.some((x) => x.text === text)) found.push({ kind, text });
     }
-    for (const [text, at] of seen) if (now - at > 120000) seen.delete(text);
+    return found.slice(0, 3);
   }
-
-  let timer = null;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(scan, 600); };
-  chrome.runtime.onMessage.addListener((message) => {
-    if (message && message.type === 'his-chatbot-scan-popups' && enabled) {
-      seen.clear();
-      scan();
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message && (message.type === 'his-chatbot-read-popups'
+        || message.type === 'his-chatbot-scan-popups')) {
+      sendResponse({ ok: true, popups: collectPopups() });
     }
     return false;
   });
@@ -679,11 +1327,17 @@
 // (same sidepanel.html in an iframe) over the page. Side Panel via
 // the toolbar icon keeps working as before.
 (() => {
-  if (window.__hisChatbotBubbleInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotBubbleInstalled = '1.8.6-test-connect';
+  if (window.__hisChatbotBubbleInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotBubbleInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
 
   function install() {
-    if (!document.body || document.getElementById('his-chatbot-bubble')) return;
+    if (!document.body) return;
+    // Tab con bong/panel cua ban cu (iframe da bi cat): go roi cai lai,
+    // khong de nut chet va khong chong hai bong.
+    document.getElementById('his-chatbot-bubble')?.remove();
+    document.getElementById('his-chatbot-float-panel')?.remove();
     const bubble = document.createElement('button');
     bubble.id = 'his-chatbot-bubble';
     bubble.type = 'button';
@@ -771,8 +1425,10 @@
 // read. If no allowlisted icon is found the result says unverified
 // instead of inventing numbers.
 (() => {
-  if (window.__hisChatbotScreenIntelInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotScreenIntelInstalled = '1.8.6-test-connect';
+  if (window.__hisChatbotScreenIntelInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotScreenIntelInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
   const isVisibleEl = (el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -786,13 +1442,16 @@
     + 'nav [aria-current="true"], [role="navigation"] [aria-current="true"]';
   const moduleName = () => {
     for (const el of document.querySelectorAll(SCREEN_NAME_SELECTORS)) {
-      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      // Breadcrumb có thể chứa tên/mã: nghi nhạy cảm thì bỏ, không trả thô.
+      if (globalThis.HisSensitivePolicy?.assessSensitive(raw).blocked) continue;
+      const text = globalThis.HisSensitivePolicy
+        ? globalThis.HisSensitivePolicy.scrubQuestion(raw).text : raw;
       if (text && text.length <= 80 && !/\d{6,}/.test(text)) return text;
     }
     return '';
   };
-  const cleanRoute = (pathname) => pathname.split('/').map((seg) =>
-    (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg).join('/');
+  const cleanRoute = window.__hisChatbotCleanRoute;
 
   // Nhan dieu huong dang chon, allowlist cung: chi tra ve nhan khop dung
   // danh sach menu cap 1 / tab Tiep nhan da khao sat. Khong doc than
@@ -802,8 +1461,19 @@
     'Cận lâm sàng & Module khác', 'Nội trú', 'Điều trị ngoại trú', 'Dược',
     'Báo cáo và tra cứu', 'Danh mục', 'Quản trị hệ thống', 'Hồ Sơ Bệnh Án'];
   const KNOWN_TABS = ['Tiếp nhận bệnh nhân', 'Danh sách bệnh nhân tiếp nhận',
-    'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định'];
-  const navLabel = (el) => (el.textContent || '').replace(/[▼▾⌄▸›»]/g, ' ')
+    'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định', 'Danh sách khám bệnh'];
+  // Muc trai cua luot kham (anh that 16/12/2026, chi nhan dieu huong):
+  // chi khop dung nguyen van trong vung dieu huong, khong bang/form/ho so.
+  const EXAM_SECTIONS = ['Kết quả khám tổng hợp', 'DS phiếu đã chỉ định', 'Khám lâm sàng',
+    'Chỉ định dịch vụ CLS', 'Chỉ định dịch vụ khác', 'Chỉ định thuốc, vật tư',
+    'Xử trí khám bệnh', 'Danh sách phiếu', 'CSSK Bà mẹ & Trẻ em', 'In ấn',
+    'Bệnh án chi tiết', 'Khám sức khỏe'];
+  // Bo icon/mui ten/badge nhu dieu huong: nhan "people Ngoai tru expand_more"
+  // truoc day khong bao gio khop allowlist nen du phong nhan chet lang.
+  const navLabel = (el) => String(window.__hisChatbotElementLabel?.(el) ?? el.textContent ?? '')
+    .replace(/[\u200b-\u200d\ufeff\ue000-\uf8ff]/g, ' ')
+    .replace(/[▸▾›‹»«>⌄⌵▼▶►◄▲▴▹▿❯❮→∨∧]/g, ' ')
+    .replace(/\b(arrow_drop_down|arrow_drop_up|expand_more|expand_less|keyboard_arrow_down|keyboard_arrow_right|chevron_right|chevron_left)\b/gi, ' ')
     .replace(/\s+/g, ' ').trim();
   const pickLabel = (selectors, allowed) => {
     for (const selector of selectors) {
@@ -815,36 +1485,205 @@
     }
     return '';
   };
-  // Menu trái trong lượt khám + tiêu đề form: allowlist cứng các nhãn
-  // đã quan sát trên HIS thật (Khám bệnh > Chỉ định dịch vụ CLS...).
-  const KHAM_LEFT = ['Chỉ định dịch vụ CLS', 'Danh sách phiếu',
-    'CSSK Bà mẹ & Trẻ em', 'Khám sức khỏe', 'Khác', 'Lịch sử khám'];
-  const leftMenu = () => pickLabel([
-    'aside [aria-current="page"]', 'aside [aria-current="true"]',
-    '[class*="sidebar"] [class*="active"]', '[class*="side-menu"] [class*="active"]',
-    '[class*="left-menu"] [class*="active"]', 'aside .active',
-    '[role="tree"] [aria-selected="true"]', '[role="menu"] [aria-current="true"]',
-  ], KHAM_LEFT);
-  const formTitle = () => {
-    for (const el of document.querySelectorAll('h1, h2, [class*="form-title"], [class*="page-title"], [class*="card-title"]')) {
-      if (!isVisibleEl(el)) continue;
-      const text = navLabel(el);
-      const hit = KHAM_LEFT.find((label) => text.toLocaleUpperCase('vi-VN') === label.toLocaleUpperCase('vi-VN'));
-      if (hit) return hit;
+  const examLabels = () => {
+    const scopes = document.querySelectorAll('aside, nav, [role="navigation"], [role="menu"], '
+      + '[role="tablist"], [role="tree"], [class*="sidebar" i], [class*="side-menu" i], '
+      + '[class*="vertical-tab" i], [class*="tab-list" i], [class*="menu" i]');
+    const found = new Map();
+    for (const scope of scopes) {
+      for (const el of scope.querySelectorAll('a, button, li, span, div, [role="tab"], [role="menuitem"], [role="treeitem"]')) {
+        if (!isVisibleEl(el) || el.closest('table, [role="grid"], form')) continue;
+        const label = navLabel(el);
+        if (!EXAM_SECTIONS.includes(label)) continue;
+        const item = el.closest('a, button, li, [role="tab"], [role="menuitem"], [role="treeitem"]') || el;
+        const active = [el, item].some((x) => x.getAttribute('aria-selected') === 'true'
+          || ['page', 'true'].includes(x.getAttribute('aria-current') || '')
+          || /(^|[-_ ])(active|selected|current)([-_ ]|$)/i.test(String(x.className || '')));
+        if (!found.has(label) || active) found.set(label, active);
+      }
     }
-    return '';
+    return { examSections: [...found.keys()],
+      examSection: [...found].find(([, active]) => active)?.[0] || '' };
   };
+  // Danh tinh header hien thi local o dau panel (1.9.17, quet sau
+  // 1.9.19): chi dai header tren cung, gom custom element/shadow DOM
+  // mo/text tach node. Ten co so phai chua tu khoa co so y te o goc
+  // trai; ten dang nhap la token mot dong goc phai trong vung
+  // user/account/profile hoac dai tren cung. Khong doc form/bang/
+  // menu/noi dung, khong luu tru, panel khong gui di dau, khong suy
+  // ma don vi tu header. Nhieu bien the cung ten (ngan/dai, hoa/
+  // thuong) thi chon ten cu the nhat; nhieu ten khac nhau khong
+  // phan biet duoc thi tra rong, khong doan.
+  const FACILITY_RE = /(trạm y tế|bệnh viện|trung tâm y tế|phòng khám|sở y tế|chi nhánh|cơ sở y tế)/i;
+  const ROLE_LABELS = ['Quản trị hệ thống', 'Quản trị viên', 'Nhân viên', 'Bác sĩ',
+    'Điều dưỡng', 'Dược sĩ', 'Kế toán', 'Tiếp nhận', 'Admin', 'Administrator'];
+  const normIdentity = (value) => String(value || '').replace(/\s+/g, ' ').trim()
+    .toLocaleLowerCase('vi-VN').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  function facilityCandidate(raw) {
+    let text = String(raw || '').replace(/\s+/g, ' ').trim();
+    // Brand gom ten co so + dong mo ta phan mem: lay phan truoc dong
+    // mo ta neu phan do dung la ten co so.
+    const softwareAt = text.search(/phần mềm|quản lý thông tin bệnh viện/i);
+    if (softwareAt > 0) text = text.slice(0, softwareAt).replace(/[-–—|·:]+$/, '').trim();
+    else if (softwareAt === 0) return '';
+    // Bo tien to ma 5 so neu header tu ghi (khong suy ma tu day, chi
+    // tranh hien hai ma khi panel da co ma nguoi dung khai).
+    text = text.replace(/^(72|74|79)[0-9]{3}\s*[-–—:]\s*/, '').trim();
+    if (!text || text.length > 90 || /\d{6,}/.test(text) || !FACILITY_RE.test(text)) return '';
+    // Text ghep tu nhieu ten co so khac nhau (khung bao chung) khong
+    // phai mot ten co so: bo, de cac ung vien rieng tu phan biet.
+    if ((text.match(new RegExp(FACILITY_RE.source, 'gi')) || []).length > 1) return '';
+    if (globalThis.HisSensitivePolicy?.assessSensitive(text).blocked) return '';
+    return text;
+  }
+  function pickFacility(candidates) {
+    const byNorm = new Map();
+    for (const text of candidates) {
+      const key = normIdentity(text);
+      if (!byNorm.has(key) || text.length > byNorm.get(key).length) byNorm.set(key, text);
+    }
+    const variants = [...byNorm.entries()];
+    // Bien the ngan la mot phan cua bien the dai cung ten (vd "Tram y
+    // te" trong "Tram y te phuong Mau"): giu ban cu the nhat.
+    const specific = variants.filter(([key]) => !variants
+      .some(([other]) => other !== key && other.includes(key)));
+    return specific.length === 1 ? specific[0][1] : '';
+  }
+  function headerIdentity() {
+    const deep = globalThis.__hisChatbotDeep;
+    if (!deep) return { facilityName: '', loginName: '' };
+    const width = window.innerWidth || 1200;
+    const facility = []; const login = []; const loginInUserScope = [];
+    const els = deep.deepElements(document, { prune: (el) => {
+      if (el.matches?.('form, table, [role="grid"], [role="tablist"], script, style, template')) return true;
+      const r = el.getBoundingClientRect();
+      return r.top > 150 && r.height > 0;
+    } });
+    for (const el of els) {
+      if (!isVisibleEl(el)) continue;
+      if (['html', 'body', 'main'].includes(String(el.tagName || '').toLowerCase())) continue;
+      if (deep.composedClosest(el, 'table, [role="grid"], form, nav, [role="navigation"], '
+        + '[role="menubar"], [role="menu"], [role="tablist"], [role="tab"], '
+        + '#his-chatbot-highlight-badge, #his-chatbot-float-panel, #his-chatbot-bubble')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < -4 || r.top > 110 || r.height > 72 || r.width < 8) continue;
+      const text = deep.deepText(el, 160);
+      if (!text || text.length > 120) continue;
+      if (r.left < width * 0.55) {
+        const candidate = facilityCandidate(text);
+        if (candidate) facility.push(candidate);
+      }
+      if (r.left > width * 0.45) {
+        const scopeText = deep.composedAncestors(el).slice(0, 6)
+          .map((node) => `${node.tagName || ''} ${node.className || ''} ${node.id || ''}`).join(' ');
+        const userScope = /user|account|profile|login|username|avatar/i.test(scopeText);
+        // Nhãn tài khoản HIS thật hai dòng: tên hiển thị (có thể nhiều
+        // chữ, viết hoa) trên, vai trò dưới; deepText gộp thành một
+        // chuỗi nên phải tách vai trò ở cuối. Tên nhiều chữ chỉ nhận
+        // khi trong vùng user, có dòng vai trò đi kèm, hoặc viết hoa
+        // toàn bộ ở dải trên cùng; nhãn menu/tìm kiếm loại trừ.
+        let name = text; let hasRole = false;
+        for (const role of ROLE_LABELS) {
+          if (name.length > role.length && name.endsWith(role)) {
+            name = name.slice(0, -role.length).trim(); hasRole = true; break;
+          }
+        }
+        const words = name.split(' ');
+        const singleToken = /^[A-Za-z][A-Za-z0-9._-]{2,39}$/.test(name);
+        const displayName = words.length >= 2 && words.length <= 4
+          && words.every((w) => /^[\p{L}][\p{L}0-9._-]{1,19}$/u.test(w))
+          && (userScope || hasRole || name === name.toLocaleUpperCase('vi-VN'));
+        const excluded = ROLE_LABELS.includes(name) || FACILITY_RE.test(name)
+          || /^(trang chủ|ngoại trú|nội trú|dược|danh mục|báo cáo.*|quản trị hệ thống|tìm chức năng.*|phần mềm.*)$/i.test(name);
+        if ((singleToken || displayName) && !excluded
+            && !globalThis.HisSensitivePolicy?.assessSensitive(name).blocked) {
+          if (userScope || hasRole) loginInUserScope.push(name);
+          else if (r.top < 72) login.push(name);
+        }
+      }
+    }
+    const loginByNorm = new Map();
+    for (const name of (loginInUserScope.length ? loginInUserScope : login)) {
+      const key = normIdentity(name);
+      if (!loginByNorm.has(key) || name.length > loginByNorm.get(key).length) {
+        loginByNorm.set(key, name);
+      }
+    }
+    const uniqueLogin = [...loginByNorm.values()];
+    return {
+      facilityName: pickFacility(facility),
+      loginName: uniqueLogin.length === 1 ? uniqueLogin[0] : '',
+    };
+  }
+  // Nhan menu cap 1 dang chon trong custom/shadow: quet sau dai tren,
+  // chi nhan allowlist + active/aria-current, duy nhat moi nhan.
+  function deepTopMenuLabel() {
+    const deep = globalThis.__hisChatbotDeep;
+    if (!deep) return '';
+    const found = new Set();
+    for (const el of deep.deepElements(document, { prune: (node) => {
+      if (node.matches?.('form, table, [role="grid"], [role="tablist"]')) return true;
+      const r = node.getBoundingClientRect();
+      return r.top > 280 && r.height > 0;
+    } })) {
+      if (!isVisibleEl(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < -4 || r.top > 220 || r.height > 96) continue;
+      const label = navLabel(el);
+      if (!TOP_MENUS.includes(label)) continue;
+      const active = deep.composedAncestors(el).slice(0, 5).some((node) =>
+        ['page', 'true'].includes(node.getAttribute?.('aria-current') || '')
+        || node.getAttribute?.('aria-selected') === 'true'
+        || /(^|[-_ ])(active|selected|current|is-active|is-selected)([-_ ]|$)/i
+          .test(String(node.className || '')));
+      if (active) found.add(label);
+    }
+    return found.size === 1 ? [...found][0] : '';
+  }
   const navLabels = () => ({
-    leftMenu: leftMenu(),
-    formTitle: formTitle(),
     topMenu: pickLabel(['nav [aria-current="page"]', 'nav [aria-current="true"]',
       '[role="menubar"] [aria-current="page"]', '[role="navigation"] [aria-current="true"]',
       'nav .active', 'header nav .active', 'header .active',
-      '[class*="menu"] [class*="active"]', '[class*="Menu"] [class*="active"]'], TOP_MENUS),
+      '[class*="menu"] [class*="active"]', '[class*="Menu"] [class*="active"]'], TOP_MENUS)
+      || deepTopMenuLabel(),
     tab: pickLabel(['[role="tab"][aria-selected="true"]', '.mat-mdc-tab.mdc-tab--active',
       '.mat-tab-label-active', '.ant-tabs-tab-active', '.nav-tabs .nav-link.active',
       '[class*="tab"][class*="active"]', '[class*="Tab"][class*="active"]'], KNOWN_TABS),
+    ...examLabels(),
+    // Tieu de form: chi dung mot nhan allowlist, khong tra chu tu do.
+    formTitle: pickLabel(['h1','h2','h3','h4','[class*="form-title" i]','[class*="page-title" i]','[class*="card-title" i]'], ['Chỉ định dịch vụ CLS']),
   });
+
+  // Chan doan Admin: nhan muc menu NHIN THAY trong vung dieu huong de
+  // test Chrome that gui lai khi selector/nhan chua khop. Chi khi panel
+  // xin diagnostic:true (phien Admin); loai bang/form/vung tai khoan,
+  // nhan dai/co day so/nghi nhay cam bi bo, khong than trang/gia tri o.
+  const navMenuLabels = () => {
+    const deep = globalThis.__hisChatbotDeep;
+    const out = [];
+    const els = deep ? deep.deepElements(document) : [...document.querySelectorAll('a, button, li')];
+    for (const el of els) {
+      const tag = String(el.tagName || '').toLowerCase();
+      if (!['a', 'button', 'li'].includes(tag) && !deep?.isCustomTag(el)
+          && !['menuitem', 'treeitem'].includes(el.getAttribute?.('role') || '')) continue;
+      if (!isVisibleEl(el)) continue;
+      const scope = deep ? deep.composedClosest(el, 'nav, aside, [role="navigation"], [role="menu"], '
+        + '[role="menubar"], [class*="sidebar" i], [class*="main-menu" i], [class*="top-menu" i], '
+        + '[class*="dropdown-menu" i], .cdk-overlay-pane')
+        : el.closest('nav, aside, [role="menu"]');
+      if (!scope) continue;
+      if (deep?.composedClosest(el, 'table, [role="grid"], form, [class*="user" i], '
+        + '[class*="account" i], [class*="profile" i], [class*="avatar" i], '
+        + '[class*="facility" i], [class*="brand" i], [class*="logo" i], #his-chatbot-highlight-badge')) continue;
+      const label = navLabel(el);
+      if (label.length < 2 || label.length > 70 || /\d{4,}/.test(label)) continue;
+      if (globalThis.HisSensitivePolicy?.assessSensitive(label).blocked) continue;
+      if (!out.includes(label)) out.push(label);
+      if (out.length >= 80) return out;
+    }
+    return out;
+  };
 
   // Nhan trang thai duy nhat duoc dem. Dem bang selector khop dung
   // title/aria-label ben trong dong bang; code khong doc chu cua dong,
@@ -874,11 +1713,11 @@
     if (!message || message.type !== 'his-chatbot-analyze-screen') return false;
     const started = performance.now();
     const url = new URL(location.href);
-    const hashRoute = url.hash.startsWith('#/') ? url.hash.slice(1).split('?')[0] : '';
-    const route = cleanRoute(hashRoute.split('/').filter(Boolean).length >= 2 ? hashRoute : url.pathname);
+    const route = window.__hisChatbotCurrentRoute();
     const data = {
       module: moduleName(),
       navLabels: navLabels(),
+      headerIdentity: headerIdentity(),
       route,
       title: '', // khong doc document.title (co the chua dinh danh)
       url: url.origin + route, // query/hash/ID segments stripped
@@ -894,6 +1733,11 @@
       data.tables = visibleCount('table, [role="table"], [role="grid"]');
     }
     if (message.status === true) data.patientStatuses = patientStatuses();
+    if (message.diagnostic === true) {
+      const lastNav = window.__hisChatbotLastNavDiagnostic?.() || null;
+      data.diagnostic = { navMenuLabels: navMenuLabels(), lastNav,
+        topMenu: window.__hisChatbotTopMenuDiagnostic?.(lastNav?.path?.[0] || 'Ngoại trú') || null };
+    }
     data.elapsedMs = Math.round(performance.now() - started);
     sendResponse({ ok: true, data });
     return false;
@@ -904,14 +1748,19 @@
 // Lists visible field labels (with required markers) and button labels
 // so the chatbox can guide data entry on the current form.
 (() => {
-  if (window.__hisChatbotFormScanInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotFormScanInstalled = '1.8.6-test-connect';
+  if (window.__hisChatbotFormScanInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotFormScanInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
     return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
   };
-  const cleanText = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // P1-005: nhãn/nút qua cổng chung (aria-label có thể chứa tên/mã).
+  const cleanText = (value) => (globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(value).text
+    : String(value || '').replace(/\s+/g, ' ').trim()).slice(0, 80);
   function fieldLabel(el) {
     if (el.id) {
       const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
@@ -951,8 +1800,10 @@
     sendResponse({
       ok: true,
       data: {
-        route: location.pathname,
-        title: cleanText(document.title),
+        // Route sạch như mọi đường khác; không đọc document.title
+        // (có thể chứa tên/mã hồ sơ) — panel không dùng title này.
+        route: window.__hisChatbotCurrentRoute(),
+        title: '',
         fields: fields.slice(0, 40),
         buttons: buttons.slice(0, 20),
       },
@@ -970,15 +1821,17 @@
 // caret position. Never reads form values, table rows, cookies, storage
 // or tokens.
 (() => {
-  if (window.__hisChatbotErrorContextInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotErrorContextInstalled = '1.8.6-test-connect';
+  if (window.__hisChatbotErrorContextInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotErrorContextInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
   const visible = (el) => {
     const r = el.getBoundingClientRect(); const st = window.getComputedStyle(el);
     return r.width > 0 && r.height > 0 && st.display !== 'none' && st.visibility !== 'hidden';
   };
   const noAccent = (v) => String(v || '').toLocaleLowerCase('vi-VN')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-  const scrub = (input) => String(input || '').replace(/\s+/g, ' ').trim()
+  const localScrub = (input) => String(input || '').replace(/\s+/g, ' ').trim()
     .replace(/\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]')
     .replace(/(họ\s*(?:và\s*)?tên|tên bệnh nhân|bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận|điều trị)\s*[:\-]\s*[^,;|\n]+/gi, '$1: [đã ẩn]')
@@ -986,7 +1839,20 @@
     .replace(/\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]')
     .replace(/\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]')
     .slice(0, 400);
-  const isErrorText = (t) => /(loi|canh bao|that bai|khong the|khong duoc|khong [a-z ]{0,20}duoc|mat ket noi|bi chan|trung|het han|khong hop le|thieu|bat buoc|error|failed|exception|warning)/.test(noAccent(t));
+  const scrub = (text) => globalThis.HisSensitivePolicy
+    ? globalThis.HisSensitivePolicy.scrubQuestion(text).text.slice(0, 400)
+    : localScrub(text);
+  const isErrorText = (t) => /( loi | canh bao | that bai | khong the | khong duoc | mat ket noi | bi chan | trung lap | trung ma | trung du lieu | da ton tai | het han | khong hop le | thieu thong tin | thieu du lieu | thieu truong | con thieu | bat buoc | error | failed | exception | warning | msg\d+ )/
+    .test(` ${noAccent(t).replace(/[^a-z0-9]+/g, ' ')} `);
+  const NAV_OVERLAY = '[role="menu"], [role="menubar"], [role="listbox"], [role="navigation"], '
+    + '[class*="dropdown-menu" i], [class*="submenu" i], [class*="sub-menu" i], '
+    + '[class*="main-menu" i], [class*="top-menu" i]';
+  const isNavigationOverlay = (el) => Boolean(el.closest(NAV_OVERLAY) || el.querySelector(NAV_OVERLAY)
+    || el.querySelector('[role="menuitem"], [role="option"]')
+    || ([...el.querySelectorAll('a, button, li, [role="button"]')]
+      .filter((x) => visible(x) && (x.innerText || x.textContent || '').trim().length >= 2
+        && (x.innerText || x.textContent || '').trim().length <= 80).length >= 3
+      && !el.querySelector('[role="alert"], [role="alertdialog"]')));
   const POPUPS = '[role="alertdialog"],[role="alert"],mat-dialog-container,.swal2-popup,.ant-modal,.ant-notification,.ant-message,[class*="toast"],[class*="notification"],[class*="snackbar"]';
   const VALIDATION = 'mat-error,.ant-form-item-explain-error,[class*="error-message"],[class*="validation-error"],[class*="invalid-feedback"]';
   function labelFor(el) {
@@ -1018,6 +1884,7 @@
   }
   let lastFocusedField = null;
   document.addEventListener('focusin', (event) => {
+    if (!isCurrent()) return;
     const field = fieldInfo(event.target);
     if (field) lastFocusedField = field;
   }, true);
@@ -1025,7 +1892,8 @@
     if (!message || message.type !== 'his-chatbot-read-error-context') return false;
     const popups = [];
     document.querySelectorAll(POPUPS).forEach((el) => {
-      if (!visible(el) || el.closest('#his-chatbot-highlight-badge, table, [role="grid"]')) return;
+      if (!visible(el) || isNavigationOverlay(el)
+        || el.closest('#his-chatbot-highlight-badge, table, [role="grid"]')) return;
       if ([...el.querySelectorAll(POPUPS)].some((c) => visible(c))) return;
       const text = scrub(el.innerText || el.textContent || '');
       if (text.length >= 8 && isErrorText(text) && !popups.includes(text)) popups.push(text);
@@ -1044,8 +1912,7 @@
     });
     const active = document.querySelector('[aria-current="page"], [class*="breadcrumb"] li:last-child');
     const module = scrub(active?.textContent || '').slice(0, 80);
-    const route = location.pathname.split('/').map((seg) =>
-      (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg).join('/');
+    const route = window.__hisChatbotCurrentRoute();
     const currentField = fieldInfo(document.activeElement);
     const focusedField = currentField ? { ...currentField, current: true }
       : lastFocusedField ? { ...lastFocusedField, current: false } : null;
@@ -1066,15 +1933,22 @@
 // only checks emptiness locally: values are never stored, returned or
 // sent; password/hidden and other non-entry types are skipped.
 (() => {
-  if (window.__hisChatbotFormHighlightInstalled === '1.8.6-test-connect') return;
-  window.__hisChatbotFormHighlightInstalled = '1.8.6-test-connect';
+  if (window.__hisChatbotFormHighlightInstalled === window.__hisChatbotContentVersion) return;
+  window.__hisChatbotFormHighlightInstalled = window.__hisChatbotContentVersion;
+  const generation = window.__hisChatbotGeneration;
+  const isCurrent = () => generation === window.__hisChatbotGeneration;
   const style = document.createElement('style');
   style.textContent = `.his-form-highlight{outline:3px solid #f5c400!important;outline-offset:1px!important;box-shadow:0 0 0 5px rgba(245,196,0,.35)!important;background:rgba(255,235,150,.35)!important;border-radius:6px!important}
   .his-form-next{outline:3px solid #f5c400!important;outline-offset:0!important;box-shadow:0 0 0 4px rgba(245,196,0,.35)!important;border-radius:6px!important}`;
   document.documentElement.appendChild(style);
   let optIn = false;        // storage hisFormHighlightEnabled, mac dinh tat
-  let sessionExplicit = false; // nguoi dung chu dong yeu cau trong phien trang nay
-  const enabled = () => optIn || sessionExplicit;
+  let sessionUntil = 0;     // chi trong phien huong dan dang hoat dong
+  let expiryTimer = null;
+  // 1.9.19: khong tu Highlight form khi mo panel/chua co huong dan.
+  // Chi bat khi dieu huong vua hoan thanh (form-now) hoac panel gui
+  // explicit trong luot huong dan, va tu tat sau 12 giay; doi man
+  // hinh/cau hoi/hoan thanh la xoa ngay, khong treo khung/badge/icon.
+  const enabled = () => sessionUntil > Date.now();
   const visible=(el)=>{const r=el.getBoundingClientRect(),st=getComputedStyle(el);return r.width>0&&r.height>0&&st.display!=='none'&&st.visibility!=='hidden';};
   // Chi chu cua nhan (label/mat-label/[class*=label]) hoac aria-label;
   // khong doc innerText cua khung bao (co the chua lua chon dropdown).
@@ -1101,9 +1975,16 @@
     const r=btn.getBoundingClientRect(); icon.style.left=Math.round(r.right-26)+'px'; icon.style.top=Math.round(Math.max(4,r.top-28))+'px';
   }
   function clearFormHighlight(){
+    sessionUntil = 0;
+    if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
     document.querySelectorAll('.his-form-highlight,.his-form-next')
       .forEach((el)=>el.classList.remove('his-form-highlight','his-form-next'));
     document.getElementById('his-save-warning')?.remove();
+  }
+  function activateFormHighlight(){
+    sessionUntil = Date.now() + 12000;
+    if (expiryTimer) clearTimeout(expiryTimer);
+    expiryTimer = setTimeout(clearFormHighlight, 12000);
   }
   function refresh(){
     if (!enabled()) return 0; // tat: khong cham vao bat ky o nao
@@ -1131,15 +2012,27 @@
     chrome.storage?.onChanged.addListener((changes) => {
       if (!changes.hisFormHighlightEnabled) return;
       optIn = changes.hisFormHighlightEnabled.newValue === true;
-      if (enabled()) refresh(); else clearFormHighlight();
+      // Bat cong tac khong tu Highlight ngay; chi phien huong dan sau
+      // do moi bat. Tat cong tac thi xoa ngay.
+      if (!optIn) clearFormHighlight();
     });
   } catch (error) { /* storage unavailable; panel can retry on next open */ }
-  document.addEventListener('input',()=>{ if (enabled()) setTimeout(refresh,50); },true);
-  document.addEventListener('change',()=>{ if (enabled()) setTimeout(refresh,50); },true);
-  window.addEventListener('his-chatbot-highlight-form-now',()=>{ if (enabled()) setTimeout(refresh,300); });
+  document.addEventListener('input',()=>{ if (isCurrent() && enabled()) setTimeout(refresh,50); },true);
+  document.addEventListener('change',()=>{ if (isCurrent() && enabled()) setTimeout(refresh,50); },true);
+  window.addEventListener('his-chatbot-highlight-form-now',()=>{
+    // Chi khi dieu huong vua hoan thanh that va cong tac dang bat.
+    if (isCurrent() && optIn && Date.now() - (window.__hisChatbotNavDoneAt || 0) < 3000) {
+      activateFormHighlight(); setTimeout(refresh,300);
+    }
+  });
+  window.addEventListener('his-chatbot-clear-all-highlight',()=>{ if (isCurrent()) clearFormHighlight(); });
+  window.addEventListener('his-chatbot-route-changed',()=>{ if (isCurrent()) clearFormHighlight(); });
   chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
     if(!message||message.type!=='his-chatbot-highlight-form')return false;
-    if (message.explicit === true) sessionExplicit = true;
+    // Panel chi gui explicit:true ngay sau khi dieu huong hoan thanh
+    // trong luot huong dan nguoi dung yeu cau; mo panel/cau khong
+    // huong dan khong bao gio kich hoat.
+    if (message.explicit === true && optIn) activateFormHighlight();
     if (!enabled()) { sendResponse({ok:true, enabled:false, remaining:null}); return false; }
     setTimeout(()=>sendResponse({ok:true, enabled:true, remaining:refresh()}),600);
     return true;

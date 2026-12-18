@@ -18,6 +18,26 @@
   const MAX_HIGHLIGHTS = 6;
   const MAX_HIGHLIGHT_CHARS = 160;
   const FALLBACK_HIGHLIGHT = 'Bản cập nhật mới tối ưu trải nghiệm.';
+  // 1.9.4 P0-005/P1-010: đường cập nhật ĐÓNG BĂNG cho tới khi có artifact
+  // addon bất biến cài được trên máy sạch. version.json hiện không có
+  // zipUrl/sha256 nên không thông báo, không mời tải. Khi có artifact
+  // thật, chỉ chấp nhận đúng allowlist dưới đây + SHA-256 bắt buộc;
+  // archive nhánh di động (main.zip), host/repo khác, thiếu/sai hash đều
+  // bị từ chối. Không bịa URL/hash trong code hay version.json.
+  const UPDATE_TIMEOUT_MS = 8000;
+  const MANIFEST_ALLOWLIST = 'https://raw.githubusercontent.com/Vinhdo5885/his-chatbot/main/version.json';
+  const ZIP_PATH_RE = /^\/Vinhdo5885\/his-chatbot\/releases\/download\/([^/]+)\/([^/]+\.zip)$/;
+  function allowedManifestUrl(value) {
+    const u = httpsUrl(value);
+    return u && u.href === MANIFEST_ALLOWLIST ? u : null;
+  }
+  function allowedZipUrl(value) {
+    const u = httpsUrl(value);
+    if (!u || u.hostname !== 'github.com' || u.search || u.hash) return null;
+    const m = u.pathname.match(ZIP_PATH_RE);
+    if (!m || ['main', 'master', 'latest'].includes(m[1].toLowerCase())) return null;
+    return u;
+  }
   let shownInfo = null;
 
   function parseSemver(value) {
@@ -78,8 +98,8 @@
   function validateManifest(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('File version.json không đúng định dạng.');
     if (!parseSemver(data.version)) throw new Error('Số phiên bản trong version.json không đúng dạng 1.2.3.');
-    const zip = httpsUrl(data.zipUrl);
-    if (!zip) throw new Error('Link ZIP trong version.json phải là HTTPS.');
+    const zip = allowedZipUrl(data.zipUrl);
+    if (!zip) throw new Error('Chưa có gói cập nhật cài được trong danh sách cho phép.');
     let publishedAt = '';
     if (data.publishedAt) {
       const d = new Date(data.publishedAt);
@@ -87,7 +107,7 @@
       publishedAt = d.toISOString();
     }
     const sha256 = data.sha256 ? String(data.sha256).trim().toLowerCase() : '';
-    if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Mã SHA-256 trong version.json không hợp lệ.');
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Gói cập nhật thiếu mã SHA-256 bắt buộc.');
     return {
       version: String(data.version).trim(),
       zipUrl: zip.href,
@@ -104,7 +124,8 @@
       version: info.version,
       zipUrl: info.zipUrl,
       highlights: info.highlights || [],
-      publishedAt: info.publishedAt || ''
+      publishedAt: info.publishedAt || '',
+      sha256: info.sha256
     };
   }
 
@@ -123,11 +144,15 @@
     });
   }
   function currentVersion() {
-    try { return chrome.runtime.getManifest().version; } catch (_) { return '1.8.6'; }
+    // Một nguồn phiên bản: manifest. Không đọc được thì không thông báo
+    // cập nhật (không dùng số dự phòng cũ).
+    try { return chrome.runtime.getManifest().version || ''; } catch (_) { return ''; }
   }
-  function configuredUrl(stored) {
+  function configuredUrl() {
+    // URL override cũ trong storage bị bỏ hẳn (dọn ở checkForUpdate);
+    // chỉ link đóng gói trong code và vẫn phải qua allowlist.
     const fallback = typeof window !== 'undefined' ? window.UPDATE_MANIFEST_URL : '';
-    return String(stored || fallback || '').trim();
+    return String(fallback || '').trim();
   }
   async function hasOrigin(url) {
     try { return !!(await chrome.permissions.contains({ origins: [url.origin + '/*'] })); }
@@ -189,7 +214,7 @@
   function showUpdateNotice(info) {
     let clean;
     try { clean = validateManifest(info); } catch (_) { return false; }
-    if (compareSemver(clean.version, currentVersion()) <= 0) { hideUpdateNotice(); return false; }
+    if (!(compareSemver(clean.version, currentVersion()) > 0)) { hideUpdateNotice(); return false; }
     const e = els();
     if (!e.notice || !e.noticeText) return false;
     shownInfo = clean;
@@ -236,7 +261,7 @@
     if (!cached) return null;
     let info = null;
     try { info = validateManifest(cached); } catch (_) { info = null; }
-    if (!info || compareSemver(info.version, currentVersion()) <= 0) {
+    if (!info || !(compareSemver(info.version, currentVersion()) > 0)) {
       await storageRemove(KEYS.cache);
       hideUpdateNotice();
       return null;
@@ -249,7 +274,8 @@
     const now = options && Number.isFinite(options.now) ? options.now : Date.now();
     const stored = await storageGet([KEYS.url, KEYS.lastCheck, KEYS.cache, KEYS.skippedLegacy]);
     if (stored[KEYS.skippedLegacy]) await storageRemove(KEYS.skippedLegacy);
-    const rawUrl = configuredUrl(stored[KEYS.url]);
+    if (stored[KEYS.url]) await storageRemove(KEYS.url); // bỏ override cũ
+    const rawUrl = configuredUrl();
     if (!rawUrl) {
       await storageRemove(KEYS.cache);
       hideUpdateNotice();
@@ -258,7 +284,7 @@
     }
     // Hiện ngay bản mới đã biết từ cache trước khi xét hạn 24 giờ/mạng.
     const cached = await showCached(stored[KEYS.cache]);
-    const url = httpsUrl(rawUrl);
+    const url = allowedManifestUrl(rawUrl);
     if (!url) {
       if (manual) setStatus('Link version.json không hợp lệ. Hãy dán link HTTPS đầy đủ rồi lưu lại.');
       return { state: 'invalid-url', info: cached || undefined };
@@ -275,13 +301,19 @@
 
     await storageSet({ [KEYS.lastCheck]: now });
     try {
-      const response = await fetch(url.href, {
-        method: 'GET', credentials: 'omit', cache: 'no-store',
-        headers: { Accept: 'application/json' }
-      });
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), UPDATE_TIMEOUT_MS) : null;
+      let response;
+      try {
+        response = await fetch(url.href, {
+          method: 'GET', credentials: 'omit', cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(controller ? { signal: controller.signal } : {})
+        });
+      } finally { if (timer) clearTimeout(timer); }
       if (!response.ok) throw new Error('Máy chủ cập nhật trả lỗi ' + response.status + '. Kiểm tra lại link version.json.');
       const info = validateManifest(await response.json());
-      if (compareSemver(info.version, currentVersion()) <= 0) {
+      if (!(compareSemver(info.version, currentVersion()) > 0)) {
         await storageRemove(KEYS.cache);
         hideUpdateNotice();
         setStatus('Bạn đang dùng bản mới nhất v' + currentVersion() + '.');
@@ -309,7 +341,8 @@
   }
 
   const api = {
-    KEYS, DAY_MS, FALLBACK_HIGHLIGHT, parseSemver, compareSemver, httpsUrl,
+    KEYS, DAY_MS, FALLBACK_HIGHLIGHT, UPDATE_TIMEOUT_MS, MANIFEST_ALLOWLIST,
+    parseSemver, compareSemver, httpsUrl, allowedManifestUrl, allowedZipUrl,
     validateManifest, showUpdateNotice, hideUpdateNotice, showUpdateDialog,
     checkForUpdate, init
   };

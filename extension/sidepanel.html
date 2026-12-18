@@ -22,10 +22,45 @@
     min-width:300px;
   }
   header{
-    background:var(--navy); color:#fff; padding:7px 12px;
+    background:var(--navy); color:#fff; padding:6px 12px;
     display:flex; align-items:center; gap:10px; flex:0 0 auto; z-index:30;
   }
   header img{width:30px;height:30px;border-radius:50%;background:#fff;object-fit:cover}
+  /* 1.9.19 mascot SVG tach lop (mat/dau/tay/ban phim) giu dang robot
+     goc tai nghe HIS + man hinh mat cyan: idle nhay mat, thinking/
+     typing go phim tung tay, done gat dau, error lac dau. Khong con
+     transform toan anh. Trang tri: aria-hidden. */
+  .his-mascot{--mascot-glow:rgba(53,224,255,.0);width:46px;height:46px;flex:0 0 46px;line-height:0;border-radius:50%;overflow:hidden;background:#fff;box-shadow:0 0 0 2px rgba(53,224,255,.55)}
+  .his-mascot svg{width:46px;height:46px;display:block}
+  .mascot-head{transform-origin:48px 44px}
+  .mascot-eye{transform-origin:center;transform-box:fill-box}
+  .mascot-hand-l,.mascot-hand-r{transform-box:fill-box;transform-origin:center}
+  .mascot-mouth-error{opacity:0}
+  .his-mascot[data-state="idle"] .mascot-eye{animation:mascot-blink 3.6s ease-in-out infinite}
+  .his-mascot[data-state="idle"] .mascot-head{animation:mascot-head-idle 3.6s ease-in-out infinite}
+  .his-mascot[data-state="thinking"],.his-mascot[data-state="typing"]{animation:mascot-glow .72s ease-in-out infinite alternate}
+  .his-mascot[data-state="thinking"] .mascot-hand-l,.his-mascot[data-state="typing"] .mascot-hand-l{animation:mascot-type-l .34s ease-in-out infinite alternate}
+  .his-mascot[data-state="thinking"] .mascot-hand-r,.his-mascot[data-state="typing"] .mascot-hand-r{animation:mascot-type-r .34s ease-in-out infinite alternate}
+  .his-mascot[data-state="thinking"] .mascot-eye,.his-mascot[data-state="typing"] .mascot-eye{animation:mascot-eyes-down .68s ease-in-out infinite alternate}
+  .his-mascot[data-state="thinking"] .mascot-key,.his-mascot[data-state="typing"] .mascot-key{animation:mascot-key .34s steps(1) infinite alternate}
+  .his-mascot[data-state="thinking"] .mascot-key-b,.his-mascot[data-state="typing"] .mascot-key-b{animation-delay:.17s}
+  .his-mascot[data-state="done"] .mascot-head{animation:mascot-nod .55s ease-in-out 2}
+  .his-mascot[data-state="done"] .mascot-eye{animation:mascot-eyes-happy .55s ease-in-out 2}
+  .his-mascot[data-state="error"] .mascot-head{animation:mascot-head-shake .5s ease-in-out 2}
+  .his-mascot[data-state="error"] .mascot-mouth{opacity:0}
+  .his-mascot[data-state="error"] .mascot-mouth-error{opacity:1}
+  @keyframes mascot-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.12)}}
+  @keyframes mascot-head-idle{0%,100%{transform:rotate(0)}50%{transform:rotate(-2deg) translateY(.6px)}}
+  @keyframes mascot-type-l{from{transform:translateY(0) rotate(-4deg)}to{transform:translateY(2.4px) rotate(3deg)}}
+  @keyframes mascot-type-r{from{transform:translateY(2.4px) rotate(4deg)}to{transform:translateY(0) rotate(-3deg)}}
+  @keyframes mascot-eyes-down{from{transform:translateY(0)}to{transform:translateY(1.6px)}}
+  @keyframes mascot-key{from{opacity:.35}to{opacity:1}}
+  @keyframes mascot-glow{from{box-shadow:0 0 0 2px rgba(53,224,255,.45)}to{box-shadow:0 0 10px 3px rgba(53,224,255,.95)}}
+  @keyframes mascot-nod{0%,100%{transform:rotate(0) translateY(0)}45%{transform:rotate(3deg) translateY(2.2px)}}
+  @keyframes mascot-eyes-happy{0%,100%{transform:scaleY(1)}45%{transform:scaleY(.55)}}
+  @keyframes mascot-head-shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}65%{transform:rotate(6deg)}}
+  body.admin-mode .his-mascot{box-shadow:0 0 0 2px rgba(245,158,11,.85)}
+  @media (prefers-reduced-motion: reduce){.his-mascot,.his-mascot svg,.his-mascot svg *{animation:none!important;transition:none!important}}
   header .titles{flex:1;min-width:0}
   header h1{font-size:15px;margin:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   header .sub{font-size:12px;opacity:.9;display:flex;align-items:center;gap:6px}
@@ -112,12 +147,18 @@
   }
   .chat-msg.user{background:var(--blue);color:#fff;border-color:var(--blue);align-self:flex-end}
   .chat-msg b{color:var(--navy)}
+  .chat-msg .step-label{font-weight:800;color:var(--navy)}
+  .chat-msg .answer-note{font-style:italic}
   .chat-msg.user b{color:#fff}
   .chat-typing{color:var(--muted)}
   .typing-dots span{animation:typing-dot 1.2s infinite}
   .typing-dots span:nth-child(2){animation-delay:.2s}
   .typing-dots span:nth-child(3){animation-delay:.4s}
   @keyframes typing-dot{0%,60%,100%{opacity:.25}30%{opacity:1}}
+  .chat-msg.chat-typewriting{cursor:pointer}
+  .chat-msg.chat-typewriting:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .typewriter-cursor{display:inline-block;margin-left:1px;color:var(--blue);animation:typewriter-cursor 1s steps(1) infinite}
+  @keyframes typewriter-cursor{0%,55%{opacity:1}56%,100%{opacity:0}}
   .chat-msg .src{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
   .chat-msg button{
     margin-top:8px;background:var(--blue);color:#fff;border:none;
@@ -128,19 +169,26 @@
   .nav-status:empty{display:none}
   .chat-msg button:disabled{opacity:.6;cursor:wait}
   .kind-label{display:inline-block;margin:0 6px 6px 0;padding:1px 7px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--navy);background:#EAF2FA}
-  .chat-msg .kind-switch{display:block;margin-top:8px;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px}
+  .chat-msg .kind-switch{display:block;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px}
   .chat-msg .kind-choice{margin:8px 6px 0 0}
   .nav-progress{display:block;margin-top:8px;max-width:100%}
   .nav-progress[hidden]{display:none}
-  .nav-progress-head{display:block;font-size:12px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .nav-track{display:flex;align-items:center;margin-top:5px;max-width:100%}
-  .nav-segment{flex:1 1 8px;min-width:8px;height:3px;background:var(--border);border-radius:2px}
-  .nav-segment.done{background:var(--blue)}
-  .nav-dot{flex:0 0 auto;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#fff;color:var(--muted);border:2px solid var(--border)}
-  .nav-dot.done{background:var(--blue);border-color:var(--blue);color:#fff}
-  .nav-dot.current{border-color:#e8590c;color:#e8590c;box-shadow:0 0 0 3px rgba(232,89,12,.18)}
-  .nav-dot.halted{background:#fff4e6}
-  @media (prefers-reduced-motion: reduce){.nav-dot,.nav-segment{transition:none}}
+  .nav-progress-head-row{display:flex;align-items:center;gap:8px}
+  .nav-progress-head{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-msg .nav-progress-close{flex:0 0 auto;margin-top:0;background:#fff;color:var(--blue);border:1px solid var(--border);padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;touch-action:manipulation}
+  .chat-msg .nav-progress-close[hidden]{display:none}
+  .chat-msg .nav-progress-close:hover{border-color:var(--blue)}
+  .chat-msg .nav-progress-diag-copy{flex:0 0 auto;margin-top:0;background:var(--blue);color:#fff;border:1px solid var(--blue);border-radius:6px;padding:3px 9px;font-size:12px;font-weight:700;cursor:pointer;touch-action:manipulation}
+  .chat-msg .nav-progress-diag-copy[hidden]{display:none}
+  .unit-code-wrap{position:relative}
+  #unit-code-suggestions{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:60;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-lg);max-height:240px;overflow:auto}
+  #unit-code-suggestions[hidden]{display:none}
+  #unit-code-suggestions button{display:block;width:100%;text-align:left;background:none;border:0;padding:7px 9px;font-size:13px;color:var(--text);cursor:pointer}
+  #unit-code-suggestions button:hover,#unit-code-suggestions button[aria-selected="true"]{background:var(--bg)}
+  #unit-code-suggestions .unit-code-num{font-weight:700;color:var(--blue)}
+  #unit-code-name{margin:4px 0 0}
+  /* 1.9.7: xe cấp cứu 28px chạy dọc timeline theo cấp thật đã xác nhận.
+     Đèn nóc chỉ nhấp nháy đỏ/xanh khi running; done/error/stopped tắt hẳn. */
   .ans-title{display:block;font-weight:700;color:var(--navy);font-size:15px;margin-bottom:4px}
   .ans-path{display:block;background:#EAF2FA;border-radius:var(--radius-sm);padding:6px 8px;margin:6px 0;font-size:13px}
   .ans-block{display:block;margin:6px 0}
@@ -194,14 +242,33 @@
   dialog.unanswered-dialog h2{font-size:15px;margin:0 0 6px;color:var(--navy);text-wrap:balance}
   #unanswered-payload{max-height:46vh;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
   #unanswered-confirm-text{white-space:pre-wrap;overflow-wrap:anywhere}
-  .chat-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-  .chat-msg .chat-action{margin-top:0;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px;padding:4px 8px;touch-action:manipulation}
-  .chat-msg .chat-action:hover{border-color:var(--blue);color:var(--navy)}
-  .chat-msg.user .chat-action{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.45)}
-  .chat-action-status{display:block;margin-top:6px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+  /* 1.9.6 (chủ dự án chốt 17/12/2026): bong bóng chỉ có đúng 2 biểu
+     tượng nhỏ Reply và Sao chép ở góc trên bên phải — bình thường ẩn,
+     rê chuột/focus mới hiện, cảm ứng luôn hiện mờ, bấm trực tiếp.
+     Không dấu …, không menu mở thêm, không Phản hồi/Gửi AI, không nút
+     chữ to. Float để chữ tự chảy quanh, không che chữ/đội chiều cao. */
+  .msg-actions{float:right;display:flex;gap:2px;margin:-5px -7px 2px 8px}
+  .chat-msg .msg-action{margin-top:0;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:none;border:none;border-radius:6px;color:var(--muted);cursor:pointer;touch-action:manipulation;transition:opacity .15s ease,color .15s ease,background-color .15s ease}
+  .chat-msg .msg-action svg{width:15px;height:15px;flex:0 0 auto}
+  .chat-msg .msg-action:hover{color:var(--navy);background:rgba(15,76,129,.08)}
+  .chat-msg.user .msg-action{color:rgba(255,255,255,.85)}
+  .chat-msg.user .msg-action:hover{color:#fff;background:rgba(255,255,255,.18)}
+  .chat-msg .msg-action:focus-visible{outline:2px solid var(--blue);outline-offset:1px;opacity:1}
+  .chat-msg.user .msg-action:focus-visible{outline-color:#fff}
+  .chat-msg .msg-action.copied{color:#1a7f37;opacity:1}
+  .chat-msg.user .msg-action.copied{color:#b7f0c2}
+  @media (hover:hover) and (pointer:fine){
+    .msg-actions{opacity:0;pointer-events:none}
+    .chat-msg:hover .msg-actions,.chat-msg:focus-within .msg-actions{opacity:1;pointer-events:auto}
+  }
+  @media (hover:none),(pointer:coarse){
+    .msg-actions{opacity:.6}
+    .chat-msg:focus-within .msg-actions{opacity:1}
+  }
+  .chat-action-status{display:block;clear:both;margin-top:6px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
   .chat-action-status:empty{display:none}
   .chat-msg.user .chat-action-status{color:#EAF2FA}
-  .chat-panel{margin-top:8px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;background:var(--bg);color:var(--text)}
+  .chat-panel{clear:both;margin-top:8px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;background:var(--bg);color:var(--text)}
   .chat-panel label{margin-top:4px}
   .chat-panel textarea{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:inherit;font-size:13px;background:#fff;color:var(--text);resize:vertical}
   .chat-panel pre{max-height:220px;overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -209,6 +276,12 @@
   .screen-note{display:block;margin:2px 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
   .branch-choices{margin-top:8px}
   .branch-choices-head{display:block;font-weight:600;color:var(--navy)}
+  .error-chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chat-msg .read-error-hint{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;border-radius:999px;white-space:nowrap;margin-top:8px;background:#fff;color:var(--blue);border:1px solid var(--border);font-size:12px;cursor:pointer;touch-action:manipulation}
+  #his-identity{font-size:12px;opacity:.92;overflow-wrap:anywhere}
+  #his-identity[hidden]{display:none}
+  .chat-msg .read-error-hint:hover{border-color:var(--blue)}
+  .read-error-note{display:block;margin-top:4px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+  .read-error-hint:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
   .menu-suggestions{margin-top:8px}
   .menu-suggestions-head{display:block;font-weight:600;color:var(--navy)}
   .chat-msg .menu-suggestion{display:block;width:100%;text-align:left;margin-top:6px;background:#fff;color:var(--text);border:1px solid var(--border);padding:8px;touch-action:manipulation}
@@ -223,23 +296,62 @@
   #reply-quote-close{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--blue);cursor:pointer;padding:3px 8px;flex:0 0 auto;touch-action:manipulation}
   #feedback-payload{max-height:240px;overflow:auto;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 
-  /* Chỉ khi phiên Admin đã xác thực đang mở: hổ phách-đỏ khác xanh thường,
-     kèm chữ ADMIN + đếm ngược (không chỉ dựa màu). */
-  body.admin-mode{--navy:#7A1F1F;--blue:#9A3412;--bg:#FFF7ED;--border:#E7C3A8;--shadow:0 1px 3px rgba(122,31,31,.10);--shadow-lg:0 8px 24px rgba(122,31,31,.20);box-shadow:inset 0 0 0 3px #9A3412}
-  body.admin-mode header{background:#7A1F1F}
-  body.admin-mode #admin-bar{background:#7A1F1F;border-bottom:2px solid #F59E0B;color:#fff}
+  /* Chỉ khi phiên Admin đã xác thực đang mở (1.9.19): toàn bộ giao
+     diện Admin tối, tương phản cao, dễ đọc; giao diện người thường
+     giữ nguyên. Kèm chữ ADMIN + đếm ngược (không chỉ dựa màu). */
+  body.admin-mode{--navy:#FDE68A;--blue:#2563EB;--bg:#0B1220;--card:#16213A;--border:#475569;--text:#F8FAFC;--muted:#CBD5E1;--green:#4ADE80;--amber:#FBBF24;--red:#FCA5A5;--shadow:0 1px 3px rgba(0,0,0,.5);--shadow-lg:0 8px 24px rgba(0,0,0,.6);background:#0B1220;color:#F8FAFC;box-shadow:inset 0 0 0 3px #F59E0B;color-scheme:dark}
+  body.admin-mode header{background:#111C33;color:#F8FAFC;border-bottom:2px solid #F59E0B}
+  body.admin-mode #admin-bar{background:#111C33;border-bottom:2px solid #F59E0B;color:#FDE68A}
   body.admin-mode #admin-badge-text{font-weight:800;letter-spacing:.03em;font-variant-numeric:tabular-nums}
-  body.admin-mode #admin-lock{background:#FFF7ED;border:1px solid #F59E0B;color:#7A1F1F}
-  body.admin-mode .chat-msg.user{background:#9A3412;border-color:#9A3412}
-  body.admin-mode button:focus-visible,body.admin-mode input:focus-visible,body.admin-mode select:focus-visible,body.admin-mode textarea:focus-visible,body.admin-mode a:focus-visible{outline:3px solid #7A1F1F;outline-offset:2px}
+  body.admin-mode #admin-lock{background:#F59E0B;border:1px solid #FBBF24;color:#111827;font-weight:700}
+  body.admin-mode main,body.admin-mode footer{background:#0B1220}
+  body.admin-mode .chat-msg{background:#16213A;color:#F8FAFC;border-color:#475569}
+  body.admin-mode .chat-msg b,body.admin-mode .chat-msg .step-label{color:#FDE68A}
+  body.admin-mode .chat-msg.user{background:#1D4ED8;border-color:#3B82F6;color:#fff}
+  body.admin-mode .chat-msg.user b{color:#fff}
+  body.admin-mode #settings-dropdown{background:#111C33;color:#F8FAFC;border-color:#475569}
+  body.admin-mode #settings-dropdown details.section{background:#16213A;border-color:#475569}
+  body.admin-mode select,body.admin-mode input[type="text"],body.admin-mode input[type="password"],body.admin-mode input[type="url"],body.admin-mode #chat-input,body.admin-mode .chat-panel textarea{background:#0F172A;color:#F8FAFC;border-color:#64748B}
+  body.admin-mode select::placeholder,body.admin-mode input::placeholder,body.admin-mode #chat-input::placeholder{color:#94A3B8}
+  body.admin-mode .btn{background:#2563EB;color:#fff}
+  body.admin-mode .btn:hover{background:#1D4ED8}
+  body.admin-mode .btn-ghost{background:#0F172A;color:#BFDBFE;border-color:#64748B}
+  body.admin-mode .btn-ghost:hover{background:#1E293B;color:#fff}
+  body.admin-mode .badge{background:#1E293B;color:#E2E8F0}
+  body.admin-mode .badge.ok{background:#14532D;color:#BBF7D0}
+  body.admin-mode .badge.warn{background:#713F12;color:#FDE68A}
+  body.admin-mode .badge.err{background:#7F1D1D;color:#FECACA}
+  body.admin-mode .stat{background:#0F172A;border-color:#475569}
+  body.admin-mode .kind-label{background:#1E3A5F;color:#FDE68A;border-color:#475569}
+  body.admin-mode .ans-path{background:#1E3A5F;color:#F8FAFC}
+  body.admin-mode .chat-panel,body.admin-mode .unanswered-item{background:#0F172A;color:#F8FAFC;border-color:#475569}
+  body.admin-mode .chat-panel pre,body.admin-mode #unanswered-payload,body.admin-mode #feedback-payload{background:#020617;color:#E2E8F0;border-color:#475569}
+  body.admin-mode dialog{background:#16213A;color:#F8FAFC;border-color:#64748B}
+  body.admin-mode dialog::backdrop{background:rgba(2,6,23,.75)}
+  body.admin-mode .chat-msg .kind-switch,body.admin-mode .chat-msg .menu-suggestion,body.admin-mode .chat-msg .read-error-hint,body.admin-mode .chat-msg .nav-progress-close{background:#0F172A;color:#BFDBFE;border-color:#64748B}
+  body.admin-mode #unit-code-suggestions{background:#16213A;border-color:#64748B}
+  body.admin-mode #unit-code-suggestions button{color:#F8FAFC}
+  body.admin-mode #unit-code-suggestions button:hover,body.admin-mode #unit-code-suggestions button[aria-selected="true"]{background:#1E293B}
+  body.admin-mode #reply-quote{background:#1E3A5F;color:#F8FAFC;border-color:#475569}
+  body.admin-mode #reply-quote-close{background:#0F172A;color:#BFDBFE;border-color:#64748B}
+  body.admin-mode #update-notice{background:#1E3A5F;color:#F8FAFC;border-color:#475569}
+  body.admin-mode button:focus-visible,body.admin-mode input:focus-visible,body.admin-mode select:focus-visible,body.admin-mode textarea:focus-visible,body.admin-mode a:focus-visible{outline:3px solid #FBBF24;outline-offset:2px}
 </style>
 </head>
 <body>
 <header>
-  <img src="icon128.png" alt="" width="30" height="30">
+  <span class="his-mascot" id="his-mascot" data-state="idle" aria-hidden="true"><svg viewBox="0 0 96 96" width="46" height="46" aria-hidden="true" focusable="false">
+<rect width="96" height="96" fill="#ffffff"/>
+<g class="mascot-body"><path d="M30 78c2-12 9-18 18-18s16 6 18 18v18H30Z" fill="#eef6fb" stroke="#9fc6d8" stroke-width="2"/><circle cx="58" cy="72" r="5" fill="#0b3b5e"/><path d="M58 68v8M54 72h8" stroke="#35e0ff" stroke-width="2.4" stroke-linecap="round"/><path d="M40 62c0 8 3 12 8 12" fill="none" stroke="#33566b" stroke-width="2.2"/><circle cx="50" cy="76" r="3.4" fill="#d7e9f2" stroke="#33566b" stroke-width="1.8"/></g>
+<g class="mascot-keyboard"><rect x="34" y="84" width="42" height="10" rx="2" fill="#17384f"/><rect class="mascot-key" x="38" y="87" width="6" height="3.4" rx="1" fill="#35e0ff"/><rect class="mascot-key mascot-key-b" x="47" y="87" width="6" height="3.4" rx="1" fill="#35e0ff"/><rect class="mascot-key" x="56" y="87" width="6" height="3.4" rx="1" fill="#35e0ff"/><rect class="mascot-key mascot-key-b" x="65" y="87" width="6" height="3.4" rx="1" fill="#35e0ff"/></g>
+<g class="mascot-hand-l"><path d="M32 70c-7 1-11 6-10 12 1 5 5 8 10 8l8-2-3-16Z" fill="#f4fbff" stroke="#7fb2c9" stroke-width="2"/><path d="M24 74c3-2 7-1 9 2" fill="none" stroke="#35b6d9" stroke-width="2.4" stroke-linecap="round"/></g>
+<g class="mascot-hand-r"><path d="M64 70c7 1 11 6 10 12-1 5-5 8-10 8l-8-2 3-16Z" fill="#f4fbff" stroke="#7fb2c9" stroke-width="2"/><path d="M72 74c-3-2-7-1-9 2" fill="none" stroke="#35b6d9" stroke-width="2.4" stroke-linecap="round"/></g>
+<g class="mascot-head"><path d="M24 34c2-15 12-24 24-24s22 9 24 24" fill="none" stroke="#17384f" stroke-width="5" stroke-linecap="round"/><rect x="25" y="16" width="46" height="42" rx="17" fill="#f4fbff" stroke="#9fc6d8" stroke-width="2"/><rect x="33" y="23" width="30" height="27" rx="11" fill="#071522"/><path class="mascot-eye" d="M39 37c1.6-3 5.4-3 7 0" fill="none" stroke="#35e0ff" stroke-width="3" stroke-linecap="round"/><path class="mascot-eye" d="M51 37c1.6-3 5.4-3 7 0" fill="none" stroke="#35e0ff" stroke-width="3" stroke-linecap="round"/><path class="mascot-mouth" d="M44 43c1.4 2 6.6 2 8 0" fill="none" stroke="#35e0ff" stroke-width="2.8" stroke-linecap="round"/><path class="mascot-mouth-error" d="M44 46c1.4-2 6.6-2 8 0" fill="none" stroke="#ffb020" stroke-width="2.8" stroke-linecap="round"/><circle cx="23" cy="38" r="10" fill="#0b3b5e" stroke="#35e0ff" stroke-width="2.6"/><text x="23" y="41" text-anchor="middle" font-size="6.5" font-weight="700" fill="#bff3ff">HIS</text><circle cx="73" cy="38" r="8" fill="#0b3b5e" stroke="#35e0ff" stroke-width="2.4"/></g>
+</svg></span>
   <div class="titles">
-    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.8.9</span></h1>
+    <h1>His 4.0 Chatbox Support <span class="ver" id="app-version">v1.9.24</span></h1>
     <div class="sub"><span class="dot" aria-hidden="true"></span> <span id="his-status">Bản kiểm tra — đang kiểm tra tab HIS…</span></div>
+    <div id="his-identity" hidden></div>
   </div>
   <button class="icon-btn" id="btn-settings" title="Cấu hình" aria-label="Cấu hình" aria-expanded="false" aria-haspopup="true">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -255,6 +367,16 @@
 </div>
 
 <div id="settings-dropdown" role="menu" aria-label="Cấu hình">
+  <details class="section" id="sync-code-section" hidden open><summary>Mã đồng bộ Admin (SYNC_CODE)</summary><div class="body">
+  <p class="muted" id="sync-code-note">Mã này chỉ dùng cho luồng Admin dạy kiến thức (📚) trên máy Admin. Mã đã lưu không hiện lại dạng rõ.</p>
+  <label for="sync-code-input">Mã đồng bộ Admin (SYNC_CODE)</label>
+  <input type="password" id="sync-code-input" name="sync-code-input" autocomplete="off" spellcheck="false" placeholder="Dán mã SYNC_CODE rồi bấm Lưu">
+  <p class="muted" id="sync-code-status" aria-live="polite">Chưa lưu mã đồng bộ Admin.</p>
+  <div class="update-actions">
+    <button type="button" class="btn" id="sync-code-save">Lưu mã đồng bộ</button>
+    <button type="button" class="btn btn-ghost" id="sync-code-delete">Xóa mã đã lưu</button>
+  </div>
+  </div></details>
   <details class="section" id="screen-section" hidden><summary>Screen Intelligence</summary><div class="body">
   <div class="row">
     <span class="muted">Nhận diện màn hình HIS đang mở</span>
@@ -269,6 +391,7 @@
     <div class="stat"><b id="stat-tables">0</b><span>Bảng dữ liệu</span></div>
   </div>
   <button class="btn" id="btn-analyze">Phân tích màn hình</button>
+  <button class="btn" id="btn-copy-nav-diagnostic" hidden>Chép chẩn đoán menu</button>
   <button class="btn" id="btn-feedback-export">Xuất góp ý câu trả lời chưa đúng</button>
   <p class="muted" id="screen-time"></p>
 
@@ -284,12 +407,21 @@
     <option value="normal" selected>Vừa</option>
     <option value="fast">Nhanh</option>
   </select>
-  <label class="check"><input type="checkbox" id="watch-popups" checked> Tự đọc popup lỗi/cảnh báo trên máy này (mặc định bật)</label>
   <label class="check"><input type="checkbox" id="form-highlight"> Highlight ô bắt buộc trên form HIS (mặc định tắt)</label>
+  <label for="unit-code">Mã đơn vị</label>
+  <div class="unit-code-wrap">
+    <input type="text" id="unit-code" name="unit-code" autocomplete="off" spellcheck="false" maxlength="80"
+      placeholder="Nhập mã hoặc tên đơn vị để tìm" role="combobox" aria-expanded="false"
+      aria-controls="unit-code-suggestions" aria-autocomplete="list">
+    <div id="unit-code-suggestions" role="listbox" aria-label="Gợi ý đơn vị" hidden></div>
+  </div>
+  <p class="muted" id="unit-code-name" aria-live="polite"></p>
+  <p><button type="button" class="btn" id="unit-code-save">Lưu mã đơn vị</button></p>
+  <p class="muted" id="unit-code-status" aria-live="polite"></p>
 
-  </div></details><details class="section" id="ai-section" hidden><summary>AI hỗ trợ thêm</summary><div class="body">
-  <details id="ai-settings">
-    <summary>Cấu hình AI hỗ trợ thêm</summary>
+  </div></details><details class="section" id="ai-section" hidden open><summary>Cấu hình AI</summary><div class="body">
+  <div id="ai-settings">
+    <p class="muted" id="ai-config-status" aria-live="polite">Chưa lưu cấu hình AI.</p>
     <label for="ai-provider">Nhà cung cấp</label>
     <select id="ai-provider">
       <option value="">Tắt AI</option>
@@ -312,7 +444,7 @@
       <option value="fallback">Tự chuyển khi kho kiến thức chưa có</option>
           </select>
     <p><button class="btn" id="ai-save">Lưu cấu hình AI</button></p>
-  </details>
+  </div>
 
   </div></details><details class="section" id="unanswered-section" hidden><summary>Câu chưa trả lời</summary><div class="body">
   <p class="muted" id="unanswered-summary" aria-live="polite"></p>
@@ -401,9 +533,13 @@
 <script src="chatbot-kb.js"></script>
 <script src="chatbot-faq.js"></script>
 <script src="chatbot-intents.js"></script>
+<script src="chatbot-scenarios-195.js"></script>
 <script src="chatbot-data.js"></script>
 <script src="vendor-qr.js"></script>
 <script src="admin-auth.js"></script>
+<script src="sensitive-policy.js"></script>
+<script src="approved-knowledge.js"></script>
+<script src="unit-directory.js"></script>
 <script src="chatbot.js"></script>
 <script src="menu-suggestions.js"></script>
 <script src="unanswered.js"></script>

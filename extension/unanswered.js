@@ -4,8 +4,9 @@
 // nhánh sinh kết quả trong chatbot.js). Không ghi câu đã trả lời, hỏi lại/
 // mơ hồ, cấu hình/tài khoản/hệ thống (blocked), phiên Admin, bí mật/xác thực, câu
 // quá ngắn/chung chung, popup nguyên văn, hay popup tự thấy không có câu
-// hỏi. AI trả lời thành công hoặc người dùng hủy xem trước AI cũng không
-// ghi (chatbot.js quyết định trước khi gọi vào đây).
+// hỏi. Ngoại lệ 1.9.8: popup lỗi người dùng bấm đọc mà kho chưa có hướng
+// dẫn thì tự ghi (đã lọc) + tự gửi Admin qua autoSendPending, không bắt
+// người dùng bấm gửi; relay chưa cấu hình thì nằm hàng chờ trên máy.
 //
 // Câu được che dữ liệu nhạy cảm trước khi lưu trên máy này. Câu nghi nhạy
 // cảm không bao giờ được gửi đồng bộ: chỉ xuất file hoặc xóa để Admin xử
@@ -13,24 +14,51 @@
 // mục mới và giao diện báo đầy, không xóa âm thầm mục chưa gửi.
 //
 // Phản hồi người dùng (feedback, 1.8.7-test) nằm ở hàng chờ RIÊNG trên máy
-// này (tối đa 50), qua đúng bộ che/cổng nhạy cảm ở trên và dùng chung cấu
-// hình relay. Cấu hình và gửi ra ngoài vẫn chỉ trong phiên Admin như câu
-// chưa trả lời — không mở endpoint/mã đồng bộ cho mọi máy. Relay chưa triển
-// khai nên chưa cấu hình thì không gọi mạng; phản hồi nghi nhạy cảm chỉ ở
-// lại trên máy. Phản hồi không bao giờ tự thành tri thức.
+// này (tối đa 50), qua đúng bộ che/cổng nhạy cảm ở trên. Từ 1.9.14 lỗi,
+// câu chưa có và phản hồi tự gửi qua endpoint công khai của relay mặc
+// định, không cần Admin/cấu hình/mã đồng bộ; relay validate + lọc lại +
+// rate-limit + khử trùng Sheet. Phản hồi nghi nhạy cảm chỉ ở lại trên máy
+// và không bao giờ tự thành tri thức.
+//
+// 1.9.9: kiến thức Admin dạy qua luồng chat “học” nằm hàng chờ RIÊNG,
+// cùng mã ghi nhận cho câu hỏi → hướng dẫn → hủy để relay/Apps Script
+// upsert đúng một dòng Sheet. Chỉ phiên Admin mới gửi; relay chưa cấu
+// hình/lỗi thì giữ bản mới nhất trên máy và tự thử lại, không báo khống.
+// Dòng Sheet vẫn Duyệt học=Chưa duyệt cho tới khi Admin duyệt trên Sheet.
 (function () {
   'use strict';
 
   const QUEUE_KEY = 'hisUnansweredQueueV1';
   const RELAY_KEY = 'hisUnansweredRelayV1';
   const FEEDBACK_KEY = 'hisFeedbackQueueV1';
+  const KNOWLEDGE_KEY = 'hisKnowledgeQueueV1';
+  // 1.9.16: mã đơn vị người dùng đã nhập ở luồng Nhờ admin được nhớ trên
+  // máy này và tự đính kèm mọi thông báo; chưa khai thì gửi bình thường.
+  const UNIT_KEY = 'hisUnitCodeV1';
+  const UNIT_RE = /^(74|79|72)[0-9]{3}$/;
+  const validUnitCode = (value) => UNIT_RE.test(String(value || '').trim()) ? String(value).trim().toUpperCase() : '';
+  // 1.9.23: tên tài khoản HIS chỉ đính kèm thông báo hỗ trợ/lỗi/phản hồi
+  // gửi Admin (Telegram/Sheet), không gửi AI. Lọc chặt: nhãn hiển thị ngắn,
+  // không email/mã số dài/bí mật/dữ liệu định danh theo nhãn.
+  const cleanAccountName = (value) => {
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+    if (!text || text.length > 80 || /[\u0000-\u001f\u007f@]/.test(text)) return '';
+    if (!/^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 ._-]*$/u.test(text)) return '';
+    if (!/[\p{L}]/u.test(text) || /\d{6,}/.test(text)) return '';
+    return POLICY.assessSensitive(text).blocked ? '' : text;
+  };
+  // URL relay mac dinh dong goi san (khong phai secret): may nguoi dung
+  // gui Nho admin ngay, khong mo Admin/nhap cau hinh. Token chi o Cloudflare.
+  const DEFAULT_RELAY_URL = 'https://his-ai-support-relay.vinhdh-bdg.workers.dev/';
   const MAX_ITEMS = 200;
   const MAX_QUESTION = 500;
-  const MAX_BATCH = 50;
+  const MAX_BATCH = 20;
   const MAX_FEEDBACK = 50;
   const MAX_FEEDBACK_BATCH = 20;
   const MAX_FEEDBACK_ANSWER = 2000;
   const MAX_FEEDBACK_COMMENT = 1000;
+  const MAX_KNOWLEDGE = 200;
+  const MAX_KNOWLEDGE_GUIDE = 5000;
   // Relay chặn body 64 KB; lô phản hồi dừng sớm hơn để 20 mục dài không
   // kẹt hàng chờ vì lỗi 413 (mục còn lại đi lô sau).
   const MAX_FEEDBACK_BODY_BYTES = 60 * 1024;
@@ -53,76 +81,13 @@
     return match ? `MSG${match[1]}` : '';
   };
 
-  // ---- Che dữ liệu nhạy cảm ----
-  // Bộ lọc regex không bảo đảm bắt hết tên/hồ sơ; vì vậy câu có dấu hiệu
-  // bị đánh dấu nghi nhạy cảm và không gửi được, còn lô gửi vẫn phải qua
-  // xem trước đúng payload và xác nhận của Admin.
-  function scrubQuestion(input) {
-    let text = cleanText(input);
-    const found = [];
-    // Giữ mã MSG (kể cả mã dài mà bộ lọc mã chữ-số sẽ che mất).
-    const msgCodes = [];
-    text = text.replace(/MSG\s?\d+/gi, (code) => {
-      msgCodes.push(code.toUpperCase().replace(/\s+/g, ''));
-      return `\uE000${msgCodes.length - 1}\uE001`;
-    });
-    // Tái dùng bộ che của chatbot.js khi có (thứ tự script: file này sau
-    // chatbot.js), rồi che thêm các dạng dưới đây.
-    if (typeof scrubSensitiveText === 'function') {
-      const first = scrubSensitiveText(text);
-      text = first.text;
-      found.push(...first.found);
-    }
-    const apply = (label, pattern, replacement) => {
-      if (pattern.test(text)) found.push(label);
-      pattern.lastIndex = 0;
-      text = text.replace(pattern, replacement);
-    };
-    apply('khóa/mật khẩu/token',
-      /\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|mật khẩu|mat khau|mã xác thực|ma xac thuc|otp|totp|mã đồng bộ|ma dong bo|khóa bí mật)\s*(?:là|la|:|=|-)\s*\S+)/gi,
-      '[đã ẩn bí mật]');
-    apply('email', /[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]');
-    apply('đường dẫn', /https?:\/\/\S+/gi, '[đường dẫn đã ẩn]');
-    apply('thông tin định danh/hồ sơ theo nhãn',
-      /(họ\s*(?:và\s*)?tên|tên bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận)\s*(?:là|:|=|-)\s*[^,;|]+/gi,
-      '$1: [đã ẩn]');
-    apply('họ tên',
-      /(?:Nguyễn|Trần|Lê|Phạm|Hoàng|Huỳnh|Phan|Vũ|Võ|Đặng|Bùi|Đỗ|Hồ|Ngô|Dương|Lý)(?:\s+[A-ZÀ-ỸĐ][\p{Ll}]+){1,3}/gu,
-      '[tên đã ẩn]');
-    apply('họ tên',
-      /((?:bệnh nhân|ông|bà|cháu)\s+)(?:[A-ZÀ-ỸĐ][\p{Ll}]+\s+){1,3}[A-ZÀ-ỸĐ][\p{Ll}]+/gu,
-      '$1[tên đã ẩn]');
-    apply('ngày tháng năm',
-      /\b(?:\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2}|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+(?:19|20)\d{2})\b/gi,
-      '[ngày đã ẩn]');
-    apply('năm sinh', /(năm sinh|sinh năm)\s+(?:19|20)\d{2}\b/gi, '$1 [đã ẩn]');
-    apply('dãy số dài (mã/số điện thoại/CCCD)', /\b\d(?:[ .-]?\d){7,}\b/g, '[số đã ẩn]');
-    apply('mã chữ-số dài', /\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]');
-    text = text.replace(/\uE000(\d+)\uE001/g, (all, i) => msgCodes[Number(i)] || '');
-    return { text: cleanText(text), found: [...new Set(found)] };
-  }
-
-  // Dấu hiệu nghi nhạy cảm ngoài phần đã che: chỉ tính khi có giá trị đi
-  // kèm, tên ô như "ngày sinh"/"địa chỉ" đứng một mình không bị nghi.
-  function suspectSignals(question) {
-    const q = noAccentText(question);
-    const signals = [];
-    if (/ngay sinh[^a-z0-9]{0,4}\d|sinh nam\s+\d/.test(q)) signals.push('ngày sinh');
-    if (/dia chi[^a-z0-9]{0,4}(\d|duong|pho|thon|xa |huyen|tinh|so )/.test(q)) signals.push('địa chỉ');
-    if (/chan doan\s*(la|:|=|cua benh nhan)/.test(q)) signals.push('chẩn đoán cá nhân');
-    if (/(cccd|cmnd|can cuoc|the bhyt|ma the|so the|dien thoai|sdt|ma benh nhan|ma bn|ma ho so|ma benh an)[^a-z0-9]{0,4}[a-z0-9]{4,}/.test(q)) signals.push('mã định danh');
-    if (/(benh nhan|ho ten)\s+[A-ZÀ-ỸĐ]/u.test(cleanText(question))) signals.push('họ tên bệnh nhân');
-    return signals;
-  }
-
-  // Bí mật/xác thực không ghi hàng chờ, kể cả đã che. "Token" ký số USB
-  // là nghiệp vụ thường nên chỉ chặn token khi kèm giá trị.
-  function hasSecret(question) {
-    const q = noAccentText(question);
-    return /\b(bearer\s+\S+|sk-[a-z0-9_-]{8,}|aiza[0-9a-z_-]{10,}|ghp_|github_pat_)/.test(q)
-      || /\b(mat khau|password|api[_ -]?key|secret|ma xac thuc|ma dong bo|khoa bi mat|otp|totp|authenticator)\b/.test(q)
-      || /\b(access[_ -]?token|refresh[_ -]?token|token)\s*(la|:|=|-)\s*\S+/.test(q);
-  }
+  // ---- Che dữ liệu nhạy cảm: cổng dùng chung 1.9.4 (P0-008) ----
+  // sensitive-policy.js nạp trước file này (sidepanel + test); không còn
+  // bộ lọc riêng của hàng chờ. Thiếu policy là lỗi đóng gói, dừng rõ ràng
+  // thay vì chạy với bộ lọc yếu hơn.
+  const POLICY = globalThis.HisSensitivePolicy;
+  if (!POLICY) throw new Error('Thiếu sensitive-policy.js: không mở hàng chờ với bộ lọc riêng.');
+  const { scrubQuestion, suspectSignals, hasSecret, assessSensitive } = POLICY;
 
   const GENERIC_WORDS = new Set(('toi minh ban anh chi em dang gap bi loi hong khong duoc nay do roi ro chua biet giup hoi cach lam sao nhu the nao gi khi o dau a oi can muon xin vui long cho thang').split(' '));
   const contentWords = (question) => normalizeForDedup(question).split(' ')
@@ -153,14 +118,15 @@
     return stableHash(`${kind}\n${normalizeForDedup(scrubbedQuestion)}`);
   }
 
-  function buildItem({ question, kind, menu, field, msgCode, appVersion, now }) {
+  function buildItem({ question, kind, menu, field, msgCode, appVersion, now, unitCode, accountName, support }) {
     const scrubbed = scrubQuestion(question);
-    const suspect = scrubbed.found.length > 0 || suspectSignals(question).length > 0;
+    const suspect = [question, menu || '', field || '']
+      .some((value) => assessSensitive(value).suspect);
     const at = new Date(now ?? Date.now()).toISOString();
     const safeKind = kind === 'error' ? 'error' : 'guide';
     const text = scrubbed.text.slice(0, MAX_QUESTION);
     return {
-      id: stableId(safeKind, text),
+      id: stableId(support ? 'support' : safeKind, support ? `${unitCode}\n${text}` : text),
       question: text,
       kind: safeKind,
       menu: scrubQuestion(menu || '').text.slice(0, 160),
@@ -169,7 +135,7 @@
       appVersion: String(appVersion || ''),
       firstAt: at,
       lastAt: at,
-      count: 1,
+      count: 1, unitCode: validUnitCode(unitCode), accountName: cleanAccountName(accountName), support: !!support, notifyRetry: false,
       status: suspect ? 'suspect' : 'pending',
     };
   }
@@ -188,6 +154,7 @@
         field: old.field || item.field,
         msgCode: old.msgCode || item.msgCode,
         appVersion: item.appVersion || old.appVersion,
+        unitCode: old.unitCode || item.unitCode || '', accountName: item.accountName || old.accountName || '',
         lastAt: item.lastAt,
         count: (old.count || 1) + 1,
         status: old.status === 'suspect' || item.status === 'suspect' ? 'suspect' : 'pending',
@@ -200,14 +167,16 @@
   }
 
   // Hợp đồng với trung gian: câu nghi nhạy cảm luôn bị loại khỏi lô.
-  function buildPayload(items) {
+  function buildPayload(items, { includeSupport = false } = {}) {
     return {
       version: 1,
-      items: items.filter((item) => item.status === 'pending').slice(0, MAX_BATCH)
+      items: items.filter((item) => item.status === 'pending'
+          && (includeSupport ? item.support : !item.support)).slice(0, MAX_BATCH)
         .map((item) => ({
           id: item.id, question: item.question, kind: item.kind,
           menu: item.menu || '', field: item.field || '', msgCode: item.msgCode || '',
-          appVersion: item.appVersion || '', firstAt: item.firstAt,
+          appVersion: item.appVersion || '', unitCode: item.unitCode || '', accountName: cleanAccountName(item.accountName), support: !!item.support,
+          notifyRetry: item.notifyRetry === true, firstAt: item.firstAt,
           lastAt: item.lastAt, count: item.count || 1,
         })),
     };
@@ -223,7 +192,7 @@
   // cùng phản hồi hoặc gửi lại sau lỗi mạng không sinh dòng trùng;
   // request_id chính là feedback_id.
   function buildFeedbackRecord({
-    type, question, answer, comment, relatedMenu, knowledgeReference, appVersion, now,
+    type, question, answer, comment, relatedMenu, knowledgeReference, appVersion, now, unitCode, accountName,
   } = {}) {
     if (!FEEDBACK_TYPES.some((entry) => entry.id === type)) {
       return { ok: false, reason: 'invalid-type' };
@@ -246,8 +215,7 @@
     if (!userQuestion) return { ok: false, reason: 'empty-question' };
     const aiAnswer = scrubbed.answer.text.slice(0, MAX_FEEDBACK_ANSWER);
     const userComment = scrubbed.comment.text.slice(0, MAX_FEEDBACK_COMMENT);
-    const suspect = Object.entries(raw).some(([key, value]) =>
-      scrubbed[key].found.length > 0 || suspectSignals(value).length > 0);
+    const suspect = Object.values(raw).some((value) => assessSensitive(value).suspect);
     const feedbackId = stableHash(['feedback', type,
       normalizeForDedup(userQuestion), normalizeForDedup(aiAnswer),
       normalizeForDedup(userComment)].join('\n'));
@@ -265,8 +233,8 @@
         related_menu: scrubbed.menu.text.slice(0, 200),
         knowledge_reference: scrubbed.reference.text.slice(0, 120),
         processing_status: 'NEW',
-        admin_note: '',
-        resolution: '',
+        admin_note: '', unitCode: validUnitCode(unitCode), accountName: cleanAccountName(accountName),
+        resolution: '', notifyRetry: false,
         status: suspect ? 'suspect' : 'pending',
       },
     };
@@ -281,24 +249,35 @@
       && typeof record.feedback_id === 'string' && record.feedback_id
       && typeof record.user_question === 'string' && record.user_question.trim()
       && FEEDBACK_TYPES.some((entry) => entry.id === record.feedback_type))
-      .slice(0, MAX_FEEDBACK).map((record) => ({
-        feedback_id: record.feedback_id,
-        request_id: record.feedback_id,
-        created_at: String(record.created_at || ''),
-        addon_version: String(record.addon_version || ''),
-        feedback_type: record.feedback_type,
-        user_question: record.user_question.slice(0, MAX_QUESTION),
-        ai_answer: String(record.ai_answer || '').slice(0, MAX_FEEDBACK_ANSWER),
-        user_comment: String(record.user_comment || '').slice(0, MAX_FEEDBACK_COMMENT),
-        related_menu: String(record.related_menu || '').slice(0, 200),
-        knowledge_reference: String(record.knowledge_reference || '').slice(0, 120),
-        processing_status: 'NEW',
-        admin_note: '',
-        resolution: '',
-        status: record.status === 'suspect' ? 'suspect' : 'pending',
-      }));
+      .slice(0, MAX_FEEDBACK).map((record) => {
+        // 1.9.4: che lại khi ĐỌC (dữ liệu cũ trước cổng chung không được
+        // đi tiếp nguyên văn ra payload/export); chỉ nâng suspect, không
+        // hạ, không xóa bản ghi cũ khỏi storage.
+        const fields = {
+          user_question: [record.user_question, MAX_QUESTION],
+          ai_answer: [String(record.ai_answer || ''), MAX_FEEDBACK_ANSWER],
+          user_comment: [String(record.user_comment || ''), MAX_FEEDBACK_COMMENT],
+          related_menu: [String(record.related_menu || ''), 200],
+          knowledge_reference: [String(record.knowledge_reference || ''), 120],
+        };
+        const suspect = record.status === 'suspect'
+          || Object.values(fields).some(([text]) => assessSensitive(text).blocked);
+        const scrubbed = Object.fromEntries(Object.entries(fields)
+          .map(([key, [text, max]]) => [key, scrubQuestion(text).text.slice(0, max)]));
+        return {
+          feedback_id: record.feedback_id,
+          request_id: record.feedback_id,
+          created_at: String(record.created_at || ''),
+          addon_version: String(record.addon_version || ''),
+          feedback_type: record.feedback_type,
+          ...scrubbed,
+          processing_status: 'NEW',
+          admin_note: '', unitCode: validUnitCode(record.unitCode), accountName: cleanAccountName(record.accountName),
+          resolution: '', notifyRetry: record.notifyRetry === true,
+          status: suspect ? 'suspect' : 'pending',
+        };
+      });
   }
-
   // Hợp đồng với relay: phản hồi nghi nhạy cảm luôn bị loại, trường status
   // nội bộ không gửi, tối đa 20 mục và dừng trước giới hạn body của relay
   // (luôn gửi được ít nhất mục đầu tiên).
@@ -315,6 +294,63 @@
       feedback.push(item);
     }
     return { version: 1, feedback };
+  }
+
+  // ---- Kiến thức Admin dạy (1.9.9) ----
+  const KNOWLEDGE_STATUSES = new Set(['Đang xử lý', 'Đã bổ sung hướng dẫn', 'Không xử lý']);
+  const KNOWLEDGE_STAGES = new Set(['question', 'guide', 'cancel']);
+  function buildKnowledgeRecord({ id, question, guide = '', status, stage,
+    appVersion, now, revision = 1, createdAt, unitCode, accountName } = {}) {
+    const rawQuestion = String(question ?? '');
+    const rawGuide = String(guide ?? '');
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(String(id || ''))) {
+      return { ok: false, reason: 'invalid-id' };
+    }
+    if (assessSensitive(rawQuestion).blocked || assessSensitive(rawGuide).blocked) {
+      return { ok: false, reason: 'sensitive' };
+    }
+    const cleanQuestion = cleanText(rawQuestion);
+    const cleanGuide = rawGuide.replace(/\r\n?/g, '\n').trim();
+    if (!cleanQuestion || cleanQuestion.length > MAX_QUESTION) {
+      return { ok: false, reason: 'invalid-question' };
+    }
+    if (cleanGuide.length > MAX_KNOWLEDGE_GUIDE) return { ok: false, reason: 'guide-too-long' };
+    if (!KNOWLEDGE_STATUSES.has(status) || !KNOWLEDGE_STAGES.has(stage)) {
+      return { ok: false, reason: 'invalid-state' };
+    }
+    if (stage === 'guide' && !cleanGuide) return { ok: false, reason: 'empty-guide' };
+    const at = new Date(now ?? Date.now()).toISOString();
+    return { ok: true, record: {
+      id: String(id), question: cleanQuestion, guide: cleanGuide, status, stage,
+      unitCode: validUnitCode(unitCode), accountName: cleanAccountName(accountName),
+      appVersion: String(appVersion || ''), createdAt: createdAt || at, updatedAt: at,
+      revision: Math.max(1, Number(revision) || 1), sentRevision: 0, attemptUnknown: false,
+    } };
+  }
+  function sanitizeKnowledge(value) {
+    if (!Array.isArray(value)) return [];
+    return value.slice(0, MAX_KNOWLEDGE).flatMap((record) => {
+      if (!record || assessSensitive(record.question || '').blocked
+          || assessSensitive(record.guide || '').blocked) return [];
+      const built = buildKnowledgeRecord({ ...record, now: Date.parse(record.updatedAt) || Date.now() });
+      if (!built.ok) return [];
+      return [{ ...built.record,
+        createdAt: String(record.createdAt || built.record.createdAt),
+        sentRevision: Math.max(0, Number(record.sentRevision) || 0),
+        attemptUnknown: Boolean(record.attemptUnknown) }];
+    });
+  }
+  function buildKnowledgePayload(records) {
+    return { version: 1, knowledge: records
+      .filter((record) => record.revision > record.sentRevision)
+      .slice(0, MAX_BATCH)
+      .map((record) => ({
+        id: record.id, question: record.question, guide: record.guide,
+        status: record.status, stage: record.stage, appVersion: record.appVersion,
+        unitCode: validUnitCode(record.unitCode), accountName: cleanAccountName(record.accountName),
+        createdAt: record.createdAt, updatedAt: record.updatedAt,
+        revision: record.revision, notify: record.stage === 'guide',
+      })) };
   }
 
   function toMarkdown(items) {
@@ -336,17 +372,35 @@
   function sanitizeItems(value) {
     if (!Array.isArray(value)) return [];
     return value.filter((item) => item && typeof item.id === 'string' && typeof item.question === 'string')
-      .slice(0, MAX_ITEMS).map((item) => ({
-        id: item.id, question: item.question.slice(0, MAX_QUESTION),
-        kind: item.kind === 'error' ? 'error' : 'guide',
-        menu: String(item.menu || ''), field: String(item.field || ''),
-        msgCode: String(item.msgCode || ''), appVersion: String(item.appVersion || ''),
-        firstAt: String(item.firstAt || ''), lastAt: String(item.lastAt || ''),
-        count: Number(item.count) || 1,
-        status: item.status === 'suspect' ? 'suspect' : 'pending',
-      }));
+      .slice(0, MAX_ITEMS).map((item) => {
+        // Che lại khi đọc như sanitizeFeedback: mục cũ nguyên văn thành
+        // bản đã che + suspect ở mọi đường đọc/payload/export, storage
+        // gốc không bị xóa hay ghi đè tại đây.
+        const raw = [item.question, String(item.menu || ''), String(item.field || '')];
+        return {
+          id: item.id, question: scrubQuestion(item.question).text.slice(0, MAX_QUESTION),
+          kind: item.kind === 'error' ? 'error' : 'guide',
+          menu: scrubQuestion(raw[1]).text.slice(0, 160),
+          field: scrubQuestion(raw[2]).text.slice(0, 120),
+          msgCode: msgCodeOfText(item.msgCode), appVersion: String(item.appVersion || ''),
+          firstAt: String(item.firstAt || ''), lastAt: String(item.lastAt || ''),
+          count: Number(item.count) || 1, notifyRetry: item.notifyRetry === true, unitCode: validUnitCode(item.unitCode), accountName: cleanAccountName(item.accountName), support: !!item.support,
+          status: item.status === 'suspect' || raw.some((t) => assessSensitive(t).blocked)
+            ? 'suspect' : 'pending',
+        };
+      });
   }
 
+  // P2-002: xem trước payload kiểm cả NỘI DUNG, không chỉ ID. Hash ổn
+  // định của JSON chuẩn (khóa sắp xếp) lúc gửi phải khớp payload dựng
+  // lại từ hàng chờ hiện tại; lệch bất cứ trường nào là xem trước lại.
+  function payloadHash(value) {
+    const canon = (v) => Array.isArray(v) ? v.map(canon)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]))
+        : v;
+    return stableHash(JSON.stringify(canon(value)));
+  }
   // Lưu chrome.storage.local (hỗ trợ cả promise lẫn callback của bản
   // web), không có thì bộ nhớ tạm của phiên này.
   function defaultStorage() {
@@ -406,6 +460,32 @@
     const saveItems = (items) => storage.set(QUEUE_KEY, items);
     const listFeedback = async () => sanitizeFeedback(await storage.get(FEEDBACK_KEY));
     const saveFeedback = (records) => storage.set(FEEDBACK_KEY, records);
+    const listKnowledge = async () => sanitizeKnowledge(await storage.get(KNOWLEDGE_KEY));
+    const saveKnowledge = (records) => storage.set(KNOWLEDGE_KEY, records);
+    const rememberedUnitCode = async () => validUnitCode(await storage.get(UNIT_KEY));
+    const rememberUnitCode = async (code) => {
+      const valid = validUnitCode(code);
+      if (valid) await storage.set(UNIT_KEY, valid);
+      return valid;
+    };
+    // Tên tài khoản hiện tại chỉ giữ trong bộ nhớ phiên panel (chatbot
+    // cập nhật từ nhãn header HIS), không lưu storage.
+    let currentAccountName = cleanAccountName(deps.accountName);
+    const setAccountName = (value) => { currentAccountName = cleanAccountName(value); return currentAccountName; };
+    // Mục cũ trong hàng chờ chưa có mã/tên: đính mã đã nhớ + tên tài
+    // khoản hiện tại lúc gửi/preview.
+    const withUnitItems = async (items) => {
+      const unit = await rememberedUnitCode();
+      return items.map((item) => ({ ...item,
+        unitCode: item.unitCode || unit,
+        accountName: cleanAccountName(item.accountName) || currentAccountName }));
+    };
+    const withUnitFeedback = async (records) => {
+      const unit = await rememberedUnitCode();
+      return records.map((r) => ({ ...r,
+        unitCode: r.unitCode || unit,
+        accountName: cleanAccountName(r.accountName) || currentAccountName }));
+    };
     // Không bao giờ trả mã đồng bộ ra ngoài.
     const configStatus = async () => {
       const config = await readConfig();
@@ -416,7 +496,7 @@
       return config && config.url && config.syncCode ? config : null;
     };
 
-    async function recordIfMiss({ result, question, admin, restricted, system, menu, field } = {}) {
+    async function recordIfMiss({ result, question, admin, restricted, system, menu, field, accountName } = {}) {
       if (result?.status !== 'miss') return { recorded: false, reason: result?.status || 'no-result' };
       if (admin) return { recorded: false, reason: 'admin' };
       if (restricted) return { recorded: false, reason: 'restricted' };
@@ -426,11 +506,32 @@
       const item = buildItem({
         question, kind: result.kind, menu, field,
         msgCode: result.msgCode || result.msg?.code, appVersion: appVersion(), now: now(),
+        unitCode: await rememberedUnitCode(),
+        accountName: cleanAccountName(accountName) || currentAccountName,
       });
       return locked(async () => {
         const outcome = enqueue(await list(), item);
         if (outcome.full) return { recorded: false, reason: 'full' };
         await saveItems(outcome.items);
+        if (deps.onChange) deps.onChange();
+        return { recorded: true, duplicate: outcome.duplicate, item: outcome.item };
+      });
+    }
+
+    // 1.9.10: nhờ Admin hỗ trợ — ghi yêu cầu kèm mã đơn vị vào hàng chờ
+    // chung (Sheet/Telegram qua relay), lọc nhạy cảm, khử trùng theo mã
+    // đơn vị + nội dung đã che. Người thường dùng được, không cần Admin.
+    async function recordSupport({ unitCode, question, menu, msgCode, accountName } = {}) {
+      const code = cleanText(unitCode).toUpperCase();
+      if (!UNIT_RE.test(code)) return { recorded: false, reason: 'bad-unit-code' };
+      if (hasSecret(question)) return { recorded: false, reason: 'secret' };
+      const item = buildItem({ question: question || 'Nhờ admin hỗ trợ xử lý lỗi', kind: 'error',
+        menu, msgCode, appVersion: appVersion(), now: now(), unitCode: code, accountName: cleanAccountName(accountName) || currentAccountName, support: true });
+      return locked(async () => {
+        const outcome = enqueue(await list(), item);
+        if (outcome.full) return { recorded: false, reason: 'full' };
+        await saveItems(outcome.items);
+        await rememberUnitCode(code);
         if (deps.onChange) deps.onChange();
         return { recorded: true, duplicate: outcome.duplicate, item: outcome.item };
       });
@@ -453,23 +554,52 @@
       return { ok: true, url: parsed.href };
     }
 
+    const publicRelayUrl = async () => (await readConfig())?.url || DEFAULT_RELAY_URL;
+    // Ma dong bo Admin (SYNC_CODE) rieng cho luong Admin day: chi
+    // phien Admin luu/xoa, trang thai chi tra da luu/chua luu, khong
+    // bao gio tra ma da luu ra giao dien/log.
+    const syncCodeStatus = async () => ({ configured: Boolean(await readConfig()) });
+    async function saveSyncCode(code) {
+      if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
+      const text = cleanText(code);
+      if (!text) return { ok: false, reason: 'missing-code' };
+      const old = await readConfig();
+      return saveConfig({ url: old?.url || DEFAULT_RELAY_URL, syncCode: text });
+    }
+    async function deleteSyncCode() {
+      if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
+      await storage.remove(RELAY_KEY);
+      return { ok: true };
+    }
+    const channelsOk = (data) => data?.channels?.sheet === 'ok'
+      && data?.channels?.telegram === 'ok';
+    const markItemsNotifyRetry = async (ids) => locked(async () => {
+      const wanted = new Set(ids);
+      await saveItems((await list()).map((item) => wanted.has(item.id)
+        ? { ...item, notifyRetry: true } : item));
+    });
+    const markFeedbackNotifyRetry = async (ids) => locked(async () => {
+      const wanted = new Set(ids);
+      await saveFeedback((await listFeedback()).map((record) => wanted.has(record.feedback_id)
+        ? { ...record, notifyRetry: true } : record));
+    });
+
     async function sendBatch({ confirmed, payload } = {}) {
       if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
-      const config = await readConfig();
-      if (!config) return { ok: false, reason: 'not-configured' };
-      const items = await list();
+      const url = await publicRelayUrl();
+      const items = await withUnitItems(await list());
       const body = payload || buildPayload(items);
       if (!body.items.length) return { ok: false, reason: 'nothing-to-send' };
       if (!confirmed) return { ok: false, reason: 'not-confirmed' };
       // Lô đã xem trước phải còn nguyên trong hàng chờ; đổi rồi thì xem
       // trước lại, không gửi khác với bản Admin đã đọc.
-      const pending = new Set(items.filter((item) => item.status === 'pending').map((item) => item.id));
-      if (!body.items.every((item) => pending.has(item.id))) return { ok: false, reason: 'queue-changed' };
+      if (payload && payloadHash(body) !== payloadHash(buildPayload(items))) {
+        return { ok: false, reason: 'queue-changed' };
+      }
       let response;
       try {
-        response = await fetchFn(config.url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.syncCode}` },
+        response = await fetchFn(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
       } catch (error) { return { ok: false, reason: 'network' }; }
@@ -478,6 +608,10 @@
       try { data = await response.json(); } catch (error) { data = null; }
       if (!data || !Array.isArray(data.accepted) || !Array.isArray(data.existing)) {
         return { ok: false, reason: 'bad-response' };
+      }
+      if (!channelsOk(data)) {
+        if (data.channels?.sheet === 'ok') await markItemsNotifyRetry(Array.isArray(data.telegramFailed) && data.telegramFailed.length ? data.telegramFailed : body.items.map((item) => item.id));
+        return { ok: false, reason: 'channel-error', channels: data.channels || null };
       }
       const sent = new Set(body.items.map((item) => item.id));
       const remove = new Set([...data.accepted, ...data.existing].filter((id) => sent.has(id)));
@@ -490,7 +624,7 @@
     // Hàng chờ phản hồi: trùng feedback_id không thêm dòng (kể cả khi đã
     // đầy), đầy 50 thì báo đầy, không xóa âm thầm mục chưa gửi.
     async function enqueueFeedback(record) {
-      const clean = sanitizeFeedback([record])[0];
+      const clean = sanitizeFeedback([{ ...record, unitCode: validUnitCode(record?.unitCode) || await rememberedUnitCode(), accountName: cleanAccountName(record?.accountName) || currentAccountName }])[0];
       if (!clean) return { ok: false, reason: 'invalid', duplicate: false, full: false };
       return locked(async () => {
         const records = await listFeedback();
@@ -505,33 +639,27 @@
       });
     }
 
-    // Gửi phản hồi qua ĐÚNG cấu hình relay sẵn có, và giữ quy tắc hiện tại:
-    // cấu hình/gửi chỉ trong phiên Admin (relay chỉ biết mã đồng bộ, nên mở
-    // gửi cho mọi máy là phát mã đó cho mọi máy). Chưa cấu hình thì không
-    // gọi mạng. Chỉ mục pending, sau xem trước + xác nhận; payload đã xem
+    // Gửi thủ công trong Admin sau xem trước; đường tự động của người dùng
+    // là autoSendFeedback qua endpoint công khai, không mã đồng bộ. Chỉ mục pending, payload đã xem
     // trước được truyền lại nguyên vẹn nếu giao diện có. Lỗi mạng/HTTP/phản
     // hồi hỏng giữ nguyên hàng chờ; thành công chỉ xóa accepted/existing,
     // mục bị từ chối ở lại. Gửi lại cùng feedback_id: relay trả existing.
     async function sendFeedback({ confirmed, payload } = {}) {
-      const config = await readConfig();
-      if (!config) return { ok: false, reason: 'not-configured' };
       if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
-      const records = await listFeedback();
+      const url = await publicRelayUrl();
+      const records = await withUnitFeedback(await listFeedback());
       const body = payload || buildFeedbackPayload(records);
       if (!Array.isArray(body.feedback) || !body.feedback.length) {
         return { ok: false, reason: 'nothing-to-send' };
       }
       if (!confirmed) return { ok: false, reason: 'not-confirmed' };
-      const pending = new Set(records.filter((record) => record.status === 'pending')
-        .map((record) => record.feedback_id));
-      if (!body.feedback.every((item) => pending.has(item.feedback_id))) {
+      if (payload && payloadHash(body) !== payloadHash(buildFeedbackPayload(records))) {
         return { ok: false, reason: 'queue-changed' };
       }
       let response;
       try {
-        response = await fetchFn(config.url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.syncCode}` },
+        response = await fetchFn(url, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
       } catch (error) { return { ok: false, reason: 'network' }; }
@@ -540,6 +668,10 @@
       try { data = await response.json(); } catch (error) { data = null; }
       if (!data || !Array.isArray(data.accepted) || !Array.isArray(data.existing)) {
         return { ok: false, reason: 'bad-response' };
+      }
+      if (!channelsOk(data)) {
+        if (data.channels?.sheet === 'ok') await markFeedbackNotifyRetry(Array.isArray(data.telegramFailed) && data.telegramFailed.length ? data.telegramFailed : body.feedback.map((item) => item.feedback_id));
+        return { ok: false, reason: 'channel-error', channels: data.channels || null };
       }
       const sent = new Set(body.feedback.map((item) => item.feedback_id));
       const remove = new Set([...data.accepted, ...data.existing].filter((id) => sent.has(id)));
@@ -550,8 +682,187 @@
       return { ok: true, removed: [...remove], accepted: data.accepted, existing: data.existing, rejected };
     }
 
+    // 1.9.14: lỗi/câu chưa có/phản hồi/nhờ admin tự gửi qua endpoint
+    // công khai của relay mặc định, người dùng không cần Admin/cấu hình.
+    // Chỉ mục pending đã lọc nhạy cảm; Sheet + Telegram đều ok mới rời
+    // hàng chờ. Telegram lỗi sau khi Sheet đã ghi thì đánh dấu notifyRetry
+    // để lần sau relay báo lại đúng dòng cũ, không mất tin/không trùng dòng.
+    async function autoSendPublic({ kind, attempts = 3, delays = [1000, 4000], sleep } = {}) {
+      // Web giả lập không gọi relay thật; chỉ panel addon thật tự gửi.
+      // Test tiêm fetch giả qua deps.fetch vẫn chạy được.
+      const config = await readConfig();
+      if (!deps.fetch && globalThis.location?.protocol !== 'chrome-extension:' && !config) {
+        return { ok: false, reason: 'web-simulated', attempts: 0 };
+      }
+      const url = config?.url || DEFAULT_RELAY_URL;
+      const wait = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+      let last = { ok: false, reason: 'nothing-to-send' };
+      for (let i = 0; i < Math.max(1, attempts); i++) {
+        let body; let sentIds;
+        if (kind === 'feedback') {
+          body = buildFeedbackPayload(await withUnitFeedback(await listFeedback()));
+          sentIds = body.feedback.map((item) => item.feedback_id);
+          if (!body.feedback.length) return { ok: false, reason: 'nothing-to-send', attempts: i };
+        } else if (kind === 'support') {
+          const items = await withUnitItems((await list()).filter((x) => x.support && x.status === 'pending'));
+          body = { version: 1, support: buildPayload(items, { includeSupport: true }).items };
+          sentIds = body.support.map((item) => item.id);
+          if (!body.support.length) return { ok: false, reason: 'nothing-to-send', attempts: i };
+        } else {
+          body = buildPayload(await withUnitItems(await list()));
+          sentIds = body.items.map((item) => item.id);
+          if (!body.items.length) return { ok: false, reason: 'nothing-to-send', attempts: i };
+        }
+        try {
+          const response = await fetchFn(url, { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (response.status !== 200) last = { ok: false, reason: 'http', status: response.status };
+          else {
+            let data = null;
+            try { data = await response.json(); } catch (error) { data = null; }
+            if (!data || !Array.isArray(data.accepted) || !Array.isArray(data.existing)) {
+              last = { ok: false, reason: 'bad-response' };
+            } else if (!channelsOk(data)) {
+              if (data.channels?.sheet === 'ok') {
+                // 1.9.16: chỉ mục tin Telegram lỗi mới retry, mục đã
+                // gửi tin riêng thành công không báo trùng.
+                const failedIds = Array.isArray(data.telegramFailed) && data.telegramFailed.length
+                  ? data.telegramFailed.filter((id) => sentIds.includes(id)) : sentIds;
+                if (kind === 'feedback') await markFeedbackNotifyRetry(failedIds);
+                else await markItemsNotifyRetry(failedIds);
+              }
+              last = { ok: false, reason: 'channel-error', channels: data.channels || null };
+            } else {
+              const sent = new Set(sentIds);
+              const remove = new Set([...data.accepted, ...data.existing].filter((id) => sent.has(id)));
+              await locked(async () => {
+                if (kind === 'feedback') {
+                  await saveFeedback((await listFeedback()).filter((record) => !remove.has(record.feedback_id)));
+                } else {
+                  await saveItems((await list()).filter((item) => !remove.has(item.id)));
+                }
+              });
+              if (deps.onChange) deps.onChange();
+              return { ok: remove.size > 0, reason: remove.size ? 'sent' : 'rejected',
+                removed: [...remove], channels: data.channels || null, attempts: i + 1 };
+            }
+          }
+        } catch (error) { last = { ok: false, reason: 'network' }; }
+        if (i < attempts - 1) await wait(delays[Math.min(i, delays.length - 1)] || 1000);
+      }
+      return { ...last, attempts };
+    }
+    const autoSendPending = (options = {}) => autoSendPublic({ ...options, kind: 'items' });
+    const autoSendSupport = (options = {}) => autoSendPublic({ ...options, kind: 'support' });
+    const autoSendFeedback = (options = {}) => autoSendPublic({ ...options, kind: 'feedback' });
+
+    async function enqueueKnowledge(input) {
+      const built = buildKnowledgeRecord({
+        ...input, appVersion: input?.appVersion ?? appVersion(), now: input?.now ?? now(),
+        unitCode: validUnitCode(input?.unitCode) || await rememberedUnitCode(),
+        accountName: cleanAccountName(input?.accountName) || currentAccountName,
+      });
+      if (!built.ok) return { ok: false, reason: built.reason, record: null };
+      return locked(async () => {
+        const records = await listKnowledge();
+        const at = records.findIndex((record) => record.id === built.record.id);
+        if (at < 0 && records.length >= MAX_KNOWLEDGE) {
+          return { ok: false, reason: 'full', record: null };
+        }
+        const old = at >= 0 ? records[at] : null;
+        const record = { ...built.record,
+          createdAt: old?.createdAt || built.record.createdAt,
+          revision: Math.max(built.record.revision, (old?.revision || 0) + (old ? 1 : 0)),
+          sentRevision: old?.sentRevision || 0,
+          attemptUnknown: Boolean(old?.attemptUnknown) };
+        if (at >= 0) records[at] = record; else records.push(record);
+        await saveKnowledge(records);
+        if (deps.onChange) deps.onChange();
+        return { ok: true, duplicate: at >= 0, record };
+      });
+    }
+
+    // Chỉ gửi trong phiên Admin đang mở. Thành công nghĩa là relay xác
+    // nhận kênh Sheet đã upsert; Telegram chưa cấu hình không chặn Sheet,
+    // nhưng kênh đã cấu hình mà lỗi thì giữ hàng chờ thử lại.
+    async function autoSendKnowledge({ attempts = 3, delays = [1000, 4000], sleep } = {}) {
+      if (!isAdmin()) return { ok: false, reason: 'admin-locked', attempts: 0 };
+      const config = await readConfig();
+      if (!config) return { ok: false, reason: 'not-configured', attempts: 0 };
+      const wait = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+      let last = { ok: false, reason: 'nothing-to-send' };
+      let notifyRetryIds = null;
+      for (let i = 0; i < Math.max(1, attempts); i++) {
+        if (!isAdmin()) return { ok: false, reason: 'admin-locked', attempts: i };
+        const unit = await rememberedUnitCode();
+        const records = (await listKnowledge()).map((r) => ({ ...r,
+          unitCode: r.unitCode || unit,
+          accountName: cleanAccountName(r.accountName) || currentAccountName }));
+        const body = buildKnowledgePayload(records);
+        // Chỉ khi relay đã trả rõ Telegram lỗi mới xin báo lại ở lần thử
+        // sau; mất phản hồi không đặt cờ này để tránh báo trùng.
+        if (notifyRetryIds) body.knowledge.forEach((item) => { if (notifyRetryIds.includes(item.id)) item.notifyRetry = true; });
+        if (!body.knowledge.length) return { ok: true, reason: 'nothing-to-send', attempts: i };
+        const sentRevisions = new Map(body.knowledge.map((item) => [item.id, item.revision]));
+        await locked(async () => saveKnowledge((await listKnowledge()).map((record) =>
+          sentRevisions.has(record.id) ? { ...record, attemptUnknown: true } : record)));
+        try {
+          const response = await fetchFn(config.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.syncCode}` },
+            body: JSON.stringify(body),
+          });
+          if (response.status !== 200) last = { ok: false, reason: 'http', status: response.status };
+          else {
+            let data = null;
+            try { data = await response.json(); } catch (error) { data = null; }
+            if (!data || !Array.isArray(data.accepted) || !Array.isArray(data.existing)) {
+              last = { ok: false, reason: 'bad-response' };
+            } else if (data.channels?.sheet !== 'ok') {
+              last = { ok: false, reason: data.channels?.sheet === 'not-configured'
+                ? 'sheet-not-configured' : 'channel-error', channels: data.channels || null };
+            } else if (data.channels?.telegram === 'error') {
+              notifyRetryIds = Array.isArray(data.telegramFailed) && data.telegramFailed.length ? data.telegramFailed : [...sentRevisions.keys()];
+              last = { ok: false, reason: 'channel-error', channels: data.channels };
+            } else {
+              const done = new Set([...data.accepted, ...data.existing]
+                .filter((id) => sentRevisions.has(id)));
+              await locked(async () => saveKnowledge((await listKnowledge()).flatMap((record) => {
+                if (!done.has(record.id)) return [record];
+                const sentRevision = Math.max(record.sentRevision, sentRevisions.get(record.id));
+                return record.revision <= sentRevision ? []
+                  : [{ ...record, sentRevision, attemptUnknown: false }];
+              })));
+              if (deps.onChange) deps.onChange();
+              return { ok: done.size > 0, reason: done.size ? 'sent' : 'rejected',
+                removed: [...done], channels: data.channels || null, attempts: i + 1 };
+            }
+          }
+        } catch (error) { last = { ok: false, reason: 'network' }; }
+        if (i < attempts - 1) await wait(delays[Math.min(i, delays.length - 1)] || 1000);
+      }
+      return { ...last, attempts };
+    }
+
+    async function removeKnowledgeIfUnsent(id) {
+      return locked(async () => {
+        const records = await listKnowledge();
+        const record = records.find((entry) => entry.id === id);
+        if (!record) return { ok: true, removed: false, reason: 'not-found' };
+        if (record.sentRevision > 0 || record.attemptUnknown) {
+          return { ok: false, removed: false, reason: 'may-have-sent', record };
+        }
+        await saveKnowledge(records.filter((entry) => entry.id !== id));
+        if (deps.onChange) deps.onChange();
+        return { ok: true, removed: true, record };
+      });
+    }
+
     return {
       MAX_ITEMS, MAX_QUESTION, MAX_BATCH, QUEUE_KEY, RELAY_KEY,
+      autoSendPending, autoSendSupport, autoSendFeedback, DEFAULT_RELAY_URL, KNOWLEDGE_KEY, MAX_KNOWLEDGE, MAX_KNOWLEDGE_GUIDE,
+      buildKnowledgeRecord, buildKnowledgePayload, enqueueKnowledge,
+      listKnowledge, autoSendKnowledge, removeKnowledgeIfUnsent,
       FEEDBACK_TYPES, FEEDBACK_KEY, MAX_FEEDBACK, MAX_FEEDBACK_BATCH,
       buildFeedbackPayload, enqueueFeedback, listFeedback, sendFeedback,
       buildFeedback: (input = {}) => buildFeedbackRecord({
@@ -559,25 +870,34 @@
         appVersion: input.appVersion ?? appVersion(),
         now: input.now ?? now(),
       }),
-      removeFeedback: (id) => locked(async () => {
+      removeFeedback: (id) => !isAdmin() ? Promise.resolve({ ok: false, reason: 'admin-locked', removed: false })
+        : locked(async () => {
         const records = await listFeedback();
         const kept = records.filter((record) => record.feedback_id !== id);
         await saveFeedback(kept);
         return { ok: true, removed: kept.length !== records.length };
-      }),
-      previewFeedback: async () => buildFeedbackPayload(await listFeedback()),
+        }),
+      previewFeedback: async () => buildFeedbackPayload(await withUnitFeedback(await listFeedback())),
       feedbackConfigStatus: configStatus,
-      scrubQuestion, suspectSignals, hasSecret, isSpecificQuestion, isRecordableQuestion,
+      scrubQuestion, suspectSignals, hasSecret, assessSensitive, payloadHash, isSpecificQuestion, isRecordableQuestion,
       stableId, buildItem, enqueue, buildPayload, toMarkdown, toJson,
-      list, recordIfMiss, saveConfig, sendBatch, configStatus,
+      list, recordIfMiss, recordSupport, saveConfig, sendBatch, configStatus,
       deleteConfig: async () => {
         if (!isAdmin()) return { ok: false, reason: 'admin-locked' };
         await storage.remove(RELAY_KEY);
         return { ok: true };
       },
-      remove: (id) => locked(async () => saveItems((await list()).filter((item) => item.id !== id))),
-      clear: () => locked(async () => saveItems([])),
-      previewBatch: async () => buildPayload(await list()),
+      remove: (id) => isAdmin() ? locked(async () => saveItems((await list()).filter((item) => item.id !== id))) : Promise.resolve(),
+      clear: () => isAdmin() ? locked(async () => saveItems([])) : Promise.resolve(),
+      previewBatch: async () => buildPayload(await withUnitItems(await list())),
+      rememberedUnitCode, UNIT_KEY, syncCodeStatus, saveSyncCode, deleteSyncCode, setAccountName, cleanAccountName,
+      saveUnitCode: async (code) => {
+        const text = cleanText(code).toUpperCase();
+        if (!text) { await storage.remove(UNIT_KEY); return { ok: true, unitCode: '' }; }
+        if (!UNIT_RE.test(text)) return { ok: false, reason: 'bad-unit-code' };
+        await storage.set(UNIT_KEY, text);
+        return { ok: true, unitCode: text };
+      },
       isAdmin,
     };
   }
@@ -630,10 +950,17 @@
 
   async function renderUnanswered() {
     if (!el('unanswered-section')) return;
-    const [items, config] = await Promise.all([client.list(), client.configStatus()]);
     const admin = client.isAdmin();
+    if (!admin) {
+      // P1-006: ngoài phiên Admin không dựng danh sách/payload hàng chờ.
+      uiState = { items: [], configured: false, admin };
+      el('unanswered-summary').textContent = '';
+      el('unanswered-list').replaceChildren();
+      return;
+    }
+    const [items, config] = await Promise.all([client.list(), client.configStatus()]);
     uiState = { items, configured: config.configured, admin };
-    const pending = items.filter((item) => item.status === 'pending').length;
+    const pending = items.filter((item) => item.status === 'pending' && !item.support).length;
     const suspect = items.length - pending;
     el('unanswered-summary').textContent = items.length
       ? `${pending} câu chờ gửi · ${suspect} câu nghi nhạy cảm · ${items.length}/${MAX_ITEMS} mục`
@@ -679,19 +1006,19 @@
       const urlNode = el('unanswered-relay-url');
       if (document.activeElement !== urlNode) urlNode.value = config.url;
       el('unanswered-config-status').textContent = config.configured
-        ? 'Đã lưu trung gian và mã đồng bộ trên máy này. Mã không hiện lại; để trống ô mã thì giữ mã đã lưu cho cùng địa chỉ.'
-        : 'Chưa cấu hình trung gian nên addon không gọi mạng.';
+        ? 'Đã lưu địa chỉ và mã đồng bộ cho kiến thức Admin dạy. Lỗi/câu chưa có/phản hồi/nhờ admin tự gửi qua relay mặc định, không cần mã này.'
+        : 'Chưa lưu mã đồng bộ cho kiến thức Admin dạy. Lỗi/câu chưa có/phản hồi/nhờ admin vẫn tự gửi qua relay mặc định.';
       el('unanswered-config-delete').disabled = !config.configured;
     }
     const send = el('unanswered-send');
-    send.disabled = !admin || !config.configured || !pending;
+    send.disabled = !admin || !pending;
     send.textContent = !admin ? 'Gửi đồng bộ (cần mở Admin)'
-      : !config.configured ? 'Gửi đồng bộ (chưa cấu hình)'
         : !pending ? 'Gửi đồng bộ (không có câu gửi được)'
           : `Xem trước và gửi ${Math.min(pending, MAX_BATCH)} câu`;
   }
 
   async function openSendPreview() {
+    if (!client.isAdmin()) return;
     const payload = await client.previewBatch();
     if (!payload.items.length) { renderUnanswered(); return; }
     const dialog = el('unanswered-send-preview');
@@ -717,7 +1044,7 @@
       setStatus(result.ok
         ? `Đã đồng bộ: ${result.removed.length} câu rời hàng chờ`
           + (result.rejected.length ? `, ${result.rejected.length} câu bị từ chối và vẫn ở lại hàng chờ.` : '.')
-        : 'Chưa gửi được, hàng chờ giữ nguyên. Kiểm tra địa chỉ trung gian, mã đồng bộ và kết nối mạng rồi thử lại.');
+        : 'Chưa gửi được, hàng chờ giữ nguyên. Kiểm tra kết nối mạng/relay rồi thử lại.');
       renderUnanswered();
     };
     check.addEventListener('change', sync);
@@ -727,13 +1054,139 @@
     dialog.showModal();
   }
 
+  async function initUnitCodeUi() {
+    const input = el('unit-code'); const save = el('unit-code-save');
+    if (!input || !save) return;
+    const status = el('unit-code-status');
+    const nameEl = el('unit-code-name');
+    const listEl = el('unit-code-suggestions');
+    const directory = () => globalThis.HisUnitDirectory;
+    const showName = (code) => {
+      if (!nameEl) return;
+      const name = code ? (directory()?.nameOf?.(code) || '') : '';
+      nameEl.textContent = code
+        ? (name ? `${code} - ${name}` : `${code} - chưa rõ tên trong danh mục`)
+        : '';
+    };
+    let suggestions = []; let activeIndex = -1;
+    const closeSuggestions = () => {
+      suggestions = []; activeIndex = -1;
+      if (listEl) { listEl.hidden = true; listEl.replaceChildren?.(); listEl.innerHTML = ''; }
+      input.setAttribute?.('aria-expanded', 'false');
+    };
+    const chooseSuggestion = (entry) => {
+      if (!entry) return;
+      input.value = entry.code;
+      showName(entry.code);
+      closeSuggestions();
+      if (status) status.textContent = `Đã chọn ${entry.code} - ${entry.name}. Bấm Lưu mã đơn vị để lưu.`;
+    };
+    const renderSuggestions = () => {
+      if (!listEl) return;
+      listEl.replaceChildren?.(); listEl.innerHTML = '';
+      suggestions.forEach((entry, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute?.('role', 'option');
+        button.setAttribute?.('aria-selected', index === activeIndex ? 'true' : 'false');
+        button.textContent = `${entry.code} - ${entry.name}`;
+        button.addEventListener('click', (event) => {
+          // Nut goi y bi xoa khi chon; chan click noi len handler dong
+          // Cai dat o ngoai, tranh chon xong Cai dat tu dong.
+          event.stopPropagation?.();
+          chooseSuggestion(entry);
+        });
+        listEl.appendChild(button);
+      });
+      listEl.hidden = !suggestions.length;
+      input.setAttribute?.('aria-expanded', suggestions.length ? 'true' : 'false');
+    };
+    // O nhap co dropdown goi y: tim theo ma hoac ten khong dau trong
+    // danh muc 764, chon goi y dien ma + hien ten. Validate/luu giu
+    // nguyen: dung 5 so bat dau 72/74/79 moi luu.
+    input.addEventListener('input', () => {
+      const query = String(input.value || '').trim();
+      suggestions = directory()?.search?.(query, 8) || [];
+      activeIndex = suggestions.length ? 0 : -1;
+      renderSuggestions();
+      if (/^(72|74|79)[0-9]{3}$/.test(query)) showName(query);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (!suggestions.length) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault?.();
+        activeIndex = (activeIndex + (event.key === 'ArrowDown' ? 1 : -1)
+          + suggestions.length) % suggestions.length;
+        renderSuggestions();
+      } else if (event.key === 'Enter' && activeIndex >= 0) {
+        event.preventDefault?.();
+        chooseSuggestion(suggestions[activeIndex]);
+      } else if (event.key === 'Escape') closeSuggestions();
+    });
+    input.value = await client.rememberedUnitCode();
+    showName(input.value);
+    save.addEventListener('click', async () => {
+      const result = await client.saveUnitCode(input.value);
+      if (status) status.textContent = result.ok
+        ? (result.unitCode
+          ? `Đã lưu mã đơn vị ${result.unitCode}${directory()?.nameOf?.(result.unitCode)
+            ? ` - ${directory().nameOf(result.unitCode)}` : ''} trên máy này.`
+          : 'Đã xóa mã đơn vị.')
+        : 'Mã đơn vị gồm 5 ký tự số, bắt đầu bằng 74, 79 hoặc 72. Chưa lưu.';
+      if (result.ok) {
+        input.value = result.unitCode;
+        showName(result.unitCode);
+        closeSuggestions();
+        // Cap nhat dau panel ngay, khong can mo lai panel/chat.
+        try { await globalThis.HisPanelIdentity?.refresh?.(); } catch (error) { /* dau panel tu cap nhat o lan doc ke */ }
+      }
+    });
+  }
+  async function initSyncCodeUi() {
+    const input = el('sync-code-input'); const save = el('sync-code-save');
+    const del = el('sync-code-delete'); const status = el('sync-code-status');
+    if (!input || !save || !del || !status) return;
+    const refresh = async () => {
+      const { configured } = await client.syncCodeStatus();
+      // Khong hien lai ma da luu dang ro; khong xoa ma Admin dang go
+      // do khi lam moi trang thai dinh ky.
+      if (typeof document === 'undefined' || document.activeElement !== input) input.value = '';
+      status.textContent = configured
+        ? 'Đã lưu mã đồng bộ Admin trên máy này (không hiện lại mã). Nhập mã mới rồi Lưu để đổi, hoặc Xóa mã đã lưu.'
+        : 'Chưa lưu mã đồng bộ Admin.';
+      del.disabled = !configured;
+    };
+    save.addEventListener('click', async () => {
+      const result = await client.saveSyncCode(input.value);
+      input.value = '';
+      if (result.ok) { await refresh(); status.textContent = 'Đã lưu mã đồng bộ Admin trên máy này (không hiện lại mã).'; }
+      else status.textContent = result.reason === 'admin-locked'
+        ? 'Chỉ lưu mã đồng bộ trong phiên Admin đang mở.'
+        : 'Chưa lưu được mã đồng bộ. Kiểm tra mã rồi thử lại.';
+      renderUnanswered();
+    });
+    del.addEventListener('click', async () => {
+      const result = await client.deleteSyncCode();
+      input.value = '';
+      if (result.ok) { await refresh(); status.textContent = 'Đã xóa mã đồng bộ Admin đã lưu.'; }
+      else status.textContent = 'Chỉ xóa mã đồng bộ trong phiên Admin đang mở.';
+      renderUnanswered();
+    });
+    await refresh();
+    setInterval(() => { if (client.isAdmin()) void refresh(); }, 5000);
+  }
   function initUnansweredUi() {
+    initUnitCodeUi();
+    initSyncCodeUi();
     if (!el('unanswered-section')) return;
-    el('unanswered-export-md').addEventListener('click', async () =>
-      download('cau-chua-tra-loi.md', toMarkdown(await client.list()), 'text/markdown;charset=utf-8'));
-    el('unanswered-export-json').addEventListener('click', async () =>
-      download('cau-chua-tra-loi.json', toJson(await client.list()), 'application/json;charset=utf-8'));
+    el('unanswered-export-md').addEventListener('click', async () => {
+      if (client.isAdmin()) download('cau-chua-tra-loi.md', toMarkdown(await client.list()), 'text/markdown;charset=utf-8');
+    });
+    el('unanswered-export-json').addEventListener('click', async () => {
+      if (client.isAdmin()) download('cau-chua-tra-loi.json', toJson(await client.list()), 'application/json;charset=utf-8');
+    });
     el('unanswered-clear').addEventListener('click', async () => {
+      if (!client.isAdmin()) return;
       if (!await confirmDialog('Xóa tất cả câu trong hàng chờ, kể cả câu chưa gửi?', 'Xóa tất cả')) return;
       await client.clear();
       setStatus('Đã xóa tất cả câu trong hàng chờ.');

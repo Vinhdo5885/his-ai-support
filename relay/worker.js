@@ -1,28 +1,29 @@
-// HIS AI Support — relay nhận câu hỏi chưa trả lời (Cloudflare Worker).
+// HIS AI Support — relay Sheet + Telegram (Cloudflare Worker).
 //
-// Nhiệm vụ duy nhất: nhận lô câu hỏi từ addon (POST JSON, kèm mã đồng bộ),
-// kiểm tra lại phía máy chủ (schema + nghi dữ liệu nhạy cảm), khử trùng bằng
-// hash và ghi câu mới vào FAQ-CHUA-TRA-LOI.md trong kho GitHub RIÊNG TƯ.
-// Từ 1.8.7-test nhận thêm lô PHẢN HỒI người dùng ({version:1, feedback:[...]},
-// không trộn với items trong cùng yêu cầu) qua đúng cổng mã đồng bộ/giới hạn,
-// ghi vào file riêng PHAN-HOI-NGUOI-DUNG.md cùng kho riêng tư, idempotent theo
-// feedback_id. Relay chỉ biết mã đồng bộ — nó KHÔNG biết phiên Admin của
-// addon; quy tắc "chỉ Admin gửi" nằm ở addon, ai có mã đồng bộ vẫn gọi được.
-// Token GitHub chỉ nằm trong secret của Worker, không bao giờ có trong addon.
+// 1.9.14: bốn luồng người dùng gửi qua endpoint công khai, không cần
+// Admin/SYNC_CODE/GITHUB_TOKEN trên máy người dùng: Nhờ admin hỗ trợ
+// ({support}), lỗi/câu chưa có ({items}), phản hồi ({feedback}). Relay
+// validate chặt schema, lọc nhạy cảm phía máy chủ, giới hạn tần suất,
+// khử trùng bằng hash/mã ghi nhận trong Google Sheet và chỉ báo Telegram
+// cho dòng mới (hoặc dòng cũ có cờ notifyRetry sau lỗi Telegram rõ ràng).
+// Kiến thức Admin dạy ({knowledge}) vẫn cần SYNC_CODE; relay không biết
+// phiên Admin của addon nên mã này chỉ đặt trên máy Admin. Sheet là nơi
+// lưu chính của các luồng trên, không ghi GitHub.
 //
-// Secrets bắt buộc (đặt trong Cloudflare, KHÔNG dán vào file này):
-//   SYNC_CODE     — mã đồng bộ do Admin tự nghĩ, addon gửi kèm mỗi lần đồng bộ
-//   GITHUB_TOKEN  — fine-grained token, chỉ kho riêng tư, Contents read/write
-// Biến tùy chọn (không bí mật, có mặc định bên dưới):
-//   GITHUB_OWNER / GITHUB_REPO / GITHUB_PATH / GITHUB_FEEDBACK_PATH / GITHUB_BRANCH
-//
-// Không log nội dung câu hỏi, mã đồng bộ hay token ở bất cứ đâu.
-// Không mở CORS: addon Chrome fetch từ extension page với host_permissions
-// được miễn CORS, nên Worker không cần Access-Control-Allow-Origin.
+// Secrets phía máy chủ (Cloudflare, KHÔNG dán vào file/addon):
+//   SHEET_WEBHOOK_URL + SHEET_SECRET — Apps Script ghi Sheet.
+//   TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID — báo Admin.
+//   SYNC_CODE — chỉ cho kiến thức Admin dạy.
+// Thiếu/lỗi kênh nào thì kênh đó not-configured/error; không báo ok giả.
+// Không log nội dung, mã đồng bộ hay token. Không mở CORS: addon dùng
+// host_permissions cho đúng origin relay.
+import "./sensitive-policy.js";
+const POLICY = globalThis.HisSensitivePolicy;
 
 const MAX_BODY_BYTES = 64 * 1024;
-const MAX_ITEMS = 50;
+const MAX_ITEMS = 20;
 const MAX_FEEDBACK = 20;
+const MAX_KNOWLEDGE = 20;
 const RATE_LIMIT_REQUESTS = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_GITHUB_ATTEMPTS = 3;
@@ -35,15 +36,57 @@ const DEFAULTS = {
   GITHUB_BRANCH: "main",
 };
 
+// Danh sách mã đơn vị 5 số -> tên đơn vị. CHƯA có danh sách thật: để
+// trống, không bịa tên. Khi chủ dự án gửi file danh sách, nạp vào
+// relay/unit-directory.json rồi chạy scripts/gop-relay-bundle.js để
+// nhúng vào bản gộp dán Cloudflare.
+const UNIT_DIRECTORY = /*UNIT_DIRECTORY*/ {};
+export function lookupUnitName(code, directory = UNIT_DIRECTORY) {
+  const name = directory?.[String(code || '')];
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : '';
+}
+export function formatUnit(code, directory = UNIT_DIRECTORY) {
+  if (!code) return 'chưa khai';
+  const name = lookupUnitName(code, directory);
+  return name ? `${code} — ${name}` : `${code} — chưa rõ tên`;
+}
+// 1.9.23 chốt 13:01: Telegram/Sheet hiện [mã đơn vị] - [tên tài khoản],
+// KHÔNG hiện tên đơn vị. Danh sách 764 vẫn giữ trong relay cho nơi khác
+// cần tra cứu, nhưng không đưa vào thông báo/dòng ghi nhận.
+export function cleanAccountName(value) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: '' };
+  if (typeof value !== 'string' || CONTROL_RE.test(value)) return { ok: false };
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (!text) return { ok: true, value: '' };
+  if (containsSensitive(text)) return { ok: false, sensitive: true };
+  if (text.length > 80 || text.includes('@')) return { ok: false };
+  if (!/^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 ._-]*$/u.test(text)) return { ok: false };
+  if (!/[\p{L}]/u.test(text) || /\d{6,}/.test(text)) return { ok: false };
+  return { ok: true, value: text };
+}
+export function formatUnitAccount(unitCode, accountName) {
+  const code = /^(74|79|72)[0-9]{3}$/.test(String(unitCode || '')) ? String(unitCode) : '';
+  const account = cleanAccountName(accountName).value || '';
+  if (code && account) return `${code} - ${account}`;
+  if (code) return `${code} - chưa rõ tên tài khoản`;
+  if (account) return `chưa khai mã đơn vị - ${account}`;
+  return 'chưa khai mã đơn vị - chưa rõ tên tài khoản';
+}
+
 const ITEM_FIELDS = new Set([
   "id", "question", "kind", "menu", "field", "msgCode",
-  "appVersion", "firstAt", "lastAt", "count",
+  "appVersion", "unitCode", "accountName", "support", "notifyRetry", "firstAt", "lastAt", "count",
+]);
+
+const KNOWLEDGE_FIELDS = new Set([
+  "id", "question", "guide", "status", "stage", "appVersion", "unitCode", "accountName",
+  "createdAt", "updatedAt", "revision", "notify", "notifyRetry",
 ]);
 
 const FEEDBACK_FIELDS = new Set([
   "feedback_id", "request_id", "created_at", "addon_version", "feedback_type",
   "user_question", "ai_answer", "user_comment", "related_menu",
-  "knowledge_reference", "processing_status", "admin_note", "resolution",
+  "knowledge_reference", "processing_status", "admin_note", "resolution", "notifyRetry", "unitCode", "accountName",
 ]);
 
 export const FEEDBACK_TYPE_LABELS = {
@@ -57,13 +100,14 @@ export const FEEDBACK_TYPE_LABELS = {
 
 // ---------------------------------------------------------------- tiện ích
 
-function jsonResponse(status, body) {
+function jsonResponse(status, body, extraHeaders) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...(extraHeaders || {}),
     },
   });
 }
@@ -106,10 +150,13 @@ export async function dedupHash(question, kind) {
 // dung đã che, request_id chính là mã này): gửi lại cùng mã không thêm
 // dòng, kể cả khi nội dung kèm theo khác đi. Marker trong file là hash của
 // mã, cùng cơ chế với câu chưa trả lời.
-export async function feedbackDedupHash(feedbackId) {
-  return sha256Hex("feedback|" + feedbackId);
+export async function feedbackDedupHash(item) {
+  // P1-007: máy chủ tự tính từ nội dung đã validate, không tin
+  // feedback_id của client cho việc khử trùng (id chỉ để trả kết quả).
+  return sha256Hex(["feedback", item.feedback_type,
+    normalizeQuestion(item.user_question), normalizeQuestion(item.ai_answer || ""),
+    normalizeQuestion(item.user_comment || "")].join("|"));
 }
-
 // So sánh hằng-thời-gian: băm SHA-256 cả hai phía rồi so từng byte không
 // dừng sớm, nên thời gian trả lời không lộ mã đúng tới đâu.
 async function timingSafeEqualText(a, b) {
@@ -158,119 +205,9 @@ export function escapeMarkdown(text) {
 // câu) máy không nhận diện chắc được — vì vậy addon dặn không gõ dữ liệu
 // bệnh nhân và Admin vẫn phải duyệt file riêng tư trước khi dùng.
 
-const ALL_LABELS = [
-  "can cuoc cong dan", "so the bhyt", "ma dong bo", "khoa bi mat",
-  "access token", "refresh token", "so dien thoai", "ten benh nhan",
-  "ma benh nhan", "ma tiep nhan", "so tiep nhan", "so bao hiem",
-  "ma bao hiem", "ho va ten", "mat khau", "password", "can cuoc",
-  "the bhyt", "ma bhyt", "so bhyt", "dien thoai", "ngay sinh",
-  "ho ten", "ma ho so", "so ho so", "dia chi", "api key",
-  "passwd", "apikey", "token", "secret", "email", "cccd", "cmnd",
-  "bhyt", "sdt",
-];
-
-// Nhãn mà ngay sau đó là mã/số thì coi như kèm giá trị, kể cả không có dấu ":".
-const STRONG_LABELS = [
-  "can cuoc cong dan", "so the bhyt", "ma dong bo", "access token",
-  "refresh token", "so dien thoai", "ma benh nhan", "ma tiep nhan",
-  "so tiep nhan", "so bao hiem", "ma bao hiem", "mat khau", "password",
-  "can cuoc", "ma bhyt", "so bhyt", "ma ho so", "so ho so", "api key",
-  "passwd", "apikey", "token", "secret", "cccd", "cmnd", "sdt",
-];
-
-// Từ đứng sau nhãn + "là/:/=" mà rõ ràng không phải giá trị:
-// "mật khẩu là gì", "CCCD: không nhập được", "ngày sinh: sai định dạng".
-const NON_VALUE_WORDS = new Set([
-  "gi", "sao", "nao", "dau", "the", "nhu", "co", "khong", "bi", "da",
-  "se", "can", "phai", "cua", "trong", "o", "tren", "duoi", "nay",
-  "do", "het", "sai", "dung", "loi", "expired", "invalid", "rong",
-  "chua", "thieu", "mat", "quen", "cu", "moi", "khac", "giong",
-  "trung", "hop", "duoc",
-]);
-
-function hasDateValue(text) {
-  // ISO: 1990-05-12
-  for (const m of text.matchAll(/\b(19|20)\d{2}-(\d{1,2})-(\d{1,2})\b/g)) {
-    const month = Number(m[2]), day = Number(m[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) return true;
-  }
-  // 12/05/1990, 12-05-1990, 12.05.1990, 12/05/90 — kiểm ngày/tháng hợp lệ
-  // để "4.0.15" (tháng 0) và "1.4.2" (năm 1 chữ số) không bị coi là ngày.
-  for (const m of text.matchAll(/(?<![\d.])(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})(?!\d)/g)) {
-    const day = Number(m[1]), month = Number(m[2]), year = m[3];
-    if (day < 1 || day > 31 || month < 1 || month > 12) continue;
-    if (year.length === 4 && (Number(year) < 1900 || Number(year) > 2100)) continue;
-    return true;
-  }
-  return false;
-}
-
 export function containsSensitive(rawText) {
-  if (rawText == null) return false;
-  const text = String(rawText);
-  const ascii = stripDiacritics(text.toLowerCase());
-  // Mã lỗi MSG là mã công khai của HIS, gỡ ra trước khi xét dãy số/mã dài.
-  const noMsg = text.replace(/\bMSG\d{1,6}\b/gi, "MSG");
-
-  if (/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(text)) return true; // email
-  if (/https?:\/\/|www\./i.test(text)) return true; // URL
-  if (/\b[a-z0-9-]+\.(com|vn|net|org|io|dev|info|edu|gov)(\b|\/)/i.test(text)) return true;
-
-  // Dạng token/khóa quen thuộc
-  const tokenPatterns = [
-    /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/,
-    /\bgithub_pat_[A-Za-z0-9_]{16,}\b/,
-    /\bsk-[A-Za-z0-9_-]{16,}\b/,
-    /\bAKIA[0-9A-Z]{16}\b/,
-    /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-    /\bAIza[0-9A-Za-z_-]{20,}\b/,
-    /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./,
-    /-----BEGIN\b/,
-    /\bbearer\s+[A-Za-z0-9._-]{8,}/i,
-  ];
-  if (tokenPatterns.some((re) => re.test(text))) return true;
-
-  if (hasDateValue(text)) return true;
-  if (/\bngay\s+\d{1,2}\s+thang\s+\d{1,2}\s+nam\s+\d{2,4}\b/.test(ascii)) return true;
-  if (/\b(sinh nam|nam sinh)\s*[:=]?\s*(19|20)\d{2}\b/.test(ascii)) return true;
-
-  // Dãy số dài liền (CCCD 12, điện thoại 10, thẻ BHYT, mã hồ sơ dài).
-  // Ngưỡng 7 để MSG493/H004001 (6 số) và số ngắn thường vẫn qua.
-  if (/\d{7,}/.test(noMsg)) return true;
-  // Số dài viết cách nhóm: "0901 234 567", "001.234.567.890", "0901-234-567".
-  for (const m of noMsg.matchAll(/\d+(?:[ .\-]\d+)+/g)) {
-    if (m[0].replace(/\D/g, "").length >= 9) return true;
-  }
-  // Mã chữ-số liền dài (thẻ BHYT DN4..., mã hồ sơ, khóa): từ 12 ký tự,
-  // có cả chữ lẫn số. Tên file có gạch nối và mã ngắn không dính.
-  for (const m of noMsg.matchAll(/[A-Za-z0-9]{12,}/g)) {
-    if (/[A-Za-z]/.test(m[0]) && /\d/.test(m[0])) return true;
-  }
-
-  // Nhãn nhạy cảm kèm giá trị qua ":", "=" hoặc "là".
-  const labelAlt = ALL_LABELS.join("|");
-  const sepRe = new RegExp(
-    `\\b(?:${labelAlt})\\b\\s*(?::|=|\\bla\\b)\\s*["']?([^\\s,;.?!]+)`,
-    "g",
-  );
-  for (const m of ascii.matchAll(sepRe)) {
-    const value = m[1].replace(/^["'(\[]+|["')\]]+$/g, "");
-    if (value && !NON_VALUE_WORDS.has(value)) return true;
-  }
-  // Nhãn mạnh đứng ngay trước mã/số: "mã bệnh nhân 12345", "mật khẩu abc123".
-  // Miễn số 1–2 chữ số ("CCCD 12 số") và năm trơn ("thẻ BHYT 2026" dùng
-  // nhãn yếu; "token 2026" cũng không coi là giá trị).
-  const strongRe = new RegExp(
-    `\\b(?:${STRONG_LABELS.join("|")})\\b\\s+([a-z0-9]*\\d[a-z0-9]*)\\b`,
-    "g",
-  );
-  for (const m of ascii.matchAll(strongRe)) {
-    const value = m[1];
-    if (value.length < 3) continue;
-    if (/^(19|20)\d{2}$/.test(value)) continue;
-    return true;
-  }
-  return false;
+  if (rawText == null || rawText === "") return false;
+  return POLICY.assessSensitive(rawText).blocked;
 }
 
 // ------------------------------------------------------------------ schema
@@ -333,6 +270,15 @@ export function validateItem(raw, now = Date.now()) {
   if (typeof raw.appVersion !== "string" || !APP_VERSION_RE.test(raw.appVersion)) {
     return { reason: "invalid" };
   }
+  let unitCode = "";
+  if (raw.unitCode !== undefined && raw.unitCode !== null && raw.unitCode !== "") {
+    if (typeof raw.unitCode !== "string" || !/^(74|79|72)[0-9]{3}$/.test(raw.unitCode)) return { reason: "invalid" };
+    unitCode = raw.unitCode.toUpperCase();
+  }
+  const account = cleanAccountName(raw.accountName);
+  if (!account.ok) return { reason: account.sensitive ? "sensitive" : "invalid" };
+  if (raw.support !== undefined && typeof raw.support !== "boolean") return { reason: "invalid" };
+  if (raw.notifyRetry !== undefined && typeof raw.notifyRetry !== "boolean") return { reason: "invalid" };
   const firstAt = parseTimestamp(raw.firstAt, now);
   const lastAt = parseTimestamp(raw.lastAt, now);
   if (firstAt === null || lastAt === null || firstAt > lastAt) return { reason: "invalid" };
@@ -359,7 +305,8 @@ export function validateItem(raw, now = Date.now()) {
       appVersion: raw.appVersion,
       firstAt: new Date(firstAt).toISOString(),
       lastAt: new Date(lastAt).toISOString(),
-      count: raw.count,
+      count: raw.count, unitCode, accountName: account.value, support: raw.support === true,
+      notifyRetry: raw.notifyRetry === true,
     },
   };
 }
@@ -396,6 +343,16 @@ export function validateFeedback(raw, now = Date.now()) {
   if (raw.processing_status !== "NEW" || raw.admin_note !== "" || raw.resolution !== "") {
     return { reason: "invalid" };
   }
+  if (raw.notifyRetry !== undefined && typeof raw.notifyRetry !== "boolean") {
+    return { reason: "invalid" };
+  }
+  let unitCode = "";
+  if (raw.unitCode !== undefined && raw.unitCode !== null && raw.unitCode !== "") {
+    if (typeof raw.unitCode !== "string" || !/^(74|79|72)[0-9]{3}$/.test(raw.unitCode)) return { reason: "invalid" };
+    unitCode = raw.unitCode.toUpperCase();
+  }
+  const account = cleanAccountName(raw.accountName);
+  if (!account.ok) return { reason: account.sensitive ? "sensitive" : "invalid" };
   const question = textField(raw.user_question, 500, true);
   const answer = textField(raw.ai_answer, 2000);
   const comment = textField(raw.user_comment, 1000);
@@ -422,9 +379,58 @@ export function validateFeedback(raw, now = Date.now()) {
       knowledge_reference: reference.value,
       processing_status: "NEW",
       admin_note: "",
-      resolution: "",
+      resolution: "", unitCode, accountName: account.value,
+      notifyRetry: raw.notifyRetry === true,
     },
   };
+}
+
+// Kiến thức Admin dạy: addon chỉ gửi sau phiên Admin; relay kiểm lại
+// schema + nhạy cảm. Cùng id qua các giai đoạn để Apps Script upsert một
+// dòng duy nhất. Trạng thái/duyệt do relay chốt, client không tự duyệt.
+export function validateKnowledge(raw, now = Date.now()) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { reason: "invalid" };
+  for (const key of Object.keys(raw)) if (!KNOWLEDGE_FIELDS.has(key)) return { reason: "invalid" };
+  if (typeof raw.id !== "string" || !ID_RE.test(raw.id)) return { reason: "invalid" };
+  const question = textField(raw.question, 500, true);
+  const guide = textField(raw.guide, 5000);
+  if (!question.ok || !guide.ok) return { reason: "invalid" };
+  const expected = { question: "Đang xử lý", guide: "Đã bổ sung hướng dẫn", cancel: "Không xử lý" };
+  if (!Object.hasOwn(expected, raw.stage) || raw.status !== expected[raw.stage]) {
+    return { reason: "invalid" };
+  }
+  if (raw.stage === "guide" && !guide.value) return { reason: "invalid" };
+  if (raw.notify !== (raw.stage === "guide")) return { reason: "invalid" };
+  if (raw.notifyRetry !== undefined && typeof raw.notifyRetry !== "boolean") {
+    return { reason: "invalid" };
+  }
+  if (typeof raw.appVersion !== "string" || !APP_VERSION_RE.test(raw.appVersion)) {
+    return { reason: "invalid" };
+  }
+  const createdAt = parseTimestamp(raw.createdAt, now);
+  const updatedAt = parseTimestamp(raw.updatedAt, now);
+  if (createdAt === null || updatedAt === null || createdAt > updatedAt) return { reason: "invalid" };
+  if (!Number.isInteger(raw.revision) || raw.revision < 1 || raw.revision > 10000) {
+    return { reason: "invalid" };
+  }
+  let unitCode = "";
+  if (raw.unitCode !== undefined && raw.unitCode !== null && raw.unitCode !== "") {
+    if (typeof raw.unitCode !== "string" || !/^(74|79|72)[0-9]{3}$/.test(raw.unitCode)) return { reason: "invalid" };
+    unitCode = raw.unitCode;
+  }
+  const account = cleanAccountName(raw.accountName);
+  if (!account.ok) return { reason: account.sensitive ? "sensitive" : "invalid" };
+  if (containsSensitive(question.value) || containsSensitive(guide.value)) {
+    return { reason: "sensitive" };
+  }
+  return { knowledge: {
+    id: raw.id, question: question.value, guide: guide.value,
+    status: raw.status, stage: raw.stage, appVersion: raw.appVersion,
+    createdAt: new Date(createdAt).toISOString(),
+    updatedAt: new Date(updatedAt).toISOString(),
+    revision: raw.revision, notify: raw.notify, notifyRetry: raw.notifyRetry === true,
+    unitCode, accountName: account.value,
+  } };
 }
 
 // ------------------------------------------------------------ giới hạn tần suất
@@ -553,19 +559,21 @@ export function renderFeedback(item, hash) {
 // ------------------------------------------------------------ GitHub API
 
 function githubConfig(env, pathKey = "GITHUB_PATH") {
-  const cfg = {};
-  for (const key of Object.keys(DEFAULTS)) {
-    cfg[key] = typeof env[key] === "string" && env[key].trim() !== ""
-      ? env[key].trim()
-      : DEFAULTS[key];
-  }
+  // Khóa cứng đích: env chỉ còn secret, không đổi được owner/repo/file.
+  const cfg = { ...DEFAULTS };
   const path = cfg[pathKey].split("/").map(encodeURIComponent).join("/");
-  cfg.url =
-    `https://api.github.com/repos/${encodeURIComponent(cfg.GITHUB_OWNER)}` +
-    `/${encodeURIComponent(cfg.GITHUB_REPO)}/contents/${path}`;
+  cfg.repoUrl = `https://api.github.com/repos/${encodeURIComponent(cfg.GITHUB_OWNER)}`
+    + `/${encodeURIComponent(cfg.GITHUB_REPO)}`;
+  cfg.url = `${cfg.repoUrl}/contents/${path}`;
   return cfg;
 }
 
+async function verifyPrivateRepo(env, cfg) {
+  const res = await fetch(cfg.repoUrl, { headers: githubHeaders(env) });
+  if (res.status !== 200) throw new Error("github_repo_check_failed");
+  const data = await res.json();
+  if (data?.private !== true) throw new Error("github_repo_not_private");
+}
 function githubHeaders(env) {
   return {
     Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -608,28 +616,349 @@ async function writeFaqFile(env, cfg, content, sha,
   throw new Error("github_write_failed");
 }
 
+// ------------------------------------------------- Telegram + Google Sheet
+
+export function sheetRow(entry, isFeedback) {
+  const item = entry.item;
+  if (entry.type === 'knowledge') {
+    return { hash: item.id, type: 'knowledge', at: item.updatedAt,
+      kind: 'Kiến thức Admin dạy', unitCode: item.unitCode || '', accountName: item.accountName || '',
+      question: `[${formatUnitAccount(item.unitCode, item.accountName)}] — ${item.question}`,
+      guide: item.guide, keywords: item.question, menu: '', msgCode: '',
+      appVersion: item.appVersion, count: 1, status: item.status,
+      stage: item.stage, revision: item.revision };
+  }
+  return isFeedback
+    ? { hash: entry.hash, type: 'feedback', at: item.created_at,
+        kind: item.feedback_type, unitCode: item.unitCode || '', accountName: item.accountName || '',
+        question: [`[${formatUnitAccount(item.unitCode, item.accountName)}] — ${item.user_question}`,
+          item.user_comment ? `Góp ý: ${item.user_comment}` : '',
+          `Loại phản hồi: ${FEEDBACK_TYPE_LABELS[item.feedback_type] || item.feedback_type}`]
+          .filter(Boolean).join(' — ').slice(0, 500),
+        menu: item.related_menu || '', msgCode: '', appVersion: item.addon_version,
+        count: 1, status: 'NEW' }
+    : { hash: entry.hash, type: 'question', at: item.lastAt, kind: item.support ? 'Nhờ admin hỗ trợ' : item.kind,
+        question: `[${formatUnitAccount(item.unitCode, item.accountName)}] — ${item.question}`, unitCode: item.unitCode || '', accountName: item.accountName || '', menu: item.menu || '', msgCode: item.msgCode || '',
+        appVersion: item.appVersion, count: item.count, status: 'NEW' };
+}
+
+// 1.9.12: tin Telegram có biểu tượng theo loại, dễ đọc trên điện thoại;
+// mã ghi nhận chỉ hiện 8 ký tự đầu, mã đầy đủ giữ trong Sheet để khử
+// trùng/tra cứu (không đổi khóa khử trùng).
+export function shortRecordCode(code) {
+  return String(code || '').slice(0, 8);
+}
+
+// 1.9.16: mỗi mục một tin Telegram riêng, không gộp nhiều mục một tin.
+export function telegramTexts(entries, isFeedback) {
+  const blocks = [];
+  for (const entry of entries) {
+    const row = sheetRow(entry, isFeedback);
+    const code = shortRecordCode(entry.hash || row.hash || '');
+    const unitLine = `🏥 ${formatUnitAccount(row.unitCode, row.accountName)}`;
+    const plainQuestion = row.question.replace(/^\[[^\]]+\] —\s*/, '')
+      .replace(/^Mã đơn vị: \d{5}(?: — [^—]+)? —\s*/, '').replace(/^Mã đơn vị: [^—]+—\s*/, '');
+    if (isFeedback) {
+      blocks.push([`💬 Phản hồi`, unitLine,
+        `❓ ${plainQuestion.slice(0, 300)}`,
+        ...(row.menu ? [`🖥️ Màn hình: ${row.menu}`] : []),
+        `🔖 ${code}`].join('\n'));
+    } else if (row.kind === 'Nhờ admin hỗ trợ') {
+      const question = plainQuestion.slice(0, 300);
+      blocks.push([`🚑 Nhờ admin hỗ trợ`, unitLine,
+        ...(row.menu ? [`🖥️ Màn hình: ${row.menu}`] : []),
+        `❓ ${question}${row.msgCode ? ` (${row.msgCode})` : ''}`,
+        `🔖 ${code}`].join('\n'));
+    } else if (row.kind === 'error' || row.kind === 'Lỗi') {
+      blocks.push([`⚠️ Lỗi chưa có hướng dẫn`, unitLine,
+        ...(row.menu ? [`🖥️ Màn hình: ${row.menu}`] : []),
+        `❓ ${plainQuestion.slice(0, 300)}${row.msgCode ? ` (${row.msgCode})` : ''}`,
+        `🔖 ${code}`].join('\n'));
+    } else {
+      blocks.push([`❓ Câu chưa có trong kho`, unitLine,
+        ...(row.menu ? [`🖥️ Màn hình: ${row.menu}`] : []),
+        `❓ ${plainQuestion.slice(0, 300)}`,
+        `🔖 ${code}`].join('\n'));
+    }
+  }
+  return blocks.map((block) => block.slice(0, 3500));
+}
+export function telegramText(entries, isFeedback) {
+  return telegramTexts(entries.slice(0, 1), isFeedback)[0] || '';
+}
+
+export function knowledgeTelegramTexts(entries) {
+  const blocks = entries.map((entry) => [
+    `📚 Kiến thức Admin dạy chờ duyệt`,
+    `🏥 ${formatUnitAccount(entry.item.unitCode, entry.item.accountName)}`,
+    `❓ ${entry.item.question.slice(0, 300)}`,
+    `🔖 ${shortRecordCode(entry.item.id)}`,
+  ].join('\n'));
+  return blocks.map((block) => block.slice(0, 3500));
+}
+export function knowledgeTelegramText(entries) {
+  return knowledgeTelegramTexts(entries.slice(0, 1))[0] || '';
+}
+
+// Gửi từng tin riêng; tin nào lỗi ghi đúng id mục đó, không báo ok giả.
+async function sendTelegramEach(env, entries, texts) {
+  const failed = [];
+  for (let i = 0; i < entries.length; i++) {
+    try {
+      const res = await fetch(
+        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID,
+            text: texts[i], disable_web_page_preview: true }),
+        });
+      const data = res.status === 200 ? await res.json().catch(() => null) : null;
+      if (data?.ok !== true) failed.push(entries[i].id);
+    } catch { failed.push(entries[i].id); }
+  }
+  return failed;
+}
+
+// Apps Script trả action theo hash của sheetRow (khóa khử trùng), không
+// nhất thiết trùng id client. Chỉ coi Sheet ok khi mọi mục đều có kết quả
+// added/updated/existing; thiếu kết quả (vd Apps Script cũ loại mã support)
+// là error để addon giữ hàng chờ, không báo ok giả.
+function sheetActions(valid, results) {
+  const actionByHash = new Map((results || []).map((r) => [r.hash, r.action]));
+  const complete = valid.every((entry) =>
+    ['added', 'updated', 'existing'].includes(actionByHash.get(entry.hash)));
+  const accepted = valid.filter((entry) =>
+    ['added', 'updated'].includes(actionByHash.get(entry.hash))).map((entry) => entry.id);
+  const existing = valid.filter((entry) =>
+    actionByHash.get(entry.hash) === 'existing').map((entry) => entry.id);
+  return { complete, accepted, existing };
+}
+
+async function notifyKnowledge(env, valid) {
+  let telegramFailed = [];
+  const channels = { github: 'not-configured', sheet: 'not-configured', telegram: 'not-configured' };
+  let results = []; let sheetAttempted = false;
+  if (typeof env?.SHEET_WEBHOOK_URL === 'string' && env.SHEET_WEBHOOK_URL
+      && typeof env?.SHEET_SECRET === 'string' && env.SHEET_SECRET) {
+    sheetAttempted = true;
+    try {
+      const res = await fetch(env.SHEET_WEBHOOK_URL, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: env.SHEET_SECRET,
+          rows: valid.map((entry) => sheetRow(entry, false)) }),
+      });
+      const data = res.status === 200 ? await res.json().catch(() => null) : null;
+      if (data?.ok === true && Array.isArray(data.results)) results = data.results;
+      else channels.sheet = 'error';
+    } catch { channels.sheet = 'error'; }
+  }
+  const { complete, accepted, existing } = sheetActions(valid, results);
+  if (sheetAttempted && channels.sheet !== 'error') channels.sheet = complete ? 'ok' : 'error';
+  if (typeof env?.TELEGRAM_BOT_TOKEN === 'string' && env.TELEGRAM_BOT_TOKEN
+      && typeof env?.TELEGRAM_CHAT_ID === 'string' && env.TELEGRAM_CHAT_ID) {
+    const toNotify = channels.sheet === 'ok'
+      ? valid.filter((entry) => entry.item.notify && (accepted.includes(entry.id)
+        || (existing.includes(entry.id) && entry.item.notifyRetry))) : [];
+    if (!toNotify.length) channels.telegram = channels.sheet === 'ok' ? 'ok' : 'error';
+    else {
+      telegramFailed = await sendTelegramEach(env, toNotify, knowledgeTelegramTexts(toNotify));
+      channels.telegram = telegramFailed.length ? 'error' : 'ok';
+    }
+  }
+  return { channels, accepted, existing, telegramFailed };
+}
+
+// Sheet trước để biết dòng mới/trùng; Telegram chỉ báo dòng mới hoặc
+// dòng cũ có notifyRetry (lần trước relay đã trả rõ Telegram lỗi/chưa cấu
+// hình). Thiếu results, Sheet lỗi hoặc Telegram lỗi đều không báo ok giả.
+async function notifySheetTelegram(env, valid, isFeedback) {
+  let telegramFailed = [];
+  const channels = { sheet: 'not-configured', telegram: 'not-configured' };
+  let results = []; let sheetAttempted = false;
+  if (typeof env?.SHEET_WEBHOOK_URL === 'string' && env.SHEET_WEBHOOK_URL
+      && typeof env?.SHEET_SECRET === 'string' && env.SHEET_SECRET) {
+    sheetAttempted = true;
+    try {
+      const res = await fetch(env.SHEET_WEBHOOK_URL, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: env.SHEET_SECRET,
+          rows: valid.map((entry) => sheetRow(entry, isFeedback)) }),
+      });
+      const data = res.status === 200 ? await res.json().catch(() => null) : null;
+      if (data?.ok === true && Array.isArray(data.results)) results = data.results;
+      else channels.sheet = 'error';
+    } catch { channels.sheet = 'error'; }
+  }
+  const actions = sheetActions(valid, results);
+  if (sheetAttempted && channels.sheet !== 'error') {
+    channels.sheet = actions.complete ? 'ok' : 'error';
+  }
+  const accepted = channels.sheet === 'ok' ? actions.accepted : [];
+  const existing = channels.sheet === 'ok' ? actions.existing : [];
+  if (typeof env?.TELEGRAM_BOT_TOKEN === 'string' && env.TELEGRAM_BOT_TOKEN
+      && typeof env?.TELEGRAM_CHAT_ID === 'string' && env.TELEGRAM_CHAT_ID) {
+    const toNotify = channels.sheet === 'ok'
+      ? valid.filter((entry) => accepted.includes(entry.id)
+        || (existing.includes(entry.id) && entry.item.notifyRetry === true))
+      : [];
+    if (!toNotify.length) {
+      channels.telegram = channels.sheet === 'ok'
+        && existing.length === valid.length ? 'ok' : 'error';
+    } else {
+      telegramFailed = await sendTelegramEach(env, toNotify, telegramTexts(toNotify, isFeedback));
+      channels.telegram = telegramFailed.length ? 'error' : 'ok';
+    }
+  }
+  return { channels, accepted, existing, telegramFailed };
+}
+
+// Endpoint công khai 1.9.14 cho máy người dùng: support/items/feedback.
+// Không SYNC_CODE/GITHUB_TOKEN; chống lạm dụng bằng schema chặt, lọc nhạy
+// cảm, giới hạn lô/body/tần suất và khử trùng Sheet. Knowledge không đi
+// đường này.
+async function handlePublicBatch(payload, env, now, ip) {
+  const keys = Object.keys(payload);
+  const kind = keys.includes('support') ? 'support'
+    : keys.includes('items') ? 'items' : 'feedback';
+  if (isRateLimited(ip, now)) {
+    return jsonResponse(429, { error: 'too_many_requests' });
+  }
+  const batch = payload[kind];
+  const max = kind === 'support' ? 10 : kind === 'feedback' ? MAX_FEEDBACK : MAX_ITEMS;
+  if (payload.version !== 1 || !Array.isArray(batch)
+      || batch.length < 1 || batch.length > max) {
+    return jsonResponse(400, { error: 'bad_request' });
+  }
+  const valid = []; const rejected = []; const seenIds = new Set();
+  for (const raw of batch) {
+    const rawId = raw && typeof raw === 'object'
+      ? (kind === 'feedback' ? raw.feedback_id : raw.id) : null;
+    const safeId = typeof rawId === 'string' && ID_RE.test(rawId) ? rawId : null;
+    const result = kind === 'feedback' ? validateFeedback(raw, now) : validateItem(raw, now);
+    const item = kind === 'feedback' ? result.feedback : result.item;
+    const shapeOk = item && (kind === 'feedback'
+      || (kind === 'support' ? item.support === true && item.unitCode
+        : item.support !== true));
+    if (!shapeOk) {
+      rejected.push({ id: safeId, reason: result.reason || 'invalid' });
+      continue;
+    }
+    const id = kind === 'feedback' ? item.feedback_id : item.id;
+    if (seenIds.has(id)) {
+      rejected.push({ id, reason: 'invalid' });
+      continue;
+    }
+    seenIds.add(id);
+    valid.push({
+      id, item,
+      type: kind === 'feedback' ? 'feedback' : 'question',
+      hash: kind === 'support' ? item.id
+        : kind === 'feedback' ? await feedbackDedupHash(item)
+          : await dedupHash(item.question, item.kind),
+    });
+  }
+  if (!valid.length) {
+    return jsonResponse(200, { accepted: [], existing: [], rejected,
+      channels: { sheet: 'not-configured', telegram: 'not-configured' } });
+  }
+  const outcome = await notifySheetTelegram(env, valid, kind === 'feedback');
+  return jsonResponse(200, { ...outcome, rejected });
+}
+
+// ------------------------------------------------- kiến thức đã duyệt 1.9.12
+// GET /knowledge công khai chỉ đọc: addon mở panel + mỗi 15 phút hỏi relay,
+// relay dùng SHEET_SECRET phía server lấy dòng Duyệt học=Duyệt từ Sheet.
+// Không SYNC_CODE, không dữ liệu người dùng trong yêu cầu. Cache isolate
+// 5 phút để nhiều máy không dội Apps Script; lỗi Sheet trả lỗi rõ để addon
+// giữ cache cũ. Chỉ nội dung đã duyệt + qua lọc nhạy cảm mới ra ngoài.
+const KNOWLEDGE_CACHE_MS = 5 * 60 * 1000;
+const KNOWLEDGE_RATE_LIMIT = 60;
+let knowledgeCache = null;
+const knowledgeRateBuckets = new Map();
+
+export function resetKnowledgeCacheForTest() {
+  knowledgeCache = null;
+  knowledgeRateBuckets.clear();
+}
+
+function isKnowledgeRateLimited(ip, now) {
+  const key = ip || "unknown";
+  const recent = (knowledgeRateBuckets.get(key) || []).filter(
+    (t) => now - t < RATE_LIMIT_WINDOW_MS,
+  );
+  if (recent.length >= KNOWLEDGE_RATE_LIMIT) {
+    knowledgeRateBuckets.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  knowledgeRateBuckets.set(key, recent);
+  return false;
+}
+
+export function sanitizeApprovedItems(rawItems) {
+  const seen = new Set();
+  const items = [];
+  for (const raw of Array.isArray(rawItems) ? rawItems : []) {
+    if (items.length >= 200 || !raw || typeof raw !== "object") continue;
+    const item = {
+      id: String(raw.id || "").slice(0, 64),
+      question: String(raw.question || "").trim().replace(/^\[(?:\d{5}|chưa khai mã đơn vị) - [^\]]+\] —\s*/, "").slice(0, 500),
+      keywords: String(raw.keywords || "").trim().slice(0, 500),
+      guide: String(raw.guide || "").trim().slice(0, 5000),
+      menu: String(raw.menu || "").trim().slice(0, 200),
+      version: String(raw.version || "").trim().slice(0, 64),
+    };
+    if (!item.id || seen.has(item.id) || !item.question || !item.guide) continue;
+    if ([item.question, item.keywords, item.guide, item.menu]
+      .some((text) => text && containsSensitive(text))) continue;
+    seen.add(item.id);
+    items.push(item);
+  }
+  return items;
+}
+
+export async function handleKnowledge(request, env, now = Date.now(), fetchFn = fetch) {
+  if (isKnowledgeRateLimited(request.headers.get("cf-connecting-ip"), now)) {
+    return jsonResponse(429, { ok: false, error: "too_many_requests", items: [] });
+  }
+  if (knowledgeCache && now - knowledgeCache.at < KNOWLEDGE_CACHE_MS) {
+    return jsonResponse(200, knowledgeCache.body,
+      { "Cache-Control": "public, max-age=300" });
+  }
+  if (typeof env?.SHEET_WEBHOOK_URL !== "string" || !env.SHEET_WEBHOOK_URL
+      || typeof env?.SHEET_SECRET !== "string" || !env.SHEET_SECRET) {
+    return jsonResponse(503, { ok: false, error: "sheet_not_configured", items: [] });
+  }
+  try {
+    const res = await fetchFn(env.SHEET_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: env.SHEET_SECRET, action: "listApproved" }),
+    });
+    const data = res.status === 200 ? await res.json().catch(() => null) : null;
+    if (!data || data.ok !== true || !Array.isArray(data.items)) {
+      return jsonResponse(502, { ok: false, error: "sheet_unavailable", items: [] });
+    }
+    const body = { ok: true, version: 1,
+      items: sanitizeApprovedItems(data.items),
+      updatedAt: new Date(now).toISOString() };
+    knowledgeCache = { at: now, body };
+    return jsonResponse(200, body, { "Cache-Control": "public, max-age=300" });
+  } catch {
+    return jsonResponse(502, { ok: false, error: "sheet_unavailable", items: [] });
+  }
+}
+
 // ------------------------------------------------------------------ chính
 
 export async function handleRequest(request, env) {
+  const pathname = new URL(request.url).pathname;
+  if (pathname === "/knowledge") {
+    if (request.method !== "GET") {
+      return jsonResponse(405, { ok: false, error: "method_not_allowed", items: [] });
+    }
+    return handleKnowledge(request, env);
+  }
   if (request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" });
-
-  const now = Date.now();
-  if (isRateLimited(request.headers.get("cf-connecting-ip"), now)) {
-    return jsonResponse(429, { error: "too_many_requests" });
-  }
-
-  if (
-    typeof env?.SYNC_CODE !== "string" || env.SYNC_CODE === "" ||
-    typeof env?.GITHUB_TOKEN !== "string" || env.GITHUB_TOKEN === ""
-  ) {
-    return jsonResponse(500, { error: "server_not_configured" });
-  }
-
-  const auth = request.headers.get("Authorization") || "";
-  const bearer = /^Bearer\s+(.+)$/i.exec(auth.trim());
-  if (!bearer || !(await timingSafeEqualText(bearer[1].trim(), env.SYNC_CODE))) {
-    return jsonResponse(401, { error: "unauthorized" });
-  }
 
   const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
   if (!contentType.startsWith("application/json")) {
@@ -643,106 +972,68 @@ export async function handleRequest(request, env) {
   if (rawBody.byteLength > MAX_BODY_BYTES) {
     return jsonResponse(413, { error: "payload_too_large" });
   }
-
   let payload;
   try {
     payload = JSON.parse(new TextDecoder().decode(rawBody));
   } catch {
     return jsonResponse(400, { error: "bad_request" });
   }
-  // Đúng một trong hai lô: items (câu chưa trả lời, hợp đồng cũ nguyên vẹn)
-  // hoặc feedback (phản hồi). Trộn cả hai, thiếu cả hai hay trường lạ đều
-  // là yêu cầu hỏng.
   const payloadKeys = payload && typeof payload === "object" && !Array.isArray(payload)
     ? Object.keys(payload) : [];
-  const isFeedback = payloadKeys.length === 2 && payloadKeys.includes("feedback");
-  const batch = isFeedback ? payload?.feedback : payload?.items;
-  if (
-    payload === null || typeof payload !== "object" || Array.isArray(payload) ||
-    payloadKeys.length !== 2 || !payloadKeys.includes("version") ||
-    (!payloadKeys.includes("items") && !payloadKeys.includes("feedback")) ||
-    payload.version !== 1 ||
-    !Array.isArray(batch) ||
-    batch.length < 1 || batch.length > (isFeedback ? MAX_FEEDBACK : MAX_ITEMS)
-  ) {
+  const batchKeys = ["support", "items", "feedback", "knowledge"]
+    .filter((key) => payloadKeys.includes(key));
+  if (payloadKeys.length !== 2 || !payloadKeys.includes("version")
+      || batchKeys.length !== 1) {
     return jsonResponse(400, { error: "bad_request" });
   }
 
-  const rejected = [];
-  const valid = [];
-  const seenIds = new Set();
+  const now = Date.now();
+  const ip = request.headers.get("cf-connecting-ip");
+  if (batchKeys[0] !== "knowledge") {
+    return handlePublicBatch(payload, env, now, ip);
+  }
+
+  // Kiến thức Admin dạy: giữ SYNC_CODE, không nhúng secret vào addon và
+  // không mở endpoint công khai cho nội dung có thể thành tri thức.
+  if (typeof env?.SYNC_CODE !== "string" || env.SYNC_CODE === "") {
+    return jsonResponse(500, { error: "server_not_configured" });
+  }
+  const auth = request.headers.get("Authorization") || "";
+  const bearer = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  if (!bearer || !(await timingSafeEqualText(bearer[1].trim(), env.SYNC_CODE))) {
+    return jsonResponse(401, { error: "unauthorized" });
+  }
+  if (isRateLimited(ip, now)) {
+    return jsonResponse(429, { error: "too_many_requests" });
+  }
+  const batch = payload.knowledge;
+  if (payload.version !== 1 || !Array.isArray(batch)
+      || batch.length < 1 || batch.length > MAX_KNOWLEDGE) {
+    return jsonResponse(400, { error: "bad_request" });
+  }
+  const rejected = []; const valid = []; const seenIds = new Set();
   for (const raw of batch) {
-    const rawId = raw && typeof raw === "object"
-      ? (isFeedback ? raw.feedback_id : raw.id) : null;
+    const rawId = raw && typeof raw === "object" ? raw.id : null;
     const safeId = typeof rawId === "string" && ID_RE.test(rawId) ? rawId : null;
-    const result = isFeedback ? validateFeedback(raw, now) : validateItem(raw, now);
-    const item = isFeedback ? result.feedback : result.item;
-    if (!item) {
+    const result = validateKnowledge(raw, now);
+    if (!result.knowledge) {
       rejected.push({ id: safeId, reason: result.reason });
       continue;
     }
-    const id = isFeedback ? item.feedback_id : item.id;
-    if (seenIds.has(id)) {
-      rejected.push({ id, reason: "invalid" });
+    const item = result.knowledge;
+    if (seenIds.has(item.id)) {
+      rejected.push({ id: item.id, reason: "invalid" });
       continue;
     }
-    seenIds.add(id);
-    // Câu chưa trả lời: hash khử trùng do máy chủ tự tính từ câu + loại; id
-    // của addon chỉ để trả kết quả, không được tin cho việc khử trùng.
-    // Phản hồi: idempotent theo feedback_id, marker là hash của mã đó.
-    valid.push({
-      id,
-      item,
-      hash: isFeedback
-        ? await feedbackDedupHash(item.feedback_id)
-        : await dedupHash(item.question, item.kind),
-    });
+    seenIds.add(item.id);
+    valid.push({ id: item.id, item, type: "knowledge", hash: item.id });
   }
-
-  if (valid.length === 0) {
-    return jsonResponse(200, { accepted: [], existing: [], rejected });
+  if (!valid.length) {
+    return jsonResponse(200, { accepted: [], existing: [], rejected,
+      channels: { github: 'not-configured', sheet: 'not-configured', telegram: 'not-configured' } });
   }
-
-  const cfg = githubConfig(env, isFeedback ? "GITHUB_FEEDBACK_PATH" : "GITHUB_PATH");
-  try {
-    for (let attempt = 0; attempt < MAX_GITHUB_ATTEMPTS; attempt++) {
-      const current = await readFaqFile(env, cfg);
-      const baseContent = current
-        ? current.content : (isFeedback ? FEEDBACK_FILE_HEADER : FILE_HEADER);
-      const known = isFeedback ? existingFeedbackHashes(baseContent) : existingHashes(baseContent);
-      const accepted = [];
-      const existing = [];
-      let additions = "";
-      for (const entry of valid) {
-        if (known.has(entry.hash)) {
-          // Trùng: không thêm lại, không cập nhật số lần hỏi (idempotent).
-          existing.push(entry.id);
-          continue;
-        }
-        known.add(entry.hash); // trùng ngay trong cùng lô cũng chỉ ghi một lần
-        accepted.push(entry.id);
-        additions += isFeedback
-          ? renderFeedback(entry.item, entry.hash)
-          : renderItem(entry.item, entry.hash);
-      }
-      if (accepted.length === 0) {
-        return jsonResponse(200, { accepted, existing, rejected });
-      }
-      const separator = baseContent.endsWith("\n") ? "" : "\n";
-      const outcome = await writeFaqFile(
-        env, cfg, baseContent + separator + additions, current?.sha || null,
-        isFeedback ? "Thêm phản hồi chờ duyệt từ HIS AI Support" : undefined,
-      );
-      if (outcome === "ok") {
-        return jsonResponse(200, { accepted, existing, rejected });
-      }
-      // Xung đột SHA (ai đó vừa ghi): vòng sau đọc lại và tính lại từ đầu.
-    }
-    return jsonResponse(502, { error: "upstream_error" });
-  } catch {
-    // Chung chung có chủ ý: không lộ token, body hay chi tiết lỗi GitHub.
-    return jsonResponse(502, { error: "upstream_error" });
-  }
+  const outcome = await notifyKnowledge(env, valid);
+  return jsonResponse(200, { ...outcome, rejected });
 }
 
 export default {
