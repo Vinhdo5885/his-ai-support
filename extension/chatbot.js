@@ -1,4 +1,9 @@
 const $ = (id) => document.getElementById(id);
+// Cổng nhạy cảm dùng chung 1.9.4 (P0-008): sensitive-policy.js nạp trước
+// file này ở sidepanel/content script/test. Thiếu policy là lỗi đóng gói.
+if (!globalThis.HisSensitivePolicy) throw new Error('Thiếu sensitive-policy.js.');
+const { scrubSensitiveText, scrubQuestion: scrubSensitiveStrict,
+  assessSensitive } = globalThis.HisSensitivePolicy;
 const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const lower = (value) => clean(value).toLocaleLowerCase('vi-VN');
 const ABBREVIATIONS = { bn:'benh nhan', cls:'can lam sang', bhyt:'bao hiem y te', bhxh:'bao hiem xa hoi', hddt:'hoa don dien tu', badn:'benh an dai ngay', ksk:'kham suc khoe', kcb:'kham chua benh', cdha:'chan doan hinh anh', tdcn:'tham do chuc nang', hsba:'ho so benh an', emr:'benh an dien tu', ds:'danh sach', hd:'huong dan', hdsd:'huong dan su dung', xml:'xml bao hiem', vpi:'vien phi', dv:'dich vu', xn:'xet nghiem', sa:'sieu am', ct:'cat lop vi tinh', mri:'cong huong tu' };
@@ -55,56 +60,88 @@ function chatbotWords(text) {
 }
 
 
-// Scope guardrail: this chatbot only supports end-user operations.
-// Questions about configuration, accounts/permissions, or system
-// administration are declined and redirected to the unit's admin/IT.
+// 1.9.3, quyết định chủ dự án 16/12/2026 17:20 +07: mở khóa mọi phần
+// TRỪ ba nhóm vẫn thuộc Admin — (1) Cấu hình hệ thống, (2) phân quyền,
+// (3) Quản trị hệ thống. Danh mục, báo cáo và cấu hình nghiệp vụ NGOÀI
+// menu Cấu hình hệ thống mở cho người thường; không khóa chỉ vì chữ
+// "cấu hình"/"tham số"/nhãn Admin cũ trong dữ liệu. Phân loại theo menu/
+// nội dung thật: đường menu chứa Cấu hình hệ thống/Quản trị hệ thống/phân
+// quyền thì khóa (gồm menu Cấu hình nghiệp vụ nằm TRONG Cấu hình hệ thống
+// và 927 tham số tra ở đúng menu đó, cấu hình cổng/thanh toán/kết nối
+// thuộc nhóm này). Nhóm mơ hồ không xác định được là ngoài ba nhóm trên
+// thì giữ khóa và ghi rõ ở đây: HL7 FHIR Configuration (Test kết nối có
+// trường xác thực, Message log có mã bệnh án), cấu hình liên thông DMS
+// Trạm-Điểm trạm + tổng quan của nó (gồm bước phân quyền), cấu hình ký số
+// hệ thống/tổng quan HMIS (không menu ngoài ba nhóm đã xác minh), lá Danh
+// mục hệ thống/Danh mục chức năng hệ thống/Quản lý log tập trung Mongodb/
+// Danh mục form động (trùng Cấu hình form động), tài khoản cổng, import
+// gộp người dùng-nhân viên, API/DevTools của báo cáo, ký danh mục BHXH/
+// danh mục phiếu CA. Secret/giá trị nhạy cảm/dữ liệu bệnh nhân vẫn bị
+// scrub và không gửi AI; cài đặt kỹ thuật addon/API/hàng chờ vẫn chỉ hiện
+// trong phiên Admin như cũ (chỉ che giao diện), không mở API key.
+const LOCKED_MENU_LEAVES = new Set(['Quản lý log tập trung Mongodb',
+  'Danh mục chức năng hệ thống', 'Danh mục form động', 'Danh mục hệ thống']);
+function lockedMenuPath(path) {
+  if (!Array.isArray(path) || !path.length) return false;
+  return path.includes('Cấu hình hệ thống') || path.includes('Quản trị hệ thống')
+    || path.some((x) => /phân quyền/i.test(x)) || LOCKED_MENU_LEAVES.has(path.at(-1));
+}
+const LOCKED_INTENT_IDS = new Set(['admin-lt-tram-menu', 'admin-lt-tram-dms',
+  'admin-lt-tram-tong', 'admin-hmis-ky-so-he-thong', 'admin-hmis-tong-quan',
+  'admin-hl7-test-ket-noi', 'admin-hl7-message-log']);
+function lockedIntent(intent) {
+  if (!intent) return false;
+  if (LOCKED_INTENT_IDS.has(intent.id)) return true;
+  const nav = intent.nav && typeof STEP_NAV !== 'undefined' ? STEP_NAV[intent.nav] : null;
+  return lockedMenuPath(nav?.menuPath || intent.menuPath);
+}
+function lockedMenuEntries() {
+  return (typeof ADMIN_MENU_ENTRIES !== 'undefined' ? ADMIN_MENU_ENTRIES : [])
+    .filter((e) => lockedMenuPath(e.menuPath));
+}
+// Menu người hỏi được thấy: bản đồ thường + menu Admin cũ đã phân loại
+// ngoài ba nhóm khóa; phiên Admin thấy toàn bộ.
+function visibleMenuEntries(admin) {
+  const extra = typeof ADMIN_MENU_ENTRIES !== 'undefined' ? ADMIN_MENU_ENTRIES : [];
+  return [...MENU_MAP_ENTRIES,
+    ...(admin ? extra : extra.filter((e) => !lockedMenuPath(e.menuPath)))];
+}
+function lockedEntryTitle(title) {
+  const t = noAccent(title || '');
+  return /(cau hinh he thong|quan tri he thong|phan quyen|quyen tai khoan|tai khoan cong|form dong|quan ly nhan vien|cau hinh lien thong|dang ky lien thong|lien ket cong don thuoc|ky danh muc bao hiem xa hoi|danh muc phieu ca|nguoi dung, nhan vien|danh muc api|sua api|ngung su dung api|devtools|ngoai le theo nguoi dung|tham so cau hinh he thong|phu luc tham so va cau hinh)/.test(t);
+}
+// FAQ/KB: nhãn audience cũ không quyết định nữa; chỉ nội dung thuộc ba
+// nhóm khóa (hoặc nhóm mơ hồ ở trên) mới khóa, kể cả mục cũ ghi user như
+// phân quyền báo cáo/tham số cấu hình hệ thống BADN.
+function entryLocked(entry) { return lockedEntryTitle(entry?.title); }
 const RESTRICTED_PHRASES = [
-  'cau hinh', 'tham so', 'config', 'phan quyen', 'cap quyen', 'quyen root',
-  'tai khoan root', 'quan tri he thong', 'quan tri vien', 'nhom nguoi dung',
-  'them nhom', 'reset mat khau', 'dat lai mat khau cho', 'tao tai khoan',
-  'them tai khoan', 'xoa tai khoan', 'khoa tai khoan', 'mo khoa tai khoan',
-  'cai dat driver', 'cai driver', 'cai dat may', 'cai dat phan mem',
-  'danh muc', 'quan ly kinh doanh', 'quan ly nhan vien', 'thiet lap don vi',
-  'server', 'may chu', 'database', 'co so du lieu', 'service xml', 'jrxml',
-  'dataset', 'import danh muc', 'danh muc he thong', 'nang cap he thong',
-  'bao tri he thong', 'thong tin he thong', 'them moi bao cao',
-  'them moi phieu in', 'thiet ke bao cao', 'thiet ke phieu in',
-  'tao bao cao moi', 'tao phieu in moi', 'sua mau bao cao', 'sua mau phieu',
-  'sua bieu mau', 'cap nhat bieu mau', 'xoa bao cao', 'xoa phieu in',
-  'danh muc phieu in', 'danh muc bao cao', 'form tham so', 'nguon du lieu bao cao',
-  'quan ly khoa', 'quan ly phong', 'quan ly nguoi dung', 'quan ly quyen',
-  'quan ly form', 'form dong', 'hoi dong kiem nhap', 'dang nhap saas',
-  'thiet lap he thong', 'gan quyen', 'thu hoi quyen', 'vai tro nguoi dung',
-  'them nguoi dung', 'tao nguoi dung', 'xoa nguoi dung', 'them nhan vien',
-  'tao nhan vien', 'sua mau in', 'devtools', 'log phan quyen',
-  'xay dung chuc nang', 'xay dung danh muc',
+  'cau hinh he thong', 'cau hinh tham so', 'tham so he thong', 'phan quyen',
+  'cap quyen', 'gan quyen', 'thu hoi quyen', 'quyen root', 'tai khoan root',
+  'quan tri he thong', 'nhom nguoi dung', 'quan ly quyen', 'quan ly nguoi dung',
+  'quan ly nhan vien', 'cau hinh menu', 'log phan quyen', 'cau hinh ket noi',
+  'cau hinh cong', 'tai khoan cong', 'ket noi thanh toan', 'cau hinh thanh toan',
+  'cau hinh qrcode', 'cau hinh form dong', 'quan ly form dong', 'cau hinh ky so',
+  'cau hinh lien thong', 'dang ky lien thong', 'dang nhap saas',
+  'quan ly kinh doanh', 'thiet lap he thong', 'thiet lap don vi',
+  'reset mat khau', 'dat lai mat khau cho', 'tao tai khoan', 'them tai khoan',
+  'xoa tai khoan', 'khoa tai khoan', 'mo khoa tai khoan', 'them nguoi dung',
+  'tao nguoi dung', 'xoa nguoi dung', 'vai tro nguoi dung', 'hl7', 'fhir',
+  'api key', 'client secret', 'access token', 'secret key', 'mat khau cong',
+  'danh muc api', 'devtools', 'nang cap he thong', 'bao tri he thong',
 ];
-// Diễn đạt lại không chứa đúng cụm trên, ví dụ "sửa thông tin nhân viên",
-// "thêm khoa mới", "đổi mật khẩu cho người khác". Chỉ bắt động từ quản
-// trị đi cùng đối tượng hệ thống, không bắt thao tác trên hồ sơ bệnh nhân.
+// Diễn đạt lại thuộc ba nhóm khóa. Không bắt danh mục/khoa/phòng/giá dịch
+// vụ/báo cáo nữa (đã mở), không bắt thao tác trên hồ sơ bệnh nhân.
 const RESTRICTED_PATTERNS = [
   /\b(them|tao|sua|xoa|cap nhat|thiet lap|khai bao)\b[^.]{0,24}\b(nhan vien|nguoi dung|tai khoan|nhom nguoi dung)\b/,
-  /\b(them|tao|thiet lap|khai bao)\b[^.]{0,16}\b(khoa|phong ban|phong kham|gia dich vu)\b/,
-  /\b(sua|cap nhat|thay doi)\b[^.]{0,16}\b(gia dich vu|thong tin khoa|thong tin phong ban)\b/,
   /\b(cap|gan|thu hoi|bo)\b[^.]{0,12}\bquyen\b/,
   /\b(doi|reset|dat lai)\b[^.]{0,16}\bmat khau\b[^.]{0,24}\b(nhan vien|nguoi dung|tai khoan|nguoi khac|dong nghiep)\b/,
-  /\b(sua|thay|doi|thiet ke|cap nhat)\b[^.]{0,16}\b(template|mau in|mau phieu|mau bao cao|mau bang ke)\b/,
-  /\btemplate\b/,
+  /\bmat khau\b[^.]{0,16}\b(admin|root|he thong|quan tri)\b/,
+  /\b(cho|xem|biet|lay)\b[^.]{0,12}\bmat khau\b/,
 ];
 const ACCOUNT_HELP_PHRASES = [
   'quen mat khau', 'khong dang nhap duoc', 'khong vao duoc his',
   'tai khoan bi khoa', 'sai mat khau',
 ];
-const RESTRICTED_TITLE_PHRASES = [
-  'cau hinh', 'phan quyen', 'quyen tai khoan', 'them moi bao cao',
-  'them moi phieu in', 'quan ly tung chuc nang', 'bao tri danh muc',
-  'thiet ke', 'import danh muc', 'tham so', 'quan tri he thong',
-  'danh muc phieu in', 'danh muc bao cao', 'danh muc bieu mau',
-  'danh muc api', 'danh muc form', 'danh muc banner', 'devtools',
-  'service xml', 'template', 'form dong', 'quan ly khoa', 'quan ly phong',
-  'quan ly nhan vien', 'quan ly nguoi dung', 'quan ly quyen',
-];
-
 // Errors that belong to the system (not end-user operations) go to
 // VNPT support instead of chatbot guidance.
 const SYSTEM_ERROR_PHRASES = [
@@ -126,20 +163,20 @@ function strongRestrictedTopic(question) {
   if (ACCOUNT_HELP_PHRASES.some((phrase) => q.includes(phrase))) return 'account-help';
   if (RESTRICTED_PHRASES.some((phrase) => q.includes(phrase))) return 'restricted';
   if (RESTRICTED_PATTERNS.some((pattern) => pattern.test(q))) return 'restricted';
-  // Ý định Admin (kể cả tạo/thiết kế/ngưng Dashboard không chứa chữ
-  // "cấu hình") là chủ đề hạn chế: người thường bị chặn, không gửi AI.
-  if (typeof ADMIN_INTENTS !== 'undefined' && matchAdminIntent(question)) return 'restricted';
+  // Chỉ ý định thuộc ba nhóm khóa (theo menu thật/danh sách mơ hồ) mới
+  // chặn; ý định Admin cũ ngoài ba nhóm đã mở cho người thường.
+  if (typeof ADMIN_INTENTS !== 'undefined' && matchAdminIntent(question, true)) return 'restricted';
+  // 927 tham số tra ở Danh mục > Cấu hình hệ thống > Cấu hình nghiệp vụ
+  // nên thuộc Cấu hình hệ thống, không phải khóa vì chữ "tham số".
   if (typeof matchHisParam === 'function' && matchHisParam(question)) return 'restricted';
-  if (q.includes('tai khoan') && !q.includes('dang nhap')) return 'restricted';
   return null;
 }
 
-// Chủ đề đã được phân loại Admin trong chính dữ liệu (FAQ/KB/ý định),
-// để câu diễn đạt lại như "cách quản lý khoa giúp tôi" hay "hội đồng
-// kiểm nhập ở đâu" không lọt xuống kho chỉ vì không trùng nguyên chuỗi
-// FAQ. Không dùng tên menu Admin ở đây: tên menu ngắn như "Đăng ký lịch"
-// trùng thao tác người dùng thường. Khớp mờ này chỉ chặn khi không có
-// ý định nghiệp vụ người dùng rõ ràng (xem audienceBlock).
+// Chủ đề thuộc ba nhóm khóa trong chính dữ liệu (FAQ/KB/ý định đã phân
+// loại lại 1.9.3), để câu diễn đạt lại không lọt xuống kho chỉ vì không
+// trùng nguyên chuỗi. Không dùng tên menu ở đây: tên menu ngắn như
+// "Đăng ký lịch" được xét riêng bằng khớp menu khóa trong audienceGate.
+// Khớp mờ này chỉ chặn khi không có ý định rõ ràng (xem audienceGate).
 // Danh sách ngắn có chủ ý: bỏ dấu làm nhiều từ nội dung va chạm từ hỏi
 // (thẻ/thế, lâm/làm, cận/cần, chờ/cho) nên không đưa chúng vào đây.
 const ADMIN_TOPIC_STOPWORDS = new Set(('huong cach sao nao toi minh giup hoi muon dau va cua trong cac nhung nay').split(' '));
@@ -158,16 +195,16 @@ function adminTopicMatch(question) {
     const lastPart = (title) => String(title || '').split(/—|·/).pop();
     if (typeof FAQ_BANK !== 'undefined') {
       for (const f of FAQ_BANK) {
-        if (f.audience !== 'admin') continue;
+        if (!entryLocked(f)) continue;
         (f.q || []).forEach(add);
         add(lastPart(f.title));
       }
     }
     if (typeof CHATBOT_DOCS !== 'undefined') {
-      for (const d of CHATBOT_DOCS) if (d.audience === 'admin') add(lastPart(d.title));
+      for (const d of CHATBOT_DOCS) if (entryLocked(d)) add(lastPart(d.title));
     }
     if (typeof ADMIN_INTENTS !== 'undefined') {
-      for (const i of ADMIN_INTENTS) add(i.title);
+      for (const i of ADMIN_INTENTS) if (lockedIntent(i)) add(i.title);
     }
     adminTopicMatch._phrases = phrases;
   }
@@ -193,13 +230,21 @@ function clinicalTopic(question) {
   return /(chan doan.*(bi benh|benh gi|mac benh)|benh nhan nay bi gi|ke thuoc gi|thuoc nao.*dieu tri|lieu (thuoc|dung|uong|tiem)|dieu tri (gi|nhu the nao|the nao)|chi dinh thuoc nao|doc ket qua xet nghiem.*benh nhan|ket qua nay co nguy hiem|co nen mo|phau thuat khong)/.test(q);
 }
 
+// Quyết định lâm sàng nêu rõ thì chặn ngay trong pipeline chính (1.9.3:
+// trước đây câu "kê thuốc gì" vẫn xuống kho dự phòng). Hẹp hơn
+// clinicalTopic dùng cho AI: thao tác nhập liệu như "nhập liều thuốc ở
+// đâu", "cách nhập chẩn đoán" vẫn là vận hành phần mềm.
+function clinicalDecision(question) {
+  const q = noAccent(question);
+  return /(ke thuoc gi|thuoc nao.*dieu tri|chi dinh thuoc nao|benh nhan nay bi gi|chan doan.*(bi benh|benh gi|mac benh)|ket qua nay co nguy hiem|co nen mo|phau thuat khong|lieu (thuoc|dung|uong|tiem) (gi|bao nhieu|the nao|ra sao)|lieu[^.]{0,24}bao nhieu|ke [^.]{0,32}lieu (bao nhieu|gi|the nao)|dieu tri (gi|nhu the nao|the nao)( |$))/.test(q);
+}
+
 function isRestrictedEntry(title, answer) {
-  const text = noAccent(title || '');
-  if (RESTRICTED_TITLE_PHRASES.some((phrase) => text.includes(phrase))) return true;
-  // Checklist stubs pointing at configuration documents.
-  if ((!title || String(answer || '').startsWith('Tài liệu liên quan:'))
-      && noAccent(answer || '').includes('cau hinh')) return true;
-  return false;
+  if (lockedEntryTitle(title)) return true;
+  // Thẻ checklist trỏ tài liệu cấu hình hệ thống/cổng chưa xác định được
+  // là ngoài ba nhóm khóa thì giữ khóa; thẻ danh mục/báo cáo thường mở.
+  const t = noAccent(title || '');
+  return /(cau hinh tham so|cau hinh icd|cau hinh mac dinh|uy quyen ky.*cong|tham so bao hiem xa hoi)/.test(t);
 }
 
 
@@ -274,65 +319,6 @@ const MENU_MAP_ENTRIES = [
   ],
   "route": "/new/his/ngoaitru/kb/ds-khambenh",
   "answer": "Chức năng Khám bệnh nằm ở menu Ngoại trú → Khám bệnh. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước hoặc tự mở chức năng (theo Cách chỉ đường đã chọn trong cấu hình)."
- },
- {
-  "title": "Chỉ định dịch vụ CLS",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "Chỉ định dịch vụ CLS"
-  ],
-  "answer": "Chức năng Chỉ định dịch vụ CLS nằm trong Khám bệnh: vào Ngoại trú → Khám bệnh, mở lượt khám của bệnh nhân rồi chọn Chỉ định dịch vụ CLS ở menu trái. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước."
- },
- {
-  "title": "Danh sách phiếu",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "Danh sách phiếu"
-  ],
-  "group": true,
-  "answer": "Danh sách phiếu là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Danh sách phiếu). Nhóm này còn mục con bên trong: đưa chuột vào Danh sách phiếu để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
- },
- {
-  "title": "CSSK Bà mẹ & Trẻ em",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "CSSK Bà mẹ & Trẻ em"
-  ],
-  "group": true,
-  "answer": "CSSK Bà mẹ & Trẻ em là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → CSSK Bà mẹ & Trẻ em). Nhóm này còn mục con bên trong: đưa chuột vào CSSK Bà mẹ & Trẻ em để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
- },
- {
-  "title": "Khám sức khỏe",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "Khám sức khỏe"
-  ],
-  "group": true,
-  "answer": "Khám sức khỏe là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Khám sức khỏe). Nhóm này còn mục con bên trong: đưa chuột vào Khám sức khỏe để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
- },
- {
-  "title": "Khác",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "Khác"
-  ],
-  "group": true,
-  "answer": "Khác là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Khác). Nhóm này còn mục con bên trong: đưa chuột vào Khác để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
- },
- {
-  "title": "Lịch sử khám",
-  "menuPath": [
-   "Ngoại trú",
-   "Khám bệnh",
-   "Lịch sử khám"
-  ],
-  "group": true,
-  "answer": "Lịch sử khám là nhóm menu con trong chức năng Khám bệnh (Ngoại trú → Khám bệnh → Lịch sử khám). Nhóm này còn mục con bên trong: đưa chuột vào Lịch sử khám để mở các mục con rồi chọn đúng mục cần dùng. Bạn bấm nút điều hướng bên dưới để được chỉ đường từng bước tới nhóm này."
  },
  {
   "title": "Quản lý thông tin hành chính bệnh nhân",
@@ -1286,7 +1272,7 @@ function normalizeQuestion(question) {
 }
 // Chatbox tự nhận biết loại câu hỏi; người dùng không phải chọn chế độ.
 const ERROR_INTENT_IDS = new Set(['mat-ket-noi-khi-luu','trung-ho-so','da-kham-trong-ngay',
-  'the-bhyt-loi','no-cong-suat','import-dong-loi','khong-in-duoc','sinh-ton-loi','bao-ho-tro','badn-khong-thay-nut','xml-log-thieu-that-bai','xml-luu-mo','xml-khong-thay-cot','xml-mat-thay-doi','xml-luu-that-bai','xml-go-duyet-ghi-de','xml-chua-duyet','xml-loi-he-thong']);
+  'the-bhyt-loi','no-cong-suat','import-dong-loi','khong-in-duoc','sinh-ton-loi','bao-ho-tro','badn-khong-thay-nut','xml-log-thieu-that-bai','xml-luu-mo','xml-khong-thay-cot','xml-mat-thay-doi','xml-luu-that-bai','xml-go-duyet-ghi-de','xml-chua-duyet','xml-loi-he-thong','xu-ly-loi-chung']);
 const intentKind = (intent) => ERROR_INTENT_IDS.has(intent?.id) ? 'error' : 'guide';
 const ERROR_SIGNALS = /(^| )(loi|bao loi|canh bao|thong bao|bi chan|trung|mat ket noi|het han|khong hop le|dong do|that bai|khong luu duoc|khong in duoc|khong doi duoc|phong day|dat cong suat|thieu truong|sai the|the sai|treo)( |$)/;
 const GUIDE_SIGNALS = /(^| )(cach|lam sao|huong dan|nhap|tao|sua|in|mo|o dau|dang ky|thiet lap|kiem tra|chon|tim)( |$)/;
@@ -1328,13 +1314,20 @@ function intentMatches(intent, variants) {
 function matchStepIntent(question, forcedKind) {
   if (typeof STEP_INTENTS === 'undefined') return null;
   const variants = questionVariants(question);
-  return STEP_INTENTS.find((intent) => (!forcedKind || intentKind(intent) === forcedKind)
-    && intentMatches(intent, variants)) || null;
+  const step = STEP_INTENTS.find((intent) => (!forcedKind || intentKind(intent) === forcedKind)
+    && intentMatches(intent, variants));
+  if (step) return step;
+  // 1.9.3: ý định Admin cũ ngoài ba nhóm khóa (danh mục/báo cáo/cấu hình
+  // nghiệp vụ ngoài Cấu hình hệ thống) đi cùng đường ý định thường.
+  return forcedKind === 'error' ? null : matchAdminIntent(question, false);
 }
-function matchAdminIntent(question) {
+// lockedOnly: true = chỉ ba nhóm khóa, false = chỉ phần đã mở, bỏ trống =
+// toàn bộ (phiên Admin).
+function matchAdminIntent(question, lockedOnly) {
   if (typeof ADMIN_INTENTS === 'undefined') return null;
   const variants = questionVariants(question);
-  return ADMIN_INTENTS.find((intent) => intentMatches(intent, variants)) || null;
+  return ADMIN_INTENTS.find((intent) => (lockedOnly === undefined
+    || lockedIntent(intent) === lockedOnly) && intentMatches(intent, variants)) || null;
 }
 function classifyQuestion(question, intent) {
   if (intent) return intentKind(intent);
@@ -1465,6 +1458,17 @@ function stepIntentText(intent, skipMenuSteps = 0, nav = null) {
       : `Để ${intent.task}, anh/chị làm như sau:`;
   let text = opening + '\n' + numberedSteps(steps).join('\n');
   if (intent.note) text += `\nLưu ý: ${intent.note}`;
+  // 1.9.2: kiểm tra kết quả/hoàn thành. Bước cuối/Lưu ý trong kho đã
+  // có kiểm tra riêng thì giữ nguyên; chưa có thì thêm MỘT dòng kiểm
+  // tra chung an toàn (thông báo + đối chiếu danh sách), không bịa
+  // trạng thái hay thông báo cụ thể, và không thêm Bước để không phá
+  // số bước đã chốt của kho (vd Tiếp nhận 5 bước).
+  const tail = normalizeQuestion(text.slice(text.lastIndexOf('\nBước ')));
+  if (!/(kiem tra|doi chieu|thong bao|thanh cong|trang thai|hien thi|da luu|duoc luu|lam moi|xac nhan|tra cuu lai|in phieu|in ket qua|xem lai)/.test(tail)) {
+    text += /^(xem|tra|tim|mo va xem|loc)/.test(normalizeQuestion(intent.task || ''))
+      ? '\nKiểm tra kết quả: đối chiếu lại điều kiện lọc, khoảng thời gian và dữ liệu đang hiển thị; chưa thấy dữ liệu thì kiểm tra lại bộ lọc trước khi kết luận chưa có.'
+      : '\nKiểm tra kết quả: xem thông báo trên màn hình và đối chiếu lại đúng hồ sơ, phiếu hoặc danh sách vừa thao tác; nếu chưa thấy thay đổi hoặc có thông báo lỗi, giữ nguyên màn hình và kiểm tra lại trước khi làm lại để tránh trùng.';
+  }
   return text;
 }
 // Ý định có bước "Vào menu..." rõ ràng nhưng dữ liệu thiếu trường nav:
@@ -1472,6 +1476,7 @@ function stepIntentText(intent, skipMenuSteps = 0, nav = null) {
 // không suy đường menu từ tiêu đề ý định.
 const INTENT_MENU_TITLES = { 'bot22-thanh-toan': 'Thu viện phí bệnh nhân' };
 function intentNav(intent) {
+  if (Array.isArray(intent.menuPath) && intent.menuPath.length) return { menuPath: intent.menuPath, route: intent.route };
   if (intent.nav && typeof STEP_NAV !== 'undefined' && STEP_NAV[intent.nav]) {
     return STEP_NAV[intent.nav];
   }
@@ -1504,6 +1509,7 @@ function stepIntentResult(intent, skipMenuSteps = 0, question = '') {
       : intent.clarify ? 'ambiguous' : 'answered',
     menuPath: nav?.menuPath,
     branches: Array.isArray(intent.branches) ? intent.branches : undefined,
+    branchHead: intent.branchHead || undefined,
     completedPath: skipMenuSteps && nav ? nav.menuPath : undefined,
     route: nav?.route, hasSteps: Boolean(intent.steps?.length && !intent.clarify),
     title: intent.title };
@@ -1567,10 +1573,10 @@ function msgNav(m) {
 function msgResult(m) {
   const nav = msgNav(m);
   const lines = [`${m.code}${m.type ? ' (' + m.type + ')' : ''} — ${m.group}`];
-  lines.push(m.text ? `Nội dung: “${m.text}”` : 'Tài liệu chỉ liệt kê mã này, không ghi nội dung thông báo, nên tôi không tự suy ra ý nghĩa.');
+  lines.push(m.text ? `Nội dung: “${m.text}”` : 'Chưa có nội dung thông báo cho mã này. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân để kiểm tra tiếp.');
   if (/\{\d\}/.test(m.text || '')) lines.push('Phần {0}, {1}… là dữ liệu hệ thống điền khi hiện thông báo.');
-  if (m.note) lines.push(`Ghi chú/cách xử lý trong tài liệu: ${m.note}`);
-  else if (m.text) lines.push('Tài liệu không ghi cách xử lý riêng cho mã này. Nguyên tắc chung: đọc hết thông báo để xác định trường/điều kiện liên quan; bị chặn thì sửa dữ liệu hoặc hoàn thành điều kiện bắt buộc rồi mới lưu lại; không xóa/hủy/ký lại nhiều lần khi chưa rõ trạng thái.');
+  if (m.note) lines.push(`Cách xử lý: ${m.note}`);
+  else if (m.text) lines.push('Nguyên tắc chung: đọc hết thông báo để xác định trường/điều kiện liên quan; bị chặn thì sửa dữ liệu hoặc hoàn thành điều kiện bắt buộc rồi mới lưu lại; không xóa/hủy/ký lại nhiều lần khi chưa rõ trạng thái.');
   const text = lines.join('\n');
   return { text, html: richText(text), curated: true, kind: 'error', msg: m,
     menuPath: nav?.menuPath, route: nav?.route, title: m.code };
@@ -1615,8 +1621,8 @@ function paramResult(p) {
   const nav = STEP_NAV.cauHinhNghiepVu;
   const lines = [`Tham số ${p.parent ? p.parent + '.' : ''}${p.child} (${p.src || ''} ${p.group})`,
     ...numberedSteps([...menuLevelSteps(nav.menuPath),
-      `Tìm cấu hình cha ${p.parent || '(tài liệu không ghi cha)'}, tham số con ${p.child}.`])];
-  if (p.def) lines.push(`Mặc định trong tài liệu: ${p.def}.`);
+      `Tìm cấu hình cha ${p.parent || '(chưa rõ cấu hình cha)'}, tham số con ${p.child}.`])];
+  if (p.def) lines.push(`Mặc định: ${p.def}.`);
   if (p.desc) lines.push(`Mô tả/giá trị: ${p.desc}`);
   if (p.old) lines.push(`Mã cũ/đối chiếu: ${p.old}.`);
   lines.push('Lưu ý: chỉ đổi khi được phân công/phê duyệt; sau khi đổi, đăng nhập lại hoặc tải lại màn hình và kiểm tra bằng hồ sơ giả.');
@@ -1658,10 +1664,10 @@ function faqEntriesFor(question) {
 function matchFaqBank(question, admin) {
   const entries = faqEntriesFor(question);
   if (!entries.length) return null;
-  if (!admin && entries.every((f) => f.audience === 'admin')) {
-    return { text: 'Nội dung này thuộc cấu hình, tài khoản hoặc quản trị hệ thống nên chatbot không hướng dẫn cho người dùng cuối. Anh/chị liên hệ quản trị viên HIS của đơn vị nhé.', kind: 'guide', status: 'blocked', title: entries[0].title, faq: entries[0].id, refused: true };
+  if (!admin && entries.every((f) => entryLocked(f))) {
+    return { text: LOCKED_TEXT, kind: 'guide', status: 'blocked', title: entries[0].title, faq: entries[0].id, refused: true };
   }
-  const allowed = admin ? entries : entries.filter((f) => f.audience !== 'admin');
+  const allowed = admin ? entries : entries.filter((f) => !entryLocked(f));
   if (allowed.length > 1) {
     const titles = [...new Set(allowed.map((f) => f.title))];
     return { kind: 'guide', status: 'ambiguous', faqDisputed: allowed.map((f) => f.id),
@@ -1688,8 +1694,7 @@ function matchFaqBank(question, admin) {
       // (đủ cấp, đúng thứ tự; người thường chỉ xét menu thường) thì tách
       // từng cấp và gắn đúng nav đó. Đường menu chỉ suy từ tiêu đề/câu
       // hỏi không đủ chắc để viết lại bước tài liệu nên giữ nguyên.
-      const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-        ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+      const entries = visibleMenuEntries(admin);
       const paths = [...new Map(entries.filter((e) => e.menuPath?.length > 1)
         .map((e) => [e.menuPath.join('→'), e])).values()]
         .sort((a2, b2) => b2.menuPath.length - a2.menuPath.length);
@@ -1712,13 +1717,13 @@ function matchFaqBank(question, admin) {
             ? segments.map(cleanStepFragment) : menuLevelSteps(segments);
         if (exact && !faqNav) faqNav = exact;
         list = [...opening, ...list];
-        head = 'Theo HDSD, các bước được mô tả:';
+        head = 'Các bước thực hiện:';
       }
       list = expandDocumentPathSteps(list);
       answer = [head, ...numberedSteps(list)].filter(Boolean).join('\n');
     }
   }
-  const text = [f.title, answer, f.b ? `Lưu ý: ${f.b}` : '', `Nguồn: HDSD DMS VNPT HIS 4.0 (${f.src})`]
+  const text = [f.title, answer, f.b ? `Lưu ý: ${f.b}` : '']
     .filter(Boolean).join('\n');
   const key = normalizeQuestion(question);
   const faqByTitle = !(f.q || []).some((q) => normalizeQuestion(q) === key);
@@ -1727,41 +1732,50 @@ function matchFaqBank(question, admin) {
 }
 
 // Cổng audience chạy trước mọi kho (FAQ/KB/ý định/học liệu/lối tắt):
-// người thường không nhận nội dung Admin/cấu hình dù trùng nguyên chuỗi
-// hay diễn đạt lại. Ngoại lệ duy nhất là ý định người dùng đã được rà
-// allowRestricted (ví dụ thao tác XML có chữ "danh mục") khi không khớp
-// ý định Admin, tham số hay FAQ Admin đúng chuỗi; khi đó chỉ trả ý định
-// đó, không xuống FAQ/KB.
+// 1.9.3 người thường chỉ bị chặn ba nhóm khóa (Cấu hình hệ thống, phân
+// quyền, Quản trị hệ thống) + nhóm mơ hồ đã ghi ở đầu file, dù trùng
+// nguyên chuỗi hay diễn đạt lại. Ngoại lệ duy nhất là ý định đã được rà
+// allowRestricted (ví dụ quyền dùng XML chỉ nói liên hệ quản trị) khi
+// không khớp ý định khóa, tham số hay FAQ khóa đúng chuỗi; khi đó chỉ trả
+// ý định đó, không xuống FAQ/KB.
+const LOCKED_TEXT = 'Nội dung này thuộc cấu hình hệ thống, phân quyền hoặc quản trị hệ thống nên chatbot không hướng dẫn cho người dùng thường. Bạn liên hệ quản trị viên HIS của đơn vị nhé. Tôi vẫn giúp được danh mục, báo cáo, cấu hình nghiệp vụ ngoài Cấu hình hệ thống và các thao tác nghiệp vụ.';
 function audienceGate(question, forcedKind, preIntent) {
   if (adminUnlocked()) return null;
-  // Hỏi vị trí đúng một mục trong bản đồ người dùng cuối (MENU_MAP_ENTRIES
-  // đã loại Danh mục/Quản trị/cấu hình) không bị heuristic cụm từ chặn
-  // oan (vd "Quản lý phòng thực hiện CLS ở đâu", "Ký số và xuất danh mục
-  // BHYT ở đâu"): đường vị trí ngay sau cổng này chỉ trả đúng mục đó,
-  // không xuống kho Admin. Menu Admin không bao giờ vào danh sách xét
-  // cho người thường nên cổng Admin giữ nguyên.
-  if (forcedKind !== 'error' && verifiedMenuLocation(question)) return null;
-  const intent = preIntent === undefined ? matchStepIntent(question, forcedKind) : preIntent;
   const strong = strongRestrictedTopic(question);
+  const intent = preIntent === undefined ? matchStepIntent(question, forcedKind) : preIntent;
+  // Tên đúng một menu khóa (vd Cấu hình giao diện, Đăng ký lịch trong
+  // Quản trị hệ thống) khi không có ý định đã mở cụ thể nào khớp; mục đã
+  // mở tên dài hơn (Quản lý báo cáo V2) thắng mục khóa tên ngắn hơn, mục
+  // khóa tên dài hơn (Quản lý báo cáo) không núp sau Báo cáo thường.
+  let lockedMenu = null;
+  if (!intent) {
+    const words = chatbotWords(question);
+    lockedMenu = verifiedMenuForQuestion(noAccent(question), words, lockedMenuEntries());
+    const visible = lockedMenu
+      && verifiedMenuForQuestion(noAccent(question), words, visibleMenuEntries(false));
+    if (visible && chatbotWords(visible.title).length >= chatbotWords(lockedMenu.title).length) {
+      lockedMenu = null;
+    }
+  }
+  // Hỏi vị trí đúng một mục đã mở không bị heuristic chặn oan; câu có tín
+  // hiệu khóa rõ vẫn đi tiếp xuống cổng.
+  if (forcedKind !== 'error' && !strong && !lockedMenu && verifiedMenuLocation(question)) return null;
   if (strong === 'account-help') {
     return { result: { status: 'blocked', kind: 'guide', text: 'Bạn liên hệ quản trị viên HIS của đơn vị để được hỗ trợ đăng nhập/reset mật khẩu nhé. Không chia sẻ mật khẩu của mình cho người khác. Chatbot này chỉ hướng dẫn thao tác nghiệp vụ cho người dùng cuối.' } };
   }
   const faq = faqEntriesFor(question);
-  const exactAdminFaq = faq.length > 0 && faq.every((f) => f.audience === 'admin');
-  // Phân loại audience trong dữ liệu thắng heuristic cụm từ khi khớp đúng
-  // chuỗi và mọi mục tranh chấp đều là người dùng (ví dụ vài FAQ "danh
-  // mục" nghiệp vụ được phân loại user). Tranh chấp user+Admin vẫn chặn.
-  if (faq.length > 0 && faq.every((f) => f.audience !== 'admin')) return null;
-  if (strong || exactAdminFaq) {
-    if (intent?.allowRestricted && intent.id !== 'bot22-heading-thieu-buoc' && !exactAdminFaq
-        && !matchAdminIntent(question) && !matchHisParam(question)) {
+  const exactLockedFaq = faq.length > 0 && faq.every((f) => entryLocked(f));
+  if (faq.length > 0 && faq.every((f) => !entryLocked(f))
+      && !matchAdminIntent(question, true) && !matchHisParam(question)) return null;
+  if (strong || exactLockedFaq || lockedMenu) {
+    if (intent?.allowRestricted && intent.id !== 'bot22-heading-thieu-buoc' && !exactLockedFaq
+        && !matchAdminIntent(question, true) && !matchHisParam(question)) {
       return { intentOnly: intent };
     }
-    return { result: { status: 'blocked', kind: 'guide', refused: true, text: 'Nội dung này thuộc cấu hình, tài khoản hoặc hệ thống nên chatbot không hướng dẫn. Bạn liên hệ quản trị viên HIS của đơn vị, hoặc VNPT hỗ trợ nếu thuộc về hệ thống. Tôi có thể giúp các thao tác nghiệp vụ như tiếp nhận, khám bệnh, viện phí, dược, cận lâm sàng, nội trú, xem và xuất báo cáo.' } };
+    return { result: { status: 'blocked', kind: 'guide', refused: true, text: LOCKED_TEXT } };
   }
-  // FAQ đúng chuỗi đã phân loại người dùng thắng khớp mờ chủ đề Admin.
-  if (!intent && !faq.some((f) => f.audience !== 'admin') && adminTopicMatch(question)) {
-    return { result: { status: 'blocked', kind: 'guide', refused: true, text: 'Nội dung này thuộc cấu hình, tài khoản hoặc hệ thống nên chatbot không hướng dẫn. Bạn liên hệ quản trị viên HIS của đơn vị, hoặc VNPT hỗ trợ nếu thuộc về hệ thống. Tôi có thể giúp các thao tác nghiệp vụ như tiếp nhận, khám bệnh, viện phí, dược, cận lâm sàng, nội trú, xem và xuất báo cáo.' } };
+  if (!intent && !faq.some((f) => !entryLocked(f)) && adminTopicMatch(question)) {
+    return { result: { status: 'blocked', kind: 'guide', refused: true, text: LOCKED_TEXT } };
   }
   return null;
 }
@@ -1837,21 +1851,34 @@ function verifiedMenuLocation(question) {
   if (!MENU_LOCATION_SIGNALS.test(q)) return null;
   // Người thường chỉ xét bản đồ người dùng cuối; menu Admin chỉ vào
   // danh sách trong phiên Admin đang mở.
-  const entries = adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
-  const core = q.replace(/\b(o dau|nam o dau|vao dau|duong dan|chi duong|dieu huong|tim menu|mo chuc nang)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  const exact = entries.filter((entry) => noAccent(entry.title).replace(/[^a-z0-9]+/g, ' ').trim() === core);
-  if (exact.length === 1) return exact[0];
+  const entries = visibleMenuEntries(adminUnlocked());
   return verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
 }
+// 1.9.3 rà tài liệu còn thiếu 1.8.9: Xét nghiệm/Duyệt bảo hiểm vẫn chưa
+// có hướng dẫn form chung đã xác minh (bản đồ C4/B6 chỉ nhãn lọc/nút, form
+// cần hồ sơ giả) nên không viết kịch bản chung mới; chỉ gắn nút tới ý định
+// cụ thể đã có căn cứ HDSD (H013 xét nghiệm, Cập nhật XML sau duyệt).
+const MENU_INTENT_BRANCHES = {
+  'Cận lâm sàng & Module khác→Xét nghiệm': [
+    { label: 'Tìm phiếu xét nghiệm', intentId: 'h013-xn-tim-phieu', question: 'tìm phiếu xét nghiệm' },
+    { label: 'Tiếp nhận bệnh phẩm', intentId: 'h013-xn-tiep-nhan-benh-pham', question: 'tiếp nhận bệnh phẩm xét nghiệm' },
+    { label: 'Nhập kết quả', intentId: 'h013-xn-nhap-luu-ket-qua', question: 'nhập kết quả xét nghiệm' },
+    { label: 'Duyệt/trả kết quả', intentId: 'h013-xn-duyet-tra-ket-qua', question: 'duyệt trả kết quả xét nghiệm' }],
+  'Viện phí và bảo hiểm→Duyệt bảo hiểm': [
+    { label: 'Cập nhật XML sau duyệt', intentId: 'xml-tong', question: 'cập nhật XML' },
+    { label: 'Log cập nhật XML', intentId: 'xml-log', question: 'log cập nhật XML' },
+    { label: 'Kiểm tra trước khi gửi BHXH', intentId: 'xml-truoc-bhxh', question: 'kiểm tra XML trước khi gửi BHXH' }],
+};
 function menuLocationResult(entry, question, hasFormGuide = false) {
   const note = hasFormGuide
     ? 'Anh/chị hỏi cụ thể thao tác cần làm trong form để tôi hướng dẫn tiếp, hoặc bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.'
-    : `Tôi chưa có hướng dẫn trong form đã xác minh cho mục này nên không tự viết bước trong form.${entry.route ? '' : ' Bản đồ hiện chỉ ghi tên và đường menu, chưa khảo sát route/form của mục này.'} Anh/chị hỏi cụ thể thao tác cần làm để tôi đối chiếu lại kho hướng dẫn, hoặc bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.`;
+    : 'Anh/chị hỏi cụ thể thao tác cần làm trong form để tôi hướng dẫn tiếp, hoặc bấm nút điều hướng bên dưới để được chỉ đường hoặc tự mở đúng menu.';
   const text = [entry.title, ...numberedSteps(menuLevelSteps(entry.menuPath)), note].join('\n');
   return { text, html: richText(text), status: 'answered', kind: 'guide',
     question: question || '', menuPath: entry.menuPath, route: entry.route,
-    title: entry.title, hasSteps: true, menuOnly: true };
+    title: entry.title, hasSteps: true, menuOnly: true,
+    ...(MENU_INTENT_BRANCHES[entry.menuPath.join('→')]
+      ? { branchHead: 'Thao tác đã có hướng dẫn:', branches: MENU_INTENT_BRANCHES[entry.menuPath.join('→')] } : {}) };
 }
 let menuGuideLookup = false;
 // Dùng chung cho bấm gợi ý Smart Menu, hỏi vị trí trực tiếp và mục bản
@@ -1860,6 +1887,9 @@ let menuGuideLookup = false;
 // nói menu ở đâu); chỉ ý định tương ứng đã đối chiếu mới giữ nguyên vì
 // ý định đó đã gồm từng cấp menu + form.
 function menuGuideResult(entry, question, location = false) {
+  if (!adminUnlocked() && lockedMenuPath(entry?.menuPath)) {
+    return { status: 'blocked', kind: 'guide', refused: true, text: LOCKED_TEXT, question: question || '' };
+  }
   const intent = menuIntentForSuggestion(entry);
   if (intent) {
     const result = stepIntentResult(intent, 0, question || entry.title);
@@ -1919,11 +1949,533 @@ function smalltalkResult(question) {
     return { status: 'answered', smalltalk: true, text: 'Tạm biệt anh/chị. Khi cần hướng dẫn thao tác hay gặp lỗi trên HIS, anh/chị cứ nhắn tôi nhé.' };
   return null;
 }
+
+// Câu trần "đơn thuốc" mơ hồ giữa kê thuốc trong lượt khám và tra cứu
+// ở Dược. Ngữ cảnh màn hình chỉ dùng tại máy (hisCurrentScreen, không
+// vào text/AI): đang ở Khám bệnh chắc chắn thì ra ý định kê thuốc;
+// không có ngữ cảnh thì hỏi nhánh, không tự trả tra cứu kho.
+function barePrescriptionResult(question) {
+  if (!/^(huong dan )?don thuoc( o dau)?$/.test(normalizeQuestion(question))) return null;
+  const exam = typeof STEP_INTENTS !== 'undefined'
+    ? STEP_INTENTS.find((item) => item.id === 'h005-chi-dinh-thuoc-vat-tu') : null;
+  if (hisCurrentScreen?.entry?.route === '/new/his/ngoaitru/kb/ds-khambenh' && exam) {
+    return stepIntentResult(exam, 0, question);
+  }
+  return { kind: 'guide', status: 'ambiguous', title: 'Đơn thuốc',
+    text: 'Anh/chị muốn kê đơn thuốc trong lượt khám hay tra cứu đơn thuốc ở Dược?',
+    branchHead: 'Chọn đúng việc cần làm:',
+    branches: [{ label: 'Kê đơn thuốc khi khám', intentId: 'h005-chi-dinh-thuoc-vat-tu', question: 'kê đơn thuốc' },
+      { label: 'Tra cứu đơn thuốc ở Dược', question: 'tra cứu đơn thuốc ở dược' }] };
+}
+// ---- 1.9.2: lớp ánh xạ nhu cầu công việc -> ý định đã có trong kho ----
+// QA 1.9.1 cho thấy nhân viên đã biết nghiệp vụ nhưng câu nhu cầu tự
+// nhiên (không mớm tên menu) phần lớn không tới được ý định chọn lọc:
+// pattern cũ hẹp theo examples, FAQ/KB/vị trí menu che mất. Lớp này chỉ
+// ÁNH XẠ câu sang ý định ĐÃ CÓ (bước/nav giữ nguyên kho chọn lọc, không
+// viết bước, menu hay nút mới) theo động từ + đối tượng + trạng thái,
+// đồng nghĩa thường dùng ở quầy/phòng, không dấu (normalizeQuestion),
+// viết tắt đã mở sẵn và vài lỗi gõ nhẹ an toàn. Precision-first:
+// - chạy SAU cổng audience, không chạy với mã MSG, câu lâm sàng, câu
+//   hỏi vị trí menu thuần ("<tên> ở đâu" giữ nguyên đáp án vị trí);
+// - ý định cũ (pattern) đã khớp một ý định khác thì lớp này chỉ ghi đè
+//   khi luật được đánh dấu strong (phân nhánh rõ: hẹn trước, BHYT đến
+//   khám, CLS trong điều trị ngoại trú, kê thuốc rõ, đổi phòng, nhập
+//   nhầm, báo hỗ trợ...); còn lại giữ nguyên pipeline cũ;
+// - không khớp chắc thì trả null để FAQ/KB/Smart Menu cũ xử lý, hoặc
+//   hỏi nhánh với vài đối tượng chung (kết quả, báo cáo) thay vì đoán;
+// - ý định Admin chỉ xét trong phiên Admin đang mở.
+function needText(question) {
+  return normalizeQuestion(question)
+    .replace(/xet nghien/g, 'xet nghiem').replace(/dashboad|dashbord|dasboard/g, 'dashboard')
+    .replace(/nguoi benh/g, 'benh nhan').replace(/\bkhach\b/g, 'benh nhan')
+    .replace(/ho so dai ngay/g, 'badn').replace(/bang so lieu/g, 'dashboard')
+    .replace(/noi ban|cong ty ban|nha phan phoi/g, 'nha cung cap')
+    .replace(/\btoa( thuoc)?\b/g, 'don thuoc').replace(/nghi om/g, 'nghi')
+    .replace(/dong tien|nop tien/g, 'thanh toan')
+    // 1.9.2 XV: viết tắt ngắn. BN/PK/CK/BHXH/XN/CLS/BADN/KSK/KCB/CĐHA...
+    // đã mở ở noAccent/normalizeQuestion. Thêm viết tắt có trong code
+    // (KQ, BS, DTNT, TN tiếp nhận) và ĐK chỉ khi đi với khám/bệnh nhân/
+    // mới/lịch (ĐK trần nhiều nghĩa nên không mặc định). TT/HS trần
+    // chưa xác minh trong code/tài liệu nên không tự mở.
+    .replace(/\bkq\b/g, 'ket qua').replace(/\bbs\b/g, 'bac si')
+    .replace(/\bdtnt\b/g, 'dieu tri ngoai tru').replace(/\bstt\b/g, 'so thu tu')
+    .replace(/\btn\b(?= (bhyt|benh|kham|moi))|(?<=^)tn (?=bhyt)/g, 'tiep nhan')
+    .replace(/\bdk\b(?= (kham|benh|moi|lich|bn))/g, 'dang ky')
+    .replace(/\s+/g, ' ').trim();
+}
+// [id, strong, điều kiện trên câu đã chuẩn hoá]. Thứ tự: Admin, tình
+// huống cụ thể, rồi từng phân hệ từ hẹp tới rộng.
+const NEED_RULES = [
+  ['admin-dashboard-tao', false, (q) => /(tao|lap|dung|them moi)/.test(q) && /(dashboard|bang dieu khien)/.test(q) && !/(tien ich|bieu do|chi so|bang du lieu)/.test(q)],
+  ['admin-cau-hinh-bhxh', false, (q) => /cong bao hiem xa hoi/.test(q) && /(ket noi|khai|cau hinh|thiet lap|tai khoan)/.test(q)],
+  ['admin-hmis-nhan-vien-nguoi-dung', false, (q) => /\b(tao|them|lap|mo)\b/.test(q) && /(tai khoan|nguoi dung)/.test(q)],
+  ['admin-hmis-phan-quyen-chuc-nang', false, (q) => (/(cap quyen|phan quyen)/.test(q) && !/thao tac/.test(q))
+    || (/(nhan vien|tai khoan|nguoi dung)/.test(q) && /(chua thay|khong thay|chua hien)/.test(q) && /(menu|phan viec|chuc nang)/.test(q))],
+  ['bao-ho-tro', true, (q) => /(bo phan ho tro|bao ho tro|lien he ho tro|gui.*ho tro|khong tu sua duoc)/.test(q)
+    || (/loi/.test(q) && /(can gui|gui kem|gui thong tin gi|khong xu ly duoc)/.test(q))],
+  ['xml-quyen', false, (q) => /khong co quyen/.test(q) && /(bao hiem|xml|duyet)/.test(q)],
+  ['badn-khong-thay-nut', false, (q) => /(khong thay|khong hien|khong co)/.test(q) && /nut/.test(q) && /badn/.test(q)],
+  ['mat-ket-noi-khi-luu', false, (q) => /(mat mang|mat ket noi|rot mang|dut mang)/.test(q)],
+  // "Chọn nhầm rồi" trần để ngữ cảnh phiên xử lý; có đối tượng người
+  // bệnh/hồ sơ mới là tìm lại đúng người.
+  ['tim-ho-so', true, (q) => /(chon nham|mo nham|nham nguoi|nham benh nhan)/.test(q)
+    && /(benh nhan|nguoi|ho so)/.test(q)],
+  ['cap-nhat-hanh-chinh', true, (q) => !/(xml|bao hiem|chan doan|don thuoc)/.test(q)
+    && (/(nhap nham|go nham|sai (so dien thoai|dia chi|ngay sinh|ten|thong tin)|doi dia chi|thay doi (dia chi|so dien thoai))/.test(q)
+      || (/(sua|cap nhat|doi|chinh sua|^chinh )/.test(q) && /(thong tin hanh chinh|thong tin ca nhan|thong tin benh nhan|so dien thoai|dia chi nha)/.test(q)))],
+  ['xml-log', true, (q) => /(ai (da|tung) (sua|chinh|cap nhat)|lich su.*(sua|chinh|cap nhat|thay doi)|xem lich su|\blog\b)/.test(q) && /(bao hiem|xml|du lieu)/.test(q)],
+  ['xml-truoc-bhxh', false, (q) => /(truoc khi gui|kiem tra.*truoc.*gui|kiem tra.*xml)/.test(q) && /(bao hiem|xml)/.test(q)],
+  ['xml-tong', false, (q) => !/quyen/.test(q)
+    && ((/(da duyet|duyet roi|duyet bao hiem)/.test(q) && /(sai|sua|chinh|cap nhat)/.test(q))
+      || (/(sua|chinh|cap nhat|hieu chinh)/.test(q) && /(du lieu (gui )?bao hiem|du lieu xml|\bxml\b)/.test(q)))],
+  ['badn-tai-kham', false, (q) => /badn/.test(q) && /(tai kham|gan|lan nay|lan kham nay|vao badn|cap nhat.*lan)/.test(q)],
+  ['badn-dong', false, (q) => /badn/.test(q) && /(dong|ket thuc|het nam)/.test(q)],
+  ['badn-tao-moi', false, (q) => /badn/.test(q) && /(mo|tao|lap|khoi tao|bat dau|theo doi|man tinh|nhieu nam|ca nam)/.test(q)],
+  ['h006-mo-lai-benh-an', false, (q) => /(mo lai|khoi phuc)/.test(q) && /(dieu tri ngoai tru|dot dieu tri|benh an)/.test(q)],
+  ['h006-chuyen-bac-si', false, (q) => /(ban giao|chuyen|doi|giao lai)/.test(q) && /bac si/.test(q)
+    && /(dieu tri|benh nhan|nghi phep|bac si khac)/.test(q) && !/(lich lam viec|phong khac|qua phong|sang phong)/.test(q)],
+  ['h006-chi-dinh-cls', true, (q) => /(dieu tri ngoai tru|dang dieu tri|theo doi ngoai tru|dot dieu tri)/.test(q)
+    && /(xet nghiem|can lam sang|chi dinh|chup|sieu am|kiem tra mau|thu mau)/.test(q) && !/(ket thuc|dong ho so)/.test(q)],
+  ['h006-mo-dot', false, (q) => /(mo|tao|lap|bat dau)/.test(q)
+    && /(dot dieu tri|dot moi|ho so dieu tri|dieu tri dai ngay)/.test(q)],
+  ['h006-ket-thuc-benh-an', false, (q) => (/(dot dieu tri|dieu tri ngoai tru|dieu tri)/.test(q)
+      && /(xong|ket thuc|dong|on roi|hoan thanh)/.test(q) && /(ho so|benh an|dot|dong|ket thuc)/.test(q))
+    && !/(xet nghiem|chi dinh|thuoc|mo lai)/.test(q)],
+  ['h006-tong-quat', false, (q) => /dieu tri ngoai tru/.test(q)
+    && /(bat dau|tu dau|theo doi|dai ngay|thao tac|lam sao|huong dan|can dieu tri|benh nhan)/.test(q)],
+  // Không dùng "nhan/ong" trần: bệnh nhân, phòng, thông tin đều chứa.
+  ['h013-xn-barcode', false, (q) => /(barcode|ma vach|tem dan|in tem|nhan dan|dan ong|tem.*ong mau)/.test(q)],
+  ['h013-xn-tiep-nhan-benh-pham', false, (q) => /(nhan|tiep nhan|lay|chuyen|dua)/.test(q)
+    && /(mau|benh pham|ong mau)/.test(q) && !/(tu choi|\bhuy\b|ket qua|\btem\b|nhan dan)/.test(q)],
+  ['h013-xn-duyet-tra-ket-qua', false, (q) => /(xet nghiem|ket qua mau)/.test(q)
+    && /(duyet|tra ket qua|gui ket qua|bac si thay|tra cho)/.test(q)],
+  ['h013-xn-nhap-luu-ket-qua', false, (q) => /\b(nhap|go|ghi|dien)\b/.test(q) && /ket qua/.test(q)
+    && /(xet nghiem|mau|phan tich|may chay)/.test(q)],
+  ['h014-cdha-tra-ket-qua', false, (q) => /(doc phim|phim|chan doan hinh anh|sieu am|chup)/.test(q)
+    && /(tra ket qua|gui ket qua|tra cho|gui ve)/.test(q)],
+  ['h014-cdha-nhap-luu-ket-qua', false, (q) => /\b(ghi|nhap|go|dien)\b/.test(q)
+    && /(mo ta|ket luan|ket qua)/.test(q) && /(phim|hinh anh|chan doan hinh anh|sieu am|chup|mo ta)/.test(q)],
+  ['h014-cdha-bat-dau', false, (q) => (/(bat dau|thuc hien|mo ca)/.test(q)
+      && /(ca chup|ca thuc hien|chup|sieu am|chan doan hinh anh)/.test(q))
+    || (/(phong chup|phong sieu am)/.test(q) && /(bat dau|thuc hien|vao)/.test(q))],
+  ['h005-nghi-bhxh', false, (q) => /giay nghi/.test(q) && !/(cap lai|xoa)/.test(q)],
+  ['h005-ksk-lai-xe', false, (q) => /kham suc khoe/.test(q) && /(lai xe|bang lai|thi bang)/.test(q)],
+  ['cv-icd-thong-tu-06', false, (q) => /(ma benh|ma chan doan|\bicd\b)/.test(q) && /(thong tu|canh bao|nhac|\b06\b)/.test(q)],
+  ['h005-xu-tri-chuyen-vien', false, (q) => /chuyen vien/.test(q)
+    || (/(chuyen|gui)/.test(q) && /(tuyen tren|vien khac|benh vien khac)/.test(q))],
+  // 1.9.5: kê thuốc/vật tư KÈM xét nghiệm là tab riêng ở Cận lâm sàng
+  // (195-cls-ke-thuoc-kem-xet-nghiem), không phải kê đơn lượt khám.
+  ['h005-chi-dinh-thuoc-vat-tu', true, (q) => !/(quay thuoc|phat thuoc|cap phat|kho|nha cung cap|tra cuu|mua ngoai|lien thong|(kem|theo).*(xet nghiem|dich vu xn))/.test(q)
+    && (/\bke (don|thuoc)\b/.test(q) || /cho thuoc ve/.test(q) || /viet don thuoc/.test(q)
+      || /(thuoc ve uong|thuoc ve nha|don thuoc ve)/.test(q))],
+  ['h005-ket-thuc-kham', true, (q) => /(dong|ket thuc|chot|hoan thanh)/.test(q)
+    && /(luot kham|kham nay|phan kham)/.test(q)],
+  ['h005-chi-dinh-cls', false, (q) => !/(dieu tri ngoai tru|benh pham|ket qua|tem|barcode)/.test(q)
+    && (/(chi dinh|cho lam|cho chup|tao phieu chi dinh|lam them|thu mau|kiem tra mau|x quang)/.test(q)
+      || /cho.*(xet nghiem|sieu am|chup)/.test(q))
+    && /(xet nghiem|can lam sang|chup|sieu am|mau|x quang|chi dinh)/.test(q)],
+  // "Mở lượt khám" rõ thắng ý định tiếp nhận của chặng trước trong
+  // cùng câu ("đã tiếp nhận xong... mở lượt khám").
+  ['kham-benh-tong-quat', true, (q) => !/(lich|hen|badn|dieu tri|ket thuc|dong)/.test(q)
+    && /(mo|bat dau)/.test(q) && /(luot kham|ho so kham)/.test(q)],
+  ['kham-benh-tong-quat', false, (q) => !/(lich|hen|badn|dieu tri|ket thuc|dong)/.test(q)
+    && /bac si/.test(q) && /(bat dau kham|mo|vao phong|dang cho)/.test(q) && /kham/.test(q)],
+  ['h013-xn-tim-phieu', false, (q) => /(tim|tra)/.test(q) && /phieu/.test(q) && /xet nghiem/.test(q)],
+  ['h014-cdha-tim-phieu', false, (q) => /(tim|tra)/.test(q) && /phieu/.test(q) && /(chan doan hinh anh|sieu am|chup)/.test(q)],
+  ['h013-lis-lay-ket-qua', false, (q) => /\blis\b/.test(q) && /(lay|ket qua|dong bo)/.test(q) && !/cau hinh/.test(q)],
+  ['h014-ris-lay-ket-qua', false, (q) => /\bris\b/.test(q) && /(lay|ket qua|dong bo)/.test(q) && !/cau hinh/.test(q)],
+  ['duoc-xuat-tra-nha-cung-cap', false, (q) => /\btra\b/.test(q) && /nha cung cap/.test(q)],
+  ['duoc-xuat-khac-huy', false, (q) => /(thuoc|vat tu)/.test(q) && /(het han|qua han|tieu huy|xuat huy)/.test(q)],
+  ['duoc-nhap-xuat-kho-khac', false, (q) => /(kho khac|giua cac kho|sang kho|dieu chuyen)/.test(q)
+    && /(thuoc|phieu|chuyen|nhap|xuat|kho)/.test(q)],
+  ['duoc-duyet-phat-ngoai-tru', false, (q) => /(phat thuoc|cap thuoc|cap phat|lay thuoc|nhan thuoc)/.test(q)
+    && !/(kho khac|lien thong|du tru)/.test(q)],
+  ['duoc-nhap-nha-cung-cap', false, (q) => !/(lien thong|tram|kho khac)/.test(q)
+    && /(thuoc|hang|vat tu)/.test(q) && /(nhap|giao)/.test(q)
+    && /(kho|giao|nha cung cap|hang moi|thuoc moi|vao may|vao phan mem)/.test(q)],
+  ['lt-tra-cuu-nxt', true, (q) => /lien thong/.test(q) && /(nhap xuat ton|xuat nhap ton)/.test(q)],
+  ['goi-kcb', true, (q) => /(dang ky|gan|chon)/.test(q) && /goi (kham chua benh|kcb|kham)/.test(q) && !/(ke nhanh|dich vu|giam gia)/.test(q)],
+  ['doi-huy-goi', true, (q) => /\b(doi|huy|xoa)\b goi( kham chua benh| kcb| kham)?\b/.test(q)],
+  ['lt-xem-ton', false, (q) => /lien thong/.test(q) && /(ton|con bao nhieu|con.*thuoc|xem.*thuoc)/.test(q)],
+  ['lt-tram-du-tru', false, (q) => /(diem tram|tram)/.test(q)
+    && /(xin cap|du tru|sap het|thieu thuoc|nhu cau|cap them)/.test(q) && !/duyet/.test(q)],
+  ['lt-bc-tt22', false, (q) => /bao cao/.test(q) && /(thong tu 22|tt22|lien thong)/.test(q)],
+  ['faq-bao-cao-xuat-nhap-ton', false, (q) => /bao cao/.test(q) && /xuat nhap ton|nhap xuat ton/.test(q)],
+  ['bot22-thu-phi-khong-thay-bn', false, (q) => /(thu|thanh toan|vien phi)/.test(q) && /khong (tim thay|thay)/.test(q)],
+  // Thanh toán rõ thắng clarify "khám xong bước tiếp"; "đã thanh
+  // toán/đổi công" là tình huống khác, không nuốt.
+  // 1.9.5: thu tiền bán thuốc/nhà thuốc là màn hình riêng
+  // (195-vp-thu-vien-phi-nha-thuoc), không phải thu viện phí bệnh nhân.
+  ['bot22-thanh-toan', true, (q) => /(thanh toan|thu vien phi|thu tien)/.test(q)
+    && !/(tra cuu|\bqr\b|khong tim thay|no vien phi|hoa don|da thanh toan|doi cong|ban thuoc|nha thuoc)/.test(q)],
+  ['quet-giay-to', false, (q) => /quet/.test(q) && /(can cuoc|cccd|the|giay to|\bqr\b)/.test(q)],
+  ['sinh-ton', false, (q) => /(mach|huyet ap|nhiet do|sinh ton|nhip tho)/.test(q)
+    && /(nhap|ghi|dien|do|chi so)/.test(q) && !/(loi|bi chan)/.test(q)],
+  ['in-phieu', false, (q) => /\bin (to )?phieu\b/.test(q) && !/(tem|barcode|xet nghiem|ket qua|thuoc|chi dinh)/.test(q)],
+  // "Danh sách bệnh nhân" trần là FAQ tranh chấp nhiều phân hệ, không
+  // phải import: phải có đoàn/file/hàng loạt hoặc động từ đưa/nạp vào.
+  ['import-ho-so', false, (q) => !/(lich hen|hen kham)/.test(q)
+    && /(doan kham|file danh sach|danh sach (nhieu|cong nhan)|hang loat|nap.*ho so|dua.*danh sach|gui danh sach|import.*(ho so|danh sach|benh nhan))/.test(q)],
+  ['tiep-nhan-lich-hen', true, (q) => (/(hen truoc|co hen|dat hen|hen tu|dung ngay|hen roi|da hen)/.test(q)
+      && /(tiep nhan|den|nhan vao|hom nay|dung ngay)/.test(q))
+    || (/lich hen/.test(q) && /(tiep nhan|hom nay den|den dung)/.test(q))],
+  ['them-lich-hen-bn', false, (q) => !/(lich lam viec|lam viec bac si)/.test(q)
+    && (/(hen|dat truoc|dat lich|ghi hen)/.test(q) && /(ngay khac|ngay toi|lich hen|den kham|toi kham|hen cho|ngay.*kham)/.test(q))],
+  ['doi-phong-cong', true, (q) => (/(chuyen|doi)/.test(q) && /(phong khac|sang phong|qua phong)/.test(q))
+    || (/phong/.test(q) && /(qua dong|dong|ban)/.test(q) && /(chuyen|doi)/.test(q))],
+  ['chon-phong-cong', false, (q) => /(xep|dua|chon|phan)/.test(q)
+    && /(vao phong|phong kham|phong bac si|dung phong)/.test(q) && !/(phong khac|qua phong)/.test(q)],
+  ['tim-ho-so', false, (q) => (/(tim|tra)/.test(q) && /(ho so|nguoi cu|benh nhan cu|da tung|\bhs cu\b)/.test(q))
+    || (/(da tung kham|tung dieu tri|kham o day)/.test(q) && /(tim|tra|ho so)/.test(q))],
+  ['ket-ca', true, (q) => /(ket ca|chot ca|het ca|cuoi buoi|ket quay)/.test(q)],
+  ['ky-so', false, (q) => /(ky dien tu|ky so|chu ky so)/.test(q)
+    && !/(huy|cau hinh|xuat danh muc|ket qua xet nghiem|chan doan hinh anh)/.test(q)],
+  ['bot22-tiep-nhan-bhyt', true, (q) => /(bhyt|the bao hiem)/.test(q)
+    && (/(den kham|lan dau|dang ky|tiep nhan|mang the|den dang ky)/.test(q) || /^(benh nhan )?bhyt$/.test(q))
+    && !/(het han|loi|sai the|khong hop le|kiem tra the|quet)/.test(q)],
+  ['tiep-nhan-moi', false, (q) => (/(tiep nhan|dang ky)/.test(q) && /(moi|lan dau|chua co ho so)/.test(q))
+    || (/(lan dau|chua co ho so)/.test(q) && /(dang ky|tiep nhan|quay|ho so)/.test(q))],
+  ['h013-xn-tim-phieu', false, (q) => /(xem|tra|tim|o dau|dau)/.test(q) && /ket qua/.test(q) && /xet nghiem/.test(q) && !/\b(nhap|duyet|tra ket qua cho)\b/.test(q)],
+  ['tiep-nhan-moi', false, (q) => /dang ky (kham|benh nhan|moi)/.test(q) && !/(lich|goi|khung gio|lam viec)/.test(q)],
+  ['dashboard-chon-ky', false, (q) => /(so lieu|dashboard|bang dieu khien)/.test(q)
+    && /(7 ngay|tuan truoc|tuan qua|thang truoc|thang nay|chon ky|khoang ngay|thay vi|sang xem|doi sang)/.test(q)],
+  ['dashboard-xem', false, (q) => /(dashboard|bang dieu khien|so lieu tong hop)/.test(q)
+    && /(xem|mo|tong hop|lanh dao|don vi)/.test(q)],
+];
+function intentById(id) {
+  const lists = id.startsWith('admin-')
+    ? (typeof ADMIN_INTENTS !== 'undefined' ? ADMIN_INTENTS : [])
+    : (typeof STEP_INTENTS !== 'undefined' ? STEP_INTENTS : []);
+  return lists.find((item) => item.id === id) || null;
+}
+// Câu hỏi vị trí thuần: bỏ cụm vị trí xong chỉ còn đúng tên một mục bản
+// đồ (kể cả Admin, để người thường vẫn đi cổng cũ). Câu có động từ thao
+// tác thật ("nhập kết quả xét nghiệm vào đâu") không phải vị trí thuần.
+function pureMenuLocation(question) {
+  const strip = (s) => ` ${noAccent(s).replace(/[^a-z0-9]+/g, ' ')} `
+    .replace(/ (o dau|vao dau|nam o|nam cho nao|cho nao|muc nao|duong dan|chi duong|dieu huong|mo chuc nang|tim menu|tim chuc nang|vao menu|mo menu|highlight|tu mo|menu|cach vao|vao|nhu the nao|the nao|ra sao|nam|o) /g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const q = strip(question);
+  if (!q) return false;
+  const entries = [...MENU_MAP_ENTRIES,
+    ...(typeof ADMIN_MENU_ENTRIES !== 'undefined' ? ADMIN_MENU_ENTRIES : [])];
+  return entries.some((entry) => strip(entry.title) === q);
+}
+function matchNeedIntent(question) {
+  if (clinicalTopic(question) || /msg\s?\d/i.test(question)) return null;
+  if (pureMenuLocation(question)) return null;
+  const q = needText(question);
+  if (q.split(' ').length < 2) return null;
+  // Ngữ cảnh phiên phân nhánh đối tượng chung trước luật rộng: đang ở
+  // điều trị ngoại trú thì "cho làm xét nghiệm" là CLS ngoại trú; đang
+  // ở xét nghiệm/CĐHA thì "trả kết quả" theo đúng phân hệ đó. Câu nêu
+  // rõ phân hệ khác trong chính câu hỏi vẫn thắng ở các luật dưới.
+  const family = chatContextFamily();
+  if (family === 'h006' && !/(khi kham|luot kham|phong kham)/.test(q)
+      && /(xet nghiem|can lam sang|chi dinh|sieu am|chup)/.test(q)
+      && /(cho|chi dinh|lam them|tao)/.test(q) && !/ket qua/.test(q)) {
+    return { intent: intentById('h006-chi-dinh-cls'), strong: true };
+  }
+  for (const [id, strong, when] of NEED_RULES) {
+    if (!adminUnlocked() && lockedIntent(intentById(id))) continue;
+    if (!when(q)) continue;
+    const intent = intentById(id);
+    if (intent) return { intent, strong };
+  }
+  return null;
+}
+// Đối tượng chung chưa đủ phân hệ: hỏi nhánh bằng nút ý định thật,
+// không đoán bừa và không để kho dự phòng trả một thẻ lạc.
+function needBranchResult(question) {
+  const q = needText(question);
+  // 1.9.2 XV: mơ hồ thật mới hỏi lại MỘT câu ngắn, chỉ thông tin còn
+  // thiếu quan trọng nhất, kèm nút nhánh; trả lời ngắn sau đó được
+  // tiếp nối bằng pendingBranches, không bắt nhắc lại câu đầu.
+  if (/(chuyen|muon chuyen)/.test(q) && /(benh nhan|nguoi)/.test(q)
+      && !/(phong|khoa|vien|tuyen|bac si|cong)/.test(q)) {
+    // Kho có: chuyển phòng khám (H005), xử trí nhập viện/tới khoa từ
+    // khám (H005; không có ý định chuyển khoa nội trú riêng), chuyển
+    // viện (H005). Không bịa nhánh ngoài ba ý định này.
+    return { kind: 'guide', status: 'ambiguous', ambiguous: true, title: 'Chuyển bệnh nhân',
+      text: 'Anh/chị muốn chuyển phòng khám, tới khoa/nhập viện hay chuyển viện?',
+      branchHead: 'Chọn một:',
+      branches: [
+        { label: 'Chuyển phòng khám khác', intentId: 'h005-chuyen-phong-kham-chinh-them', question: 'chuyển phòng khám' },
+        { label: 'Tới khoa / nhập viện', intentId: 'h005-xu-tri-nhap-vien', question: 'xử trí nhập viện' },
+        { label: 'Chuyển viện', intentId: 'h005-xu-tri-chuyen-vien', question: 'chuyển viện' }],
+      pendingBranches: [
+        { intentId: 'h005-chuyen-phong-kham-chinh-them', keys: 'phong' },
+        { intentId: 'h005-xu-tri-nhap-vien', keys: 'khoa|nhap vien|noi tru' },
+        { intentId: 'h005-xu-tri-chuyen-vien', keys: 'chuyen vien|tuyen tren|vien khac|^vien$' }] };
+  }
+  if (/(nhap|tra|gui|xem|duyet).*(ket qua)|ket qua.*(nhap|tra|gui|xem|duyet)/.test(q)
+      && !/(xet nghiem|phim|hinh anh|sieu am|chup|mau|kham|luu)/.test(q)) {
+    return { kind: 'guide', status: 'ambiguous', ambiguous: true, title: 'Kết quả cận lâm sàng',
+      text: 'Kết quả xét nghiệm hay chẩn đoán hình ảnh ạ?',
+      branchHead: 'Chọn một:',
+      branches: [
+        { label: 'Xét nghiệm', intentId: 'h013-xn-nhap-luu-ket-qua', question: 'nhập kết quả xét nghiệm' },
+        { label: 'Chẩn đoán hình ảnh', intentId: 'h014-cdha-nhap-luu-ket-qua', question: 'nhập kết quả CĐHA' }],
+      pendingBranches: [
+        { intentId: 'h013-xn-nhap-luu-ket-qua', keys: 'xet nghiem|mau' },
+        { intentId: 'h014-cdha-nhap-luu-ket-qua', keys: 'hinh anh|phim|sieu am|chup' }] };
+  }
+  if (/bao cao/.test(q) && /\b(xem|mo|lay|can|muon)\b/.test(q)
+      && !/(xuat nhap ton|nhap xuat ton|thong tu|dashboard|so lieu|dong|them moi|tao|thiet ke|sua|xoa)/.test(q)) {
+    return { kind: 'guide', status: 'ambiguous', ambiguous: true, title: 'Báo cáo',
+      text: 'Anh/chị cần loại báo cáo nào dưới đây?',
+      branchHead: 'Chọn một:',
+      branches: [
+        { label: 'Bảng số liệu tổng hợp', intentId: 'dashboard-xem', question: 'xem Dashboard' },
+        { label: 'Xuất nhập tồn', intentId: 'faq-bao-cao-xuat-nhap-ton', question: 'báo cáo xuất nhập tồn' },
+        { label: 'Liên thông thông tư 22', intentId: 'lt-bc-tt22', question: 'liên thông báo cáo thông tư 22' }],
+      pendingBranches: [
+        { intentId: 'dashboard-xem', keys: 'so lieu|tong hop|dashboard' },
+        { intentId: 'faq-bao-cao-xuat-nhap-ton', keys: 'xuat nhap ton|ton kho|ton' },
+        { intentId: 'lt-bc-tt22', keys: 'thong tu 22|lien thong|22' }] };
+  }
+  return null;
+}
+
+// ---- 1.9.2: ngữ cảnh nhiều lượt trong phiên chat (chỉ bộ nhớ) ----
+// Chỉ nhớ ý định/tiêu đề/đường menu của đáp án gần nhất trong phiên
+// panel này: không ghi storage, không dữ liệu bệnh nhân, không route
+// hay popup, và KHÔNG đưa vào payload AI (askAi chỉ nhận đúng câu hỏi
+// hiện tại). Xóa hội thoại là xóa ngữ cảnh; câu mới rõ ý định thoát
+// ngữ cảnh cũ; không có ngữ cảnh thì hỏi rõ chứ không đoán.
+let chatSessionContext = null;
+let chatGeneration = 0;
+function clearChatContext() {
+  // Xóa hội thoại = hội thoại mới thật: bỏ ngữ cảnh đáp án, luồng đang
+  // chờ (Nhờ admin/Admin học), câu đang active, chip đọc lỗi và lượt
+  // đang xếp hàng của hội thoại cũ (test thật 1.9.19).
+  chatGeneration += 1;
+  chatSessionContext = null;
+  supportFlow = null;
+  wrongAnswerFlow = null;
+  excludedIntentIds.clear();
+  adminLearnFlow = null;
+  adminLearnExpiredPending = false;
+  activeChatQuestion = '';
+  readErrorHintShown = false;
+  activePanelNav = null;
+}
+function chatContextFamily() {
+  const id = chatSessionContext?.intent?.id || '';
+  if (/^xml-/.test(id)) return 'xml';
+  if (/^h006-/.test(id)) return 'h006';
+  if (/^h013-/.test(id)) return 'h013';
+  if (/^h014-/.test(id)) return 'h014';
+  if (/^badn-/.test(id)) return 'badn';
+  if (/^(duoc|lt)-/.test(id)) return 'duoc';
+  if (/^(h005|cv)-|^kham-/.test(id)) return 'kham';
+  if (/^dashboard-/.test(id)) return 'dashboard';
+  return id ? 'khac' : '';
+}
+function recordChatContext(result) {
+  if (!result) return;
+  if (result.pendingBranches?.length) {
+    chatSessionContext = { ...(chatSessionContext || {}), pendingBranches: result.pendingBranches,
+      admin: adminUnlocked() };
+    return;
+  }
+  if (!result.intent && !result.menuPath?.length) return;
+  if (!['answered', 'ambiguous'].includes(result.status)) return;
+  // Đáp án Admin không được dùng lại khi phiên Admin đã khóa. stage:
+  // start/opened/entered/saved để câu tiếp theo đi bước kế, không lặp.
+  const same = Boolean(result.intent?.id) && chatSessionContext?.intent?.id === result.intent.id;
+  chatSessionContext = { intent: result.intent || null, title: result.title || result.intent?.title || '',
+    menuPath: result.menuPath || null, route: result.route || null, admin: adminUnlocked(),
+    stage: result.contextStage || (same ? chatSessionContext.stage || 'start' : 'start') };
+}
+// Trả lời ngắn cho câu hỏi lại vừa rồi ("phòng khám", "XN", "chuyển
+// viện"): chỉ khi khớp đúng một nhánh đang chờ và câu ngắn.
+function pendingBranchResult(question) {
+  const pending = chatSessionContext?.pendingBranches;
+  if (!pending?.length || (chatSessionContext.admin && !adminUnlocked())) return null;
+  const q = needText(question);
+  if (q.split(' ').length > 8) return null;
+  const hits = pending.filter((b) => new RegExp(b.keys).test(q));
+  if (hits.length !== 1) return null;
+  const intent = intentById(hits[0].intentId);
+  return intent ? stepIntentResult(intent, 0, question) : null;
+}
+// Chặng kế trong cùng phân hệ khi câu nối tiếp chỉ nêu thao tác kế
+// (vd đang sửa XML: "sửa đúng ô", "lưu lại", "ai đã sửa"; đang điều
+// trị ngoại trú: "mở lại hồ sơ"). Chỉ trỏ ý định đã có trong kho.
+function contextStageIntent(q) {
+  const family = chatContextFamily();
+  const pick = (id) => intentById(id);
+  if (family === 'xml') {
+    if (/(lich su|ai (da|tung) sua|\blog\b)/.test(q)) return pick('xml-log');
+    if (/(sua|chinh).*(^| )o( |$)|o bi sai|dung o|cot.*sai/.test(q)) return pick('xml-sua-o');
+    if (/luu lai|luu the nao|luu ra sao|(^| )luu( |$)/.test(q) && !/da luu/.test(q)) return pick('xml-luu');
+    if (/truoc khi gui|kiem tra.*gui/.test(q)) return pick('xml-truoc-bhxh');
+  }
+  if (family === 'h006') {
+    if (/mo lai/.test(q)) return pick('h006-mo-lai-benh-an');
+    if (/(ket thuc|dong).*(ho so|benh an|dot)/.test(q)) return pick('h006-ket-thuc-benh-an');
+  }
+  if (family === 'badn') {
+    if (/(dong|ket thuc)/.test(q)) return pick('badn-dong');
+    if (/(tai kham|gan)/.test(q)) return pick('badn-tai-kham');
+  }
+  if (family === 'h013') {
+    if (/(duyet|tra ket qua|gui ket qua)/.test(q)) return pick('h013-xn-duyet-tra-ket-qua');
+    if (/(nhap|go|ghi).*ket qua/.test(q)) return pick('h013-xn-nhap-luu-ket-qua');
+  }
+  if (family === 'h014') {
+    if (/(tra ket qua|gui ket qua|tra cho)/.test(q)) return pick('h014-cdha-tra-ket-qua');
+    if (/(nhap|ghi|go).*(ket qua|mo ta|ket luan)/.test(q)) return pick('h014-cdha-nhap-luu-ket-qua');
+  }
+  return null;
+}
+const FOLLOWUP_SIGNALS = /(da mo (man hinh|duoc|roi)|mo man hinh roi|dang o man hinh|^vao roi$|vao duoc roi|khong thay nut|khong thay menu|nut do|da luu|luu roi|luu o dau|nut luu|bam luu|da nhap xong|nhap xong|da xong roi|tiep theo|roi sao nua|sao nua|buoc tiep|kiem tra ket qua|khong co quyen|chon nham|muon sua lai|sua lai the nao|muon huy|huy the nao|^(roi|sau do|tiep theo|da roi|xong roi|vao roi|nhap xong)$)/;
+function contextFollowupResult(question) {
+  const q = needText(question);
+  const ctx = chatSessionContext;
+  const stage = ctx ? contextStageIntent(q) : null;
+  if (stage && (FOLLOWUP_SIGNALS.test(q) || q.split(' ').length <= 12)) {
+    return stepIntentResult(stage, 0, question);
+  }
+  if (!FOLLOWUP_SIGNALS.test(q)) return null;
+  if (!ctx || (ctx.admin && !adminUnlocked())) {
+    return { kind: 'guide', status: 'ambiguous', ambiguous: true,
+      text: 'Anh/chị đang làm chức năng nào ạ?' };
+  }
+  const intent = ctx.intent;
+  const title = ctx.title || intent?.title || 'chức năng đang nói';
+  const base = intent ? stepIntentResult(intent, 0, question)
+    : { menuPath: ctx.menuPath, route: ctx.route, title, kind: 'guide' };
+  let text;
+  if (/khong co quyen/.test(q)) {
+    text = `Anh/chị đang nói về ${title}. Nếu tài khoản không mở được chức năng này, đó thường là quyền của tài khoản hoặc điều kiện của hồ sơ; chatbot không cấp quyền và không hướng dẫn vượt quyền. Anh/chị liên hệ quản trị HIS của đơn vị, nêu đúng tên chức năng và thông báo đang hiện (che dữ liệu bệnh nhân).`;
+  } else if (/(khong thay nut|khong thay menu|nut do)/.test(q)) {
+    const menu = base.menuPath?.length ? numberedSteps(menuLevelSteps(base.menuPath)).join('\n') + '\n' : '';
+    text = `Anh/chị đang nói về ${title}. Anh/chị kiểm tra lại đúng đường menu trước:\n${menu}Vẫn không thấy nút thì kiểm tra đã chọn đúng bệnh nhân/hồ sơ hoặc phiếu và trạng thái của hồ sơ đó chưa; một số nút chỉ hiện khi đủ điều kiện. Vẫn không có thì tài khoản có thể chưa được cấp chức năng này; anh/chị liên hệ quản trị HIS của đơn vị.`;
+  } else if (/chon nham/.test(q)) {
+    text = `Anh/chị đang nói về ${title}. Nếu chưa lưu, anh/chị dừng nhập, quay lại danh sách và chọn lại đúng bệnh nhân/hồ sơ rồi đối chiếu kỹ trước khi làm tiếp. Nếu đã lưu, không tự xóa hay tạo hồ sơ trùng để né; anh/chị ghi lại thông báo đang hiện (che dữ liệu bệnh nhân) và liên hệ quản trị HIS của đơn vị để xử lý đúng quy trình của chức năng này.`;
+  } else if (/(muon sua lai|sua lai|muon huy|huy the nao)/.test(q)) {
+    text = `Anh/chị đang nói về ${title}. Anh/chị mở lại đúng hồ sơ/phiếu từ danh sách: màn hình còn cho sửa thì sửa đúng phần sai rồi kiểm tra lại trước khi lưu; đã duyệt, đã gửi hoặc màn hình khóa thì dừng lại và liên hệ quản trị HIS của đơn vị, không tạo bản trùng. Anh/chị cho tôi biết hồ sơ đang ở trạng thái nào, tôi đối chiếu tiếp.`;
+  } else if (intent?.steps?.length && !intent.clarify && !intent.shared) {
+    // XV: đi bước tiếp, không lặp toàn bộ. Tách phần form của đúng ý
+    // định thành nhập liệu / lưu / kiểm tra theo chính chữ trong kho;
+    // "vào rồi" -> phần nhập, "nhập xong" -> lưu, "lưu ở đâu" -> chỉ
+    // nút lưu + kiểm tra, "đã lưu" -> chỉ kiểm tra.
+    const form = stepIntentResult(intent, intent.menuSteps || 1, question);
+    const lines = form.text.split('\n').filter((l) => /^Bước \d+\./.test(l))
+      .map((l) => l.replace(/^Bước \d+\. /, ''));
+    let saveAt = lines.map((l, i) => (/Lưu/.test(l) ? i : -1)).filter((i) => i >= 0).at(-1);
+    if (saveAt === undefined) saveAt = lines.length - 1;
+    const check = (form.text.split('\n').find((l) => /^Kiểm tra kết quả:/.test(l))
+      || 'Kiểm tra kết quả: xem thông báo trên màn hình và đối chiếu lại đúng hồ sơ, phiếu hoặc danh sách vừa thao tác.').replace(/^Kiểm tra kết quả:/, 'Kiểm tra:');
+    let stage, parts;
+    if (/(da luu|luu roi|kiem tra ket qua)/.test(q) && !/luu o dau|nut luu/.test(q)) {
+      stage = 'saved'; parts = [check];
+    } else if (/luu o dau|nut luu|bam luu/.test(q)) {
+      stage = 'entered'; parts = [...numberedSteps([lines[saveAt]]), check];
+    } else if (/nhap xong/.test(q)) {
+      stage = 'entered'; parts = [...numberedSteps(lines.slice(saveAt)), check];
+    } else if (/(vao roi|vao duoc|da mo|mo man hinh|dang o man hinh)/.test(q)) {
+      stage = 'opened'; parts = numberedSteps(lines.slice(0, saveAt).length ? lines.slice(0, saveAt) : lines);
+    } else {
+      // "Tiếp theo?" trần: tiến một chặng từ stage đang nhớ.
+      const cur = ctx.stage || 'start';
+      if (cur === 'opened') { stage = 'entered'; parts = [...numberedSteps(lines.slice(saveAt)), check]; }
+      else if (cur === 'entered' || cur === 'saved') { stage = 'saved'; parts = [check]; }
+      else { stage = 'opened'; parts = numberedSteps(lines.slice(0, saveAt).length ? lines.slice(0, saveAt) : lines); }
+    }
+    text = parts.join('\n');
+    return { ...form, text, html: richText(text), status: 'answered', contextStage: stage,
+      hasSteps: /(^|\n)Bước 1\./.test(text) };
+  } else if (intent?.clarify) {
+    text = `Anh/chị đang nói về ${title}. ${intent.text || ''}`;
+  } else {
+    const menu = base.menuPath?.length ? '\n' + numberedSteps(menuLevelSteps(base.menuPath)).join('\n') : '';
+    text = `Anh/chị đang nói về ${title}.${menu}\nAnh/chị hỏi cụ thể thao tác cần làm trong form để tôi hướng dẫn tiếp, tôi không tự viết bước form chưa có trong kho.`;
+  }
+  return { ...base, text, html: richText(text), status: 'answered',
+    kind: base.kind || 'guide', hasSteps: /(^|\n)Bước 1\./.test(text) };
+}
+
+// 1.9.12: kiến thức Admin đã duyệt trong Sheet, đồng bộ qua relay mỗi
+// khi mở panel + 15 phút (approved-knowledge.js). Khớp chắc câu hỏi/từ
+// khóa mới trả, trước FAQ/KB/Smart Menu/AI nhưng sau cổng lâm sàng và
+// audience. Hướng dẫn giữ nguyên Bước/Lưu ý Admin ghi; chưa có Bước thì
+// tách dòng/câu thành Bước, không bịa menu: chỉ gắn điều hướng khi đường
+// menu khớp đúng một mục bản đồ đã xác minh mà người hỏi được thấy.
+function approvedKnowledgeResult(question, admin) {
+  const items = globalThis.HisApprovedKnowledge?.getItems?.() || [];
+  if (!items.length) return null;
+  const q = normalizeQuestion(question);
+  const qWords = chatbotWords(question);
+  if (!q || qWords.length < 2) return null;
+  let best = null;
+  for (const item of items) {
+    const phrases = [item.question,
+      ...String(item.keywords || '').split(/[,;\n]/)]
+      .map((x) => normalizeQuestion(x)).filter((x) => x.length >= 8);
+    let score = 0;
+    for (const phrase of phrases) {
+      if (q === phrase) score = Math.max(score, 100);
+      else if (q.includes(phrase) || phrase.includes(q)) score = Math.max(score, 80);
+      else {
+        const pWords = chatbotWords(phrase);
+        if (pWords.length >= 3) {
+          const hit = pWords.filter((w) => qWords.includes(w)).length;
+          if (hit / pWords.length >= 0.8 && hit >= 3) {
+            score = Math.max(score, 60 + hit);
+          }
+        }
+      }
+    }
+    if (score && (!best || score > best.score)) best = { item, score };
+  }
+  if (!best) return null;
+  const guide = String(best.item.guide || '').trim();
+  const lines = guide.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  let text;
+  if (lines.some((line) => /^Bước\s+\d+/i.test(line))) {
+    text = lines.join('\n');
+  } else {
+    const notes = lines.filter((line) => /^Lưu ý:/i.test(line));
+    const steps = lines.filter((line) => !/^Lưu ý:/i.test(line))
+      .flatMap((line) => splitSentences(line.replace(/^(?:\d+[.)]|[-•])\s*/, '')));
+    text = [...steps.map((step, i) => `Bước ${i + 1}. ${step}`), ...notes].join('\n');
+  }
+  let menuPath; let route;
+  const menuParts = String(best.item.menu || '').split(/→|>/)
+    .map((x) => x.trim()).filter(Boolean);
+  if (menuParts.length) {
+    const entry = visibleMenuEntries(admin).find((e) =>
+      Array.isArray(e.menuPath)
+      && e.menuPath.join('→') === menuParts.join('→'));
+    if (entry) { menuPath = entry.menuPath; route = entry.route; }
+  }
+  return { text, kind: 'guide', status: 'answered', hasSteps: true,
+    approvedKnowledge: true, approvedId: best.item.id, menuPath, route };
+}
+
 function chatbotAnswerDetailed(question, forcedKind) {
-  return withAnswerStatus(chatbotAnswerDetailedInner(question, forcedKind));
+  const result = withAnswerStatus(chatbotAnswerDetailedInner(question, forcedKind));
+  if (result?.text) {
+    result.text = scrubAnswerText(result.text)
+      || 'Chưa có hướng dẫn cho thao tác này. Anh/chị liên hệ quản trị HIS của đơn vị để được hỗ trợ.';
+    if (result.title) result.title = scrubAnswerTitle(result.title);
+    if (result.html && !result.html.includes('ans-title')) result.html = richText(result.text);
+  }
+  // Chỉ câu người dùng thật (không forcedKind nội bộ/tra cứu menu/lỗi
+  // popup) mới cập nhật ngữ cảnh phiên.
+  if (!forcedKind) recordChatContext(result);
+  return result;
 }
 function chatbotAnswerDetailedInner(question, forcedKind) {
   if (!forcedKind) { const small = smalltalkResult(question); if (small) return small; }
+  if (clinicalDecision(question)) {
+    return { status: 'blocked', kind: 'guide', refused: true,
+      text: 'Chatbot chỉ hỗ trợ thao tác phần mềm HIS, không chẩn đoán, không tư vấn thuốc, liều hay quyết định lâm sàng. Anh/chị hỏi cách nhập hoặc thao tác trên màn hình, tôi hướng dẫn từng bước.' };
+  }
+  if (forcedKind !== 'error') { const prescription = barePrescriptionResult(question); if (prescription) return prescription; }
   const admin = adminUnlocked();
   const preIntent = matchStepIntent(question, forcedKind);
   // Audience trước mọi kho; xem audienceGate.
@@ -1932,20 +2484,64 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   if (gate?.intentOnly && !/msg\s?\d/i.test(question)) {
     return stepIntentResult(gate.intentOnly, 0, question);
   }
+  // Kiến thức đã duyệt thắng kho cũ/Smart Menu/AI khi khớp chắc.
+  const approved = approvedKnowledgeResult(question, admin);
+  if (approved) return approved;
+  // 1.9.2: nhu cầu công việc rõ (động từ + đối tượng) tới ý định chọn
+  // lọc trước vị trí menu/FAQ/KB; ý định cũ khớp khác chỉ bị ghi đè khi
+  // luật strong. Câu nối tiếp không ý định rõ mới dùng ngữ cảnh phiên;
+  // đối tượng chung chưa rõ phân hệ thì hỏi nhánh. Mã MSG và câu lỗi
+  // cưỡng bức giữ nguyên đường cũ.
+  if (forcedKind !== 'error' && !/msg\s?\d/i.test(question)) {
+    if (!forcedKind) { const pending = pendingBranchResult(question); if (pending) return pending; }
+    const need = matchNeedIntent(question);
+    const oldIntent = preIntent || (admin ? matchAdminIntent(question) : null);
+    if (need && (!oldIntent || oldIntent.id === need.intent.id || need.strong)
+        && (admin || !lockedIntent(need.intent))
+        && (admin || !strongRestrictedTopic(question) || need.intent.allowRestricted)
+        && (admin || !isSystemError(question) || need.intent.allowSystem)) {
+      return stepIntentResult(need.intent, 0, question);
+    }
+    if (!forcedKind && !oldIntent) {
+      const followup = contextFollowupResult(question);
+      if (followup) return followup;
+      const branch = needBranchResult(question);
+      if (branch) return branch;
+    }
+  }
   // Hỏi vị trí/tìm menu trực tiếp với menuPath chắc chắn: trả ngay từng
   // cấp menu, không để ý định khớp nhầm (vd "Sửa thông tin file XML ở
   // đâu" từng ra Sửa hành chính), FAQ hay kho dự phòng che mất vị trí.
   // Câu lỗi cưỡng bức và mã MSG không đi đường này.
   if (forcedKind !== 'error') {
     const location = verifiedMenuLocation(question);
+    // 1.9.5: ý định cụ thể đã khớp và nav đúng chính menu đó thì giữ ý
+    // định (đã gồm từng cấp menu + bước form), vd "bệnh án chi tiết
+    // điều trị ngoại trú ở đâu" không bị rút thành menu chung Điều trị
+    // ngoại trú. Ý định khớp nhầm khác đường menu vẫn thua vị trí như cũ.
+    if (location && preIntent?.steps?.length && !preIntent.clarify
+        && intentNav(preIntent)?.menuPath?.join('→') === location.menuPath.join('→')
+        && (admin || !lockedIntent(preIntent))
+        && (admin || !strongRestrictedTopic(question) || preIntent.allowRestricted)
+        && (admin || !isSystemError(question) || preIntent.allowSystem)) {
+      return stepIntentResult(preIntent, 0, question);
+    }
     if (location) return menuGuideResult(location, question, true);
   }
   // Mã MSG nêu rõ thắng FAQ; FAQ là hướng dẫn nên không trả khi người
-  // dùng đã nói rõ đang gặp lỗi.
+  // dùng đã nói rõ đang gặp lỗi. 1.9.3: câu nêu rõ thao tác và ý định
+  // chọn lọc có chính mã đó trong pattern (vd kháng sinh đồ + MSG3088)
+  // thì ý định thắng; tra mã trần/mã + "là gì" vẫn ra thẻ MSG như cũ.
   if (/msg\s?\d/i.test(question) && forcedKind !== 'guide') {
+    const code = (String(question).toLowerCase().match(/msg\s?0*(\d+)/) || [])[1];
+    const rest = normalizeQuestion(question).replace(/msg\s?0*\d+/, ' ').trim();
+    if (preIntent?.steps?.length && code && rest.length >= 12
+        && (preIntent.patterns || []).join(' ').includes(`msg${code}`)) {
+      return stepIntentResult(preIntent, 0, question);
+    }
     const coded = matchHisMessage(question);
     if (coded) return msgResult(coded);
-    if (coded === null && !preIntent) return { kind: 'error', status: 'miss', text: 'Mã MSG này chưa có trong tài liệu chatbot hiện có (H005/H006/H013-H014 và kho cũ), nên tôi không tự suy ra ý nghĩa. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
+    if (coded === null && !preIntent) return { kind: 'error', status: 'miss', text: 'Chưa có hướng dẫn cho mã MSG này. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
   }
   const faqHit = forcedKind === 'error' ? null : matchFaqBank(question, admin);
   if (faqHit?.faqDisputed) {
@@ -1969,12 +2565,11 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     if (!faqHit.hasSteps && faqHit.status === 'answered' && preIntent) {
       const base = preIntent.baseIntent && typeof STEP_INTENTS !== 'undefined'
         ? STEP_INTENTS.find((item) => item.id === preIntent.baseIntent) || preIntent : preIntent;
-      const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-        ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+      const entries = visibleMenuEntries(admin);
       const menu = verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
       const nav = intentNav(base);
       if (!base.clarify && base.steps?.length && intentKind(base) === 'guide'
-          && (admin || !matchAdminIntent(question))
+          && (admin || !matchAdminIntent(question, true))
           && (admin || !strongRestrictedTopic(question) || base.allowRestricted)
           && (admin || !isSystemError(question) || base.allowSystem)
           && (!menu || !nav || nav.menuPath.join('→') === menu.menuPath.join('→'))) {
@@ -1984,8 +2579,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     const withIntent = faqHit.faqByTitle ? faqHit
       : withVerifiedNav(faqHit, question, forcedKind, preIntent);
     if (withIntent.menuPath?.length) return withIntent;
-    const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-      ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+    const entries = visibleMenuEntries(admin);
     const menu = verifiedMenuForQuestion(noAccent(question), chatbotWords(question), entries);
     return menu ? { ...withIntent, menuPath: menu.menuPath, route: menu.route } : withIntent;
   }
@@ -1993,13 +2587,21 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
       && (admin || !strongRestrictedTopic(question) || preIntent.allowRestricted)) {
     return stepIntentResult(preIntent, 0, question);
   }
-  const msg = forcedKind === 'guide' ? undefined : matchHisMessage(question);
+  // Ý định chọn lọc có bước thắng khớp mờ nội dung MSG (vd ICD không
+  // khớp đối tượng KCB); mã MSG nêu rõ đã xử lý ở trên.
+  const msg = forcedKind === 'guide' || (preIntent?.steps?.length && !/msg\s?\d/i.test(question))
+    ? undefined : matchHisMessage(question);
   if (msg) return msgResult(msg);
-  if (msg === null && !matchStepIntent(question, forcedKind)) return { kind: 'error', text: 'Mã MSG này chưa có trong tài liệu chatbot hiện có (H005/H006/H013-H014 và kho cũ), nên tôi không tự suy ra ý nghĩa. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
+  if (msg === null && !matchStepIntent(question, forcedKind)) return { kind: 'error', text: 'Chưa có hướng dẫn cho mã MSG này. Anh/chị gửi nguyên văn thông báo đã che dữ liệu bệnh nhân, hoặc ghi mã MSG, chức năng và bước thao tác để chuyển hỗ trợ.' };
   if (admin && forcedKind !== 'error') {
+    const adminIntent = matchAdminIntent(question);
+    // Câu nêu rõ "cấu hình" tới ý định cấu hình chọn lọc; tham số trần
+    // (chỉ tên tham số) vẫn ra thẻ tham số như cũ.
+    if (adminIntent && /cau hinh/.test(noAccent(question))) {
+      return stepIntentResult(adminIntent, 0, question);
+    }
     const param = matchHisParam(question);
     if (param) return paramResult(param);
-    const adminIntent = matchAdminIntent(question);
     if (adminIntent) return stepIntentResult(adminIntent, 0, question);
   }
   const bare = BARE_TOPICS[normalizeQuestion(question)];
@@ -2019,7 +2621,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   // Admin hỏi tham số/cấu hình BADN phải xuống kho, không kẹt ý định
   // bắt-tất-cả "ngoài tài liệu" của người dùng cuối.
   if (admin && intent?.id === 'badn-ngoai-tai-lieu' && restrictedTopic(question)) intent = null;
-  if (intent && (admin || !matchAdminIntent(question)) && (admin || !strongRestrictedTopic(question) || intent.allowRestricted)
+  if (intent && (admin || !matchAdminIntent(question, true)) && (admin || !strongRestrictedTopic(question) || intent.allowRestricted)
       && (admin || !isSystemError(question) || intent.allowSystem)) return stepIntentResult(intent, 0, question);
   if (!admin && isSystemError(question) && /loi|khong|mat|cham/.test(noAccent(question))) {
     return { text: VNPT_SUPPORT_TEXT, kind: 'error' };
@@ -2029,15 +2631,14 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     return { text: 'Bạn liên hệ quản trị viên HIS của đơn vị để được hỗ trợ đăng nhập/reset mật khẩu nhé. Không chia sẻ mật khẩu của mình cho người khác. Chatbot này chỉ hướng dẫn thao tác nghiệp vụ cho người dùng cuối.' };
   }
   if (topic === 'restricted') {
-    return { text: 'Nội dung này thuộc cấu hình, tài khoản hoặc hệ thống nên chatbot không hướng dẫn. Bạn liên hệ quản trị viên HIS của đơn vị, hoặc VNPT hỗ trợ nếu thuộc về hệ thống. Tôi có thể giúp các thao tác nghiệp vụ như tiếp nhận, khám bệnh, viện phí, dược, cận lâm sàng, nội trú, xem và xuất báo cáo.' };
+    return { text: LOCKED_TEXT };
   }
   // Câu một từ còn lại tới đây là chưa khớp ý định/MSG/FAQ/tên rõ nghĩa:
   // hỏi lại kèm chức năng menu đã xác minh, không tự tin trả thẻ kho chung.
   // "lỗi" giữ đường lỗi; mã MSG và câu rõ đã được xử lý ở trên.
   const shortTokens = normalizeQuestion(question).split(/[^a-z0-9]+/).filter(Boolean);
   if (shortTokens.length === 1 && shortTokens[0] !== 'loi' && !/^msg\d+$/.test(shortTokens[0])) {
-    const entries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-      ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+    const entries = visibleMenuEntries(admin);
     const clarify = [...new Set(entries
       .filter((entry) => chatbotWords(noAccent(entry.title).replace(/\bbenh nhan\b/g, ' ')).includes(shortTokens[0]))
       .map((entry) => entry.title))].slice(0, 3);
@@ -2058,8 +2659,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     if (!item || !item.keys) continue;
     // Khóa của mục cũng là tiêu đề: mục "import danh mục/quản lý khoa"
     // không được lọt chỉ vì câu trả lời không chứa chữ "cấu hình".
-    if (!admin && (item.audience === 'admin'
-        || isRestrictedEntry(item.keys.join(' '), item.answer))) continue;
+    if (!admin && isRestrictedEntry(item.keys.join(' '), item.answer)) continue;
     let score = 0;
     for (const key of item.keys) {
       const k = noAccent(key);
@@ -2082,7 +2682,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   if (!chatbotAnswerDetailed._docCache) chatbotAnswerDetailed._docCache = new WeakMap();
   const docCache = chatbotAnswerDetailed._docCache;
   for (const doc of (typeof CHATBOT_DOCS !== 'undefined' ? CHATBOT_DOCS : [])) {
-    if (!admin && (doc.audience === 'admin' || isRestrictedEntry(doc.title, doc.answer))) continue;
+    if (!admin && entryLocked(doc)) continue;
     let norm = docCache.get(doc);
     if (!norm) {
       const title = noAccent(doc.title);
@@ -2121,8 +2721,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
     if (score > 0) results.push({ title: doc.title, answer: doc.answer, source: doc.source, menuPath: doc.menuPath, route: doc.route, matched, score });
   }
 
-  const menuEntries = admin && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+  const menuEntries = visibleMenuEntries(admin);
   // Chỉ mục menu đã xác minh chắc chắn mới vào kết quả/gắn nút.
   const verifiedMenu = verifiedMenuForQuestion(q, words, menuEntries);
   if (verifiedMenu) {
@@ -2179,8 +2778,7 @@ function chatbotAnswerDetailedInner(question, forcedKind) {
   // đồ đã khảo sát): vị trí chỉ từ menuPath chắc chắn/bước đã tách.
   let text = [best.title, short.summary,
     ...numberedSteps(kbSteps)].filter(Boolean).join('\n');
-  if (!short.steps.length) text += '\nPhần tài liệu này không ghi các bước thao tác đã xác minh nên tôi không tự viết bước. Anh/chị hỏi cụ thể thao tác cần làm, tôi đối chiếu lại kho hướng dẫn.';
-  if (best.source) text += `\nNguồn: ${best.source}.`;
+  if (!short.steps.length) text += '\nChưa có hướng dẫn chi tiết cho mục này. Anh/chị hỏi cụ thể thao tác cần làm.';
   return { text, html: formatKbAnswer(best, kbSteps), menuPath, route, title: best.title, kind, status: 'answered', hasSteps: Boolean(short.steps.length) };
 }
 
@@ -2207,37 +2805,92 @@ function renderNavProgress(ui, path, index, status) {
   if (!ui?.progress || !Array.isArray(path) || !path.length) return;
   const total = path.length;
   const done = status === 'done';
+  const halted = status === 'error' || status === 'stopped';
   const current = done ? total - 1 : Math.min(Math.max(index || 0, 0), total - 1);
   const shown = done ? total : current + 1;
   ui.lastIndex = current;
-  ui.progress.hidden = false;
-  ui.progress.innerHTML = '';
-  const head = document.createElement('span');
-  head.className = 'nav-progress-head';
-  head.textContent = `Điều hướng menu ${shown}/${total} · ${navDisplayLabel(path, current)}`
-    + (done ? ' — hoàn thành' : status === 'stopped' ? ' — đã dừng' : status === 'error' ? ' — chưa thấy chắc chắn, đã dừng' : '');
-  const track = document.createElement('span');
-  track.className = 'nav-track';
-  track.setAttribute('role', 'progressbar');
-  track.setAttribute('aria-label', `Tiến trình điều hướng ${shown} trên ${total}: ${navDisplayLabel(path, current)}`);
-  track.setAttribute('aria-valuemin', '0');
-  track.setAttribute('aria-valuemax', String(total));
-  track.setAttribute('aria-valuenow', String(done ? total : current));
-  path.forEach((label, i) => {
-    if (i) {
-      const segment = document.createElement('span');
-      segment.className = 'nav-segment' + (done || i <= current ? ' done' : '');
-      track.appendChild(segment);
-    }
-    const dot = document.createElement('span');
-    const isDone = done || i < current;
-    dot.className = 'nav-dot' + (isDone ? ' done' : i === current ? ' current' : '')
-      + (!done && i === current && (status === 'error' || status === 'stopped') ? ' halted' : '');
-    dot.textContent = isDone ? '✓' : String(i + 1);
-    dot.title = navDisplayLabel(path, i);
-    track.appendChild(dot);
-  });
-  ui.progress.append(head, track);
+  // 1.9.9 chốt cuối: hoàn thành giữ mốc cuối/đèn tắt khoảng 2 giây rồi
+  // tự đóng; nút Đóng đóng sớm. Lỗi/dừng có Đóng rõ và tự đóng sau
+  // 8 giây đủ đọc, không treo vô hạn. Đóng chỉ ẩn hộp, không xóa đáp án.
+  const terminal = done || halted;
+  const progressKey = `${path.join('>')}|${current}|${status}`;
+  if (!terminal) ui._navProgressClosedKey = '';
+  ui.progress.hidden = terminal && ui._navProgressClosedKey === progressKey;
+  if (ui._navProgressTimer) { clearTimeout(ui._navProgressTimer); ui._navProgressTimer = null; }
+  // Lỗi điều hướng ở phiên Admin: giữ hộp để bấm Chép chẩn đoán menu
+  // ngay tại trạng thái lỗi (không tự đóng sau 8 giây như thường).
+  const adminError = status === 'error' && adminUnlocked();
+  if (done) {
+    // Hoan thanh la tat hop tien trinh ngay, khong treo cho.
+    ui._navProgressClosedKey = progressKey;
+    ui.progress.hidden = true;
+  } else if (terminal && !ui.progress.hidden && !adminError) {
+    ui._navProgressTimer = setTimeout(() => {
+      ui._navProgressTimer = null;
+      ui._navProgressClosedKey = progressKey;
+      ui.progress.hidden = true;
+    }, 8000);
+  }
+  // Chot 18/12/2026 12:40: bo xe cap cuu/timeline tu chay. Panel chi
+  // hien dang o buoc may/tong so va ten muc can bam, kem Dung (dang
+  // chay) / Dong (ket thuc). Highlight thu cong cho nguoi dung bam
+  // tung cap; Tu mo la che do rieng van bao cung dang chu nay.
+  let nodes = ui._navProgressNodes;
+  if (!nodes || nodes.progress !== ui.progress) {
+    ui.progress.innerHTML = '';
+    const headRow = document.createElement('span');
+    headRow.className = 'nav-progress-head-row';
+    const head = document.createElement('span');
+    head.className = 'nav-progress-head';
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'nav-progress-close';
+    stopBtn.textContent = 'Dừng';
+    stopBtn.setAttribute('aria-label', 'Dừng chỉ đường Highlight');
+    stopBtn.addEventListener('click', async () => {
+      try {
+        const tab = await findHisTab();
+        if (tab?.id) await sendHisMessage(tab, { type: 'his-chatbot-clear-highlight' });
+      } catch (error) { /* tab HIS da dong */ }
+      renderNavProgress(ui, path, ui.lastIndex || 0, 'stopped');
+      setNavStatus(ui, 'Đã dừng chỉ đường.');
+    });
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'nav-progress-close';
+    close.textContent = 'Đóng';
+    close.setAttribute('aria-label', 'Đóng hộp tiến trình điều hướng');
+    close.addEventListener('click', () => {
+      if (ui._navProgressTimer) { clearTimeout(ui._navProgressTimer); ui._navProgressTimer = null; }
+      ui._navProgressClosedKey = ui._navProgressKey || '';
+      ui.progress.hidden = true;
+    });
+    const diagCopy = document.createElement('button');
+    diagCopy.type = 'button';
+    diagCopy.className = 'nav-progress-diag-copy';
+    diagCopy.textContent = 'Chép chẩn đoán menu';
+    diagCopy.setAttribute('aria-label', 'Chép chẩn đoán menu đã lọc để gửi kiểm tra');
+    diagCopy.hidden = true;
+    diagCopy.addEventListener('click', async () => {
+      diagCopy.disabled = true;
+      const ok = await copyNavDiagnostic();
+      diagCopy.textContent = ok ? 'Đã chép chẩn đoán' : 'Chưa chép được — thử lại';
+      diagCopy.disabled = false;
+    });
+    headRow.append(head, diagCopy, stopBtn, close);
+    ui.progress.append(headRow);
+    nodes = ui._navProgressNodes = { progress: ui.progress, head, stopBtn, close, diagCopy };
+  }
+  const { head, stopBtn, close, diagCopy } = nodes;
+  if (diagCopy) diagCopy.hidden = !adminError;
+  ui._navProgressKey = progressKey;
+  if (stopBtn) stopBtn.hidden = terminal;
+  if (close) close.hidden = !terminal;
+  head.textContent = done ? `Hoàn thành ${total}/${total} · ${navDisplayLabel(path, current)}`
+    : `Bước ${shown}/${total}: bấm “${navDisplayLabel(path, current)}” đang sáng`
+      + (status === 'stopped' ? ' — đã dừng' : status === 'error' ? ' — chưa thấy chắc chắn, đã dừng' : '');
+  ui.progress.setAttribute('role', 'status');
+  ui.progress.setAttribute('aria-label', head.textContent);
 }
 function setNavStatus(ui, text, busy, isError) {
   if (!ui) return;
@@ -2250,8 +2903,10 @@ function setNavStatus(ui, text, busy, isError) {
 // sang tab active không phải HIS.
 async function findHisTab() {
   const tabs = await chrome.tabs.query({ currentWindow: true });
-  return (tabs || []).find((item) => item.active && item.url && item.url.includes('.vnpthis.vn/'))
-    || (tabs || []).find((item) => item.url && item.url.includes('.vnpthis.vn/'))
+  // Cùng cổng chặt isHisTab (HTTPS + đúng hostname), không khớp chuỗi
+  // con trong URL lạ (P2-001).
+  return (tabs || []).find((item) => item.active && isHisTab(item))
+    || (tabs || []).find((item) => isHisTab(item))
     || null;
 }
 
@@ -2267,51 +2922,133 @@ function isHisTab(tab) {
   } catch (error) { return false; }
 }
 function cleanRouteSegment(seg) {
-  return (/^\d+$/.test(seg) || (seg.length >= 12 && /\d/.test(seg))) ? ':id' : seg;
+  // Che dinh danh, khong che slug chuc nang co so le: luat cu "dai >=12
+  // va co so" bien dt-ht-lt-his4/duyet-dt-ht-lt-his4 thanh cung :id nen
+  // hai man hinh Duoc that thanh mo ho va khong bao gio nhan dien duoc.
+  // Dinh danh: toan so, day >=4 so lien tiep, UUID, hoac chuoi dai tron
+  // nhieu so (ma ho so/hex). Slug ban do chi co toi da 2 so (mau09, tt22,
+  // his4) nen giu nguyen. Cung luat o highlight.js.
+  const digits = (String(seg).match(/\d/g) || []).length;
+  return (/^\d+$/.test(seg) || /\d{4,}/.test(seg)
+    || /^[0-9a-f]{8}-[0-9a-f-]{13,}$/i.test(seg)
+    || (seg.length >= 12 && digits >= 4)) ? ':id' : seg;
 }
 function cleanHisRouteFromUrl(value) {
   try {
     const url = new URL(value || '');
     if (!url.hostname.endsWith('.vnpthis.vn')) return '';
-    const hashRoute = url.hash.startsWith('#/') ? url.hash.slice(1).split('?')[0] : '';
-    const route = hashRoute.split('/').filter(Boolean).length >= 2 ? hashRoute : url.pathname;
+    // SPA hash: '#/route' va '#!/route', ke ca route mot doan
+    // ('#/trang-chu' truoc day bi bo vi doi >=2 doan roi lay pathname).
+    const hashRoute = /^#!?\//.test(url.hash)
+      ? url.hash.replace(/^#!?/, '').split('?')[0] : '';
+    const route = hashRoute.split('/').filter(Boolean).length ? hashRoute : url.pathname;
     return route.split('/').map(cleanRouteSegment).join('/');
   } catch (error) { return ''; }
 }
+// Một nguồn phiên bản duy nhất: manifest.json (P0-004/P3-001).
+const HIS_CONTENT_SCRIPT_VERSION = (() => {
+  try { const m = chrome.runtime.getManifest(); return m.version_name || m.version || ''; }
+  catch (error) { return ''; }
+})();
+const hisStaleContentTabs = new Set();
 async function pingHisContentScript(tab) {
   try {
     const response = await chrome.tabs.sendMessage(tab.id, { type: 'his-chatbot-ping' });
-    return response?.ok === true;
+    if (response?.ok !== true) return false;
+    if (response.version !== HIS_CONTENT_SCRIPT_VERSION) {
+      // Tab còn content script cũ: không tiêm chồng (trùng listener),
+      // không tự reload mất dữ liệu; báo người dùng lưu rồi tải lại.
+      hisStaleContentTabs.add(tab.id); return false;
+    }
+    hisStaleContentTabs.delete(tab.id); return true;
   } catch (error) { return false; }
 }
+const hisInjectionInFlight = new Map();
 async function ensureHisContentScript(tab) {
   if (!tab?.id || !isHisTab(tab)) return false;
   if (await pingHisContentScript(tab)) return true;
-  try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['highlight.js'] });
-  } catch (error) { return false; }
-  return pingHisContentScript(tab);
+  // Ping CO phan hoi nhung khac version = content script cu con song:
+  // khong tiem chong, bao luu roi tai lai (hisStaleContentTabs). Ping
+  // KHONG phan hoi = tab mo truoc khi cai, hoac script cu da bi Chrome
+  // cat khi cap nhat/Reload addon: tiem ban hien tai. Dau chong trung
+  // trong highlight.js theo dung version manifest nen ban moi cai duoc
+  // du tab con dau ban cu, con tiem lai cung version la no-op.
+  if (hisStaleContentTabs.has(tab.id)) return false;
+  if (!hisInjectionInFlight.has(tab.id)) {
+    // Nhieu loi goi dong thoi (poll SPA + doc man hinh + dieu huong) chi
+    // tiem mot lan cho moi tab.
+    hisInjectionInFlight.set(tab.id, (async () => {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['sensitive-policy.js', 'highlight.js'] });
+      } catch (error) { return false; }
+      return pingHisContentScript(tab);
+    })().finally(() => hisInjectionInFlight.delete(tab.id)));
+  }
+  return hisInjectionInFlight.get(tab.id);
 }
 async function sendHisMessage(tab, message) {
   if (!await ensureHisContentScript(tab)) return null;
   try { return await chrome.tabs.sendMessage(tab.id, message); }
   catch (error) { return null; }
 }
-const hisPopupScannedTabs = new Set();
+// Đầu panel chỉ hiện “[mã đơn vị] - [tên tài khoản đăng nhập]”
+// (chốt test thật 1.9.19: bỏ tên đơn vị dài; chưa khai mã thì chỉ hiện
+// tên đăng nhập nếu đọc chắc). Chỉ hiển
+// thị local + chỉ đính kèm thông báo hỗ trợ/lỗi/phản hồi gửi Admin
+// (Telegram/Sheet, chốt 13:01 18/12/2026); không lưu tên đăng nhập,
+// không đưa vào payload AI hay chẩn đoán Admin. Lưu mã xong cập nhật
+// ngay qua HisPanelIdentity.refresh + storage.onChanged (panel nổi và
+// side panel cùng cập nhật), không cần mở lại panel/chat.
+let lastHeaderIdentity = {};
+async function savedUnitCode() {
+  // Đọc thẳng storage trước: không phụ thuộc thứ tự nạp unanswered.js
+  // (nguyên nhân nhắc mã lặp dù đã lưu ở bản thật 1.9.18).
+  try {
+    const items = await chrome.storage.local.get('hisUnitCodeV1');
+    const code = String(items?.hisUnitCodeV1 || '').trim();
+    if (/^(72|74|79)[0-9]{3}$/.test(code)) return code;
+    if (items && 'hisUnitCodeV1' in items) return '';
+  } catch (error) { /* thử đường hàng chờ bên dưới */ }
+  try { return await globalThis.HisUnanswered?.rememberedUnitCode?.() || ''; }
+  catch (error) { return ''; }
+}
+async function renderHeaderIdentity(screen) {
+  const el = document.getElementById('his-identity');
+  if (!el) return '';
+  if (screen === null) lastHeaderIdentity = {};
+  else if (screen?.headerIdentity) lastHeaderIdentity = screen.headerIdentity;
+  const identity = lastHeaderIdentity || {};
+  const unitCode = await savedUnitCode();
+  const login = String(identity.loginName || '').trim();
+  try { globalThis.HisUnanswered?.setAccountName?.(login); } catch (error) { /* hàng chờ chưa nạp */ }
+  const parts = [unitCode, login].filter(Boolean);
+  el.textContent = parts.join(' - ');
+  el.hidden = !parts.length;
+  return el.textContent;
+}
+globalThis.HisPanelIdentity = { refresh: () => renderHeaderIdentity() };
+try {
+  chrome.storage?.onChanged?.addListener((changes) => {
+    if (changes?.hisUnitCodeV1) void renderHeaderIdentity();
+  });
+} catch (error) { /* storage không sẵn sàng: lưu mã vẫn gọi refresh trực tiếp */ }
+let hisStatusSequence = 0;
 async function refreshHisStatus() {
+  const sequence = ++hisStatusSequence;
   const statusEl = document.getElementById('his-status');
   let tab = null;
   try { tab = await findHisTab(); } catch (error) { tab = null; }
   const state = !tab?.id ? 'no-tab'
-    : await ensureHisContentScript(tab) ? 'connected' : 'not-connected';
+    : await ensureHisContentScript(tab) ? 'connected' : hisStaleContentTabs.has(tab.id) ? 'stale' : 'not-connected';
   const screen = state === 'connected' ? await detectHisScreen() : null;
-  if (state === 'connected' && tab?.id && !hisPopupScannedTabs.has(tab.id)) {
-    hisPopupScannedTabs.add(tab.id);
-    // Panel vừa mở/tiêm content script: quét popup lỗi đang hiện một lần.
-    try { await chrome.tabs.sendMessage(tab.id, { type: 'his-chatbot-scan-popups' }); } catch (error) {}
-  }
+  // 1.9.8: mở panel KHÔNG quét popup. Chỉ bấm “Đọc lỗi màn hình”
+  // dưới câu trả lời đầu tiên (hoặc hỏi lỗi) mới đọc màn hình lúc đó.
+  if (sequence !== hisStatusSequence) return state; // luot moi hon da chay: khong ghi de man hinh cu
+  await renderHeaderIdentity(state === 'connected' ? screen : null);
+  if (sequence !== hisStatusSequence) return state;
   if (statusEl) statusEl.textContent = state === 'connected'
-    ? `Đã kết nối HIS • ${screen?.entry?.title || (screen?.system ? 'màn hình hệ thống' : 'Chưa nhận diện màn hình')}`
+    ? `Đã kết nối HIS • ${screenDisplayName(screen) || (screen?.system ? 'màn hình hệ thống' : 'Chưa nhận diện màn hình')}`
+    : state === 'stale' ? 'Tab HIS đang dùng bản addon cũ — lưu dữ liệu đang nhập rồi tải lại trang HIS'
     : state === 'not-connected' ? 'Có tab HIS nhưng chưa kết nối'
     : 'Chưa thấy tab HIS trong cửa sổ này';
   return state;
@@ -2372,13 +3109,14 @@ async function startMenuHighlight(menuPath, ui, fromAutoOpen, route) {
     response = null;
   }
   if (!response) {
-    renderNavProgress(ui, menuPath, 0, 'error');
+    renderNavProgress(ui, menuPath, ui?.lastIndex || 0, 'error');
     setNavStatus(ui, 'Chưa kết nối được trang HIS — anh/chị tải lại trang HIS một lần rồi bấm lại. Chưa có mục menu nào được Highlight.', false, true);
     return;
   }
   if (response.found === false || response.ok === false) {
-    renderNavProgress(ui, menuPath, 0, 'error');
-    setNavStatus(ui, `Chưa thấy menu “${response.label || menuPath[0]}” — menu có thể đang thu gọn hoặc chưa có quyền; anh/chị làm theo hướng dẫn ở trên.`, false, true);
+    renderNavProgress(ui, menuPath, ui?.lastIndex || 0, 'error');
+    setNavStatus(ui, `Chưa thấy menu “${response.label || menuPath[0]}” — menu có thể đang thu gọn hoặc chưa có quyền; anh/chị làm theo hướng dẫn ở trên.`
+      + (adminUnlocked() ? ' Admin: bấm “Chép chẩn đoán menu” ngay trong hộp tiến trình phía trên để gửi kiểm tra.' : ''), false, true);
     return;
   }
   setNavStatus(ui, fromAutoOpen
@@ -2388,9 +3126,19 @@ async function startMenuHighlight(menuPath, ui, fromAutoOpen, route) {
 
 // ---- Trình bày câu trả lời dễ đọc: tiêu đề, đường dẫn, tóm tắt, các bước ----
 function richText(text) {
+  // 1.9.9: chỉ in đậm nhãn “Bước N.” ở đầu dòng; toàn bộ dòng/phần
+  // “Lưu ý:” in nghiêng cả nhãn lẫn nội dung, phần khác giữ thường.
+  // Escape toàn bộ trước, rồi mới chèn thẻ
+  // của hệ thống nên nội dung kho/AI/Admin không chèn được HTML.
+  // Chạy chữ dùng cùng hàm: nhãn đang hiện dở ở cuối đoạn cũng đậm,
+  // hiện đủ vẫn đúng một nhãn đậm. Copy/Reply dùng text gốc chữ thường.
   return escapeHtml(String(text || ''))
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/\n/g, '<br>');
+    .replace(/\n/g, '<br>')
+    .replace(/(^|<br>)(Bước\s+\d+\.?|Bước$)(?=\s|$)/g,
+      '$1<strong class="step-label">$2</strong>')
+    .replace(/(^|<br>)(Lưu ý:(?:(?!<br>)[^])*|Lưu ý$)/g,
+      '$1<em class="answer-note">$2</em>');
 }
 function splitSentences(text) {
   return String(text || '').replace(/\s+/g, ' ').trim()
@@ -2398,16 +3146,91 @@ function splitSentences(text) {
     .map((item) => item.trim()).filter(Boolean);
 }
 
-// Lọc ghi chú nội bộ của tài liệu nguồn khỏi câu trả lời cho người dùng cuối.
-function scrubAnswerText(text) {
-  return String(text || '')
-    .replace(/Người phụ trách trong nguồn:[^.]*\.\s*/g, '')
-    .replace(/[^.]*\btrong nguồn\b[^.]*\.\s*/g, '')
-    .replace(/[^.]*\btheo nguồn\b[^.]*\.\s*/g, '')
-    .replace(/[-–]\s*[A-Za-z][A-Za-z0-9_]*\s*=\s*[^.]*\.\s*/g, '')
-    // Không bao giờ hiện giá trị bí mật kể cả ở chế độ Admin.
+// 1.9.18: lọc ghi chú nội bộ/kỹ thuật/giới hạn khảo sát khỏi mọi đáp án
+// người dùng nhìn thấy (ý định, FAQ, kho tài liệu, kiến thức đã duyệt,
+// học liệu và AI). Chỉ giữ bước thao tác cùng cảnh báo an toàn/quyền/
+// riêng tư thật sự cần, viết ngắn; không bịa bước thay thế.
+const ANSWER_SAFETY_RE = /(chẩn đoán|chọn thuốc|liều|kết luận lâm sàng|giải phẫu bệnh|chẩn đoán hình ảnh|nhạy\/kháng|chọn kháng sinh|điều kiện lái xe|giám định|nguyên nhân tử vong|cấp quyền|vượt quyền|mật khẩu|token|secret|giá trị thật|dữ liệu nhân viên|tài khoản thật)/i;
+const ANSWER_INTERNAL_RE = new RegExp([
+  'người phụ trách trong nguồn', '\\btrong nguồn\\b', '\\btheo nguồn\\b',
+  'bản đồ', 'khảo sát', '\\bselector\\b', '\\broute\\b',
+  'DMS\\s+(gọi|chỉ|mới|theo)', 'mới có trong DMS', 'nút[^.]*\\bDMS\\b',
+  '(HDSD|tài liệu|file|mục\\s+H\\d+)[^.]{0,90}(chưa|không|chỉ|ghi sai|ghi nhầm|mâu thuẫn|chưa thống nhất|không khớp|không nêu|không mô tả|không ghi|không định nghĩa|không giải thích|chưa đọc)',
+  'Knowledge Base', 'kho hiện', 'kho chưa', 'chưa có hướng dẫn[^.]*trong kho',
+  'đối chiếu lại kho', 'kho hướng dẫn', 'kho kiến thức sẵn có',
+  'addon\\s+(chỉ|không|dừng)', 'chatbot\\s+(chỉ|không)',
+  'chỉ chỉ đường', 'chỉ điều hướng', 'dừng ở menu', 'không\\s+[^.]{0,40}\\bthay\\b',
+  'không tự\\s+(suy|viết|bịa|khẳng định|liệt kê|gắn|điều hướng|chọn bừa|đoán)',
+  'tôi không tự', 'không khẳng định', 'chưa\\s+(được\\s+)?(khảo sát|xác minh|kiểm chứng)',
+  'chưa có\\s+(bước|form|quy trình|hướng dẫn)[^.]{0,70}(xác minh|tài liệu|kho|Knowledge Base)',
+  'cần\\s+(task|BA)[^.]*xác nhận', 'phần đó cần BA', 'giới hạn[^.]*khảo sát',
+  'màn thật\\s+(chỉ|xác nhận)', 'chưa mở khảo sát', 'chưa khảo sát',
+  'không bịa', 'không chọn bừa', 'không tự đoán', 'chưa có đủ các bước', 'chưa có hướng dẫn chi tiết trong kho', 'nguồn nội dung', 'đối chiếu trực tiếp với file', 'mã MSG trong tài liệu', 'suy diễn', 'trích được từ heading', 'chỉ nêu những bước trích',
+].join('|'), 'i');
+function scrubAnswerClause(clause) {
+  let value = String(clause || '').trim();
+  if (!value) return '';
+  if (/^(Nguồn|Người phụ trách trong nguồn)\s*:/i.test(value)) return '';
+  value = value
+    .replace(/^Theo\s+(HDSD|tài liệu[^,]*|học liệu[^:]*)\s*[:,]?\s*/i, '')
+    .replace(/^Theo\s+(HDSD|tài liệu)\s+/i, '')
+    .replace(/^HDSD\s+(nêu|ghi|mô tả)\s+/i, '')
+    .replace(/^HDSD\s+yêu cầu\s+/i, '')
+    .replace(/^HDSD\s+đánh dấu\s+/i, '')
+    .replace(/\s+theo\s+(HDSD(?:\s+[A-Z]\d+)?|tài liệu[^.;]*)(?=$|[.;])/gi, '')
+    .replace(/^Tài liệu ghi mặc định\s+/i, 'Mặc định ')
+    .replace(/\s+ở task yêu cầu đã áp dụng/gi, '')
+    .replace(/\btask chính thức\b/gi, 'quy định của đơn vị')
+    .replace(/báo Admin\s+(?:kiểm tra\s+)?(?:các\s+|nhóm\s+)?tham số\s+[^.;]+/gi,
+      'báo Admin kiểm tra cấu hình')
+    .replace(/báo Admin\s+tham số\s+[^.;]+/gi, 'báo Admin kiểm tra cấu hình')
+    .replace(/phụ thuộc\s+(?:nhóm\s+)?tham số\s+[^.;]+/gi, 'phụ thuộc cấu hình của đơn vị')
+    .replace(/tùy\s+(?:nhóm\s+)?tham số\s+[^.;]+/gi, 'tùy cấu hình của đơn vị')
+    .replace(/\s+trong tài liệu(?=$|[.;])/gi, '')
+    .replace(/Mặc định trong tài liệu\s*:/gi, 'Mặc định:')
+    .replace(/Ghi chú\/cách xử lý trong tài liệu\s*:/gi, 'Cách xử lý:')
+    .replace(/^(Bản đồ khảo sát|Theo bản đồ menu đã khảo sát)\s*:\s*/i, '')
+    .replace(/\s+trên màn hình khảo sát\b/gi, '')
+    .replace(/màn hình khảo sát/gi, 'màn hình')
+    .replace(/đối chiếu\s+(máy thật|màn hình thật|nhãn thật trên máy|nhãn trên máy)/gi,
+      'kiểm tra nhãn trên màn hình')
+    .replace(/liên quan các tham số[^.;]*thì báo Admin/gi, 'nếu bị chặn thì báo Admin')
+    .replace(/phụ thuộc tham số\s+[A-Za-z0-9_]+/gi, 'phụ thuộc cấu hình của đơn vị')
+    .replace(/tùy các tham số[^.;]*/gi, 'tùy cấu hình của đơn vị')
+    .replace(/\s*\(tham số\s+[^)]*\)/gi, '')
+    .replace(/\s*[-–]\s*[A-Za-z][A-Za-z0-9_]*\s*=\s*[^.;]*/g, '')
     .replace(/((?:password|mật khẩu|token|secret|api[ _-]?key|khóa bí mật|cccd)\s*[:=]\s*)\S+/gi, '$1[đã che]')
     .replace(/\s+/g, ' ').trim();
+  if (!value) return '';
+  if (/^Danh sách phụ thuộc cấu hình của đơn vị\.?$/i.test(value)) return '';
+  if (ANSWER_INTERNAL_RE.test(value) && !ANSWER_SAFETY_RE.test(value)) return '';
+  value = value.replace(/^(nên|vì|do đó|tuy nhiên)[,\s]+/i, '').trim();
+  return value;
+}
+function scrubAnswerText(text) {
+  const lines = String(text || '').split(/\n+/).map((rawLine) => {
+    const line = rawLine.trim();
+    if (!line || /^Nguồn\s*:/i.test(line)) return '';
+    const prefix = line.match(/^(Bước\s+\d+\.|Lưu ý:)\s*/i)?.[1] || '';
+    const body = prefix ? line.slice(prefix.length) : line;
+    const sentences = body.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ỹ0-9(])/);
+    const kept = [];
+    for (const sentence of sentences) {
+      const clauses = sentence.split(/\s*;\s*/).map(scrubAnswerClause).filter(Boolean);
+      if (clauses.length) kept.push(clauses.join('; '));
+    }
+    const cleanBody = kept.join(' ').replace(/\s+([,.;])/g, '$1').trim();
+    if (!cleanBody) return '';
+    return prefix ? `${prefix} ${cleanBody}` : cleanBody[0].toUpperCase() + cleanBody.slice(1);
+  }).filter(Boolean);
+  let stepNo = 0;
+  return lines.map((line) => /^Bước\s+\d+\./i.test(line)
+    ? line.replace(/^Bước\s+\d+\./i, `Bước ${++stepNo}.`) : line).join('\n').trim();
+}
+function scrubAnswerTitle(title) {
+  return scrubAnswerText(String(title || '')
+    .replace(/\s*[—-]\s*(chưa có quy trình|tài liệu chỉ dẫn tài liệu kèm|chưa có trong Knowledge Base).*$/i, '')
+    .replace(/\s+trong Knowledge Base$/i, '')).replace(/\n+/g, ' ').trim();
 }
 
 function formatKbAnswer(best, stepsOverride) {
@@ -2417,9 +3240,8 @@ function formatKbAnswer(best, stepsOverride) {
   if (best.title) html += `<span class="ans-title">${escapeHtml(best.title)}</span>`;
   if (short.summary) html += `<span class="ans-block">${escapeHtml(short.summary)}</span>`;
   if (short.steps.length) html +=  '<span class="ans-head">Các bước thực hiện:</span><ul class="ans-steps">'
-    + numberedSteps(short.steps).map((step) => `<li>${escapeHtml(step)}</li>`).join('') + '</ul>';
-  else html += '<span class="ans-block">Phần tài liệu này không ghi các bước thao tác đã xác minh nên tôi không tự viết bước. Anh/chị hỏi cụ thể thao tác cần làm, tôi đối chiếu lại kho hướng dẫn.</span>';
-  if (best.source) html += `<span class="src">Nguồn: ${escapeHtml(best.source)}</span>`;
+    + numberedSteps(short.steps).map((step) => `<li>${richText(step)}</li>`).join('') + '</ul>';
+  else html += '<span class="ans-block">Chưa có hướng dẫn chi tiết cho mục này. Anh/chị hỏi cụ thể thao tác cần làm.</span>';
   return html;
 }
 
@@ -2428,9 +3250,10 @@ function formatKbAnswer(best, stepsOverride) {
 // lời cục bộ hiện sau khoảng 1,5 giây kể từ tin nhắn hỏi. Xử lý bắt đầu
 // ngay (không chờ rồi mới làm), nên việc thật lâu hơn 1,5 giây (đọc lỗi
 // màn hình, AI ngoài) hiện ngay khi xong, không cộng thêm thời gian chờ.
-// Câu trả lời của một lượt được giữ trong bộ đệm tới khi đủ mốc tối thiểu
-// rồi hiện cùng lúc; các lượt chạy nối tiếp nhau nên không trùng chỉ báo,
-// không mất hay đảo thứ tự câu trả lời. Luồng che Admin đi qua đúng nhịp
+// Câu trả lời của một lượt được giữ trong bộ đệm tới khi đủ mốc tối thiểu,
+// sau đó đáp án cuối của lượt chạy chữ dần ở panel (1.9.6); các lượt chạy
+// nối tiếp nhau nên không trùng chỉ báo, không mất hay đảo thứ tự câu trả
+// lời. Luồng che Admin đi qua đúng nhịp
 // này như câu thường: timer Authenticator 5 giây được hẹn lúc bắt đầu xử
 // lý, câu "Dường như tôi chưa hiểu..." hiện ở mốc 1,5 giây và thẻ xác thực
 // vẫn hiện khoảng 5 giây sau tin nhắn.
@@ -2439,7 +3262,34 @@ let chatOutputBuffer = null;
 let chatTypingNode = null;
 let chatPendingTurns = 0;
 let chatTurnQueue = Promise.resolve();
+// 1.9.7: mascot robot HIS ở đầu panel chỉ là trang trí (aria-hidden).
+// Trạng thái chữ vẫn do role=status "Đang suy nghĩ…" hiện có đảm nhiệm;
+// mascot không đọc/gửi dữ liệu, không đổi logic chat/AI gate. Màu Admin
+// chỉ theo body.admin-mode sau Authenticator, nên 5 giây che không lộ.
+const MASCOT_STATES = ['idle', 'thinking', 'typing', 'done', 'error'];
+let mascotTimer = null;
+function setMascotState(state, transientMs = 0) {
+  if (!MASCOT_STATES.includes(state)) return;
+  const mascot = $('his-mascot');
+  if (mascot) mascot.dataset.state = state;
+  if (mascotTimer) clearTimeout(mascotTimer);
+  mascotTimer = null;
+  if (transientMs > 0) {
+    mascotTimer = setTimeout(() => {
+      mascotTimer = null;
+      if (mascot?.dataset.state === state && chatPendingTurns === 0
+          && chatTypewriterStates.size === 0) mascot.dataset.state = 'idle';
+    }, transientMs);
+  }
+}
+function mascotOutcomeForAction(action) {
+  if (['done', 'error'].includes(action?.mascotState)) return action.mascotState;
+  if (action?.aiAnswer) return 'done';
+  return ['miss', 'blocked', 'ambiguous', 'error'].includes(action?.status)
+    ? 'error' : 'done';
+}
 function showChatTyping() {
+  setMascotState('thinking');
   const log = $('chat-log');
   if (!chatTypingNode) {
     chatTypingNode = document.createElement('p');
@@ -2456,32 +3306,194 @@ function showChatTyping() {
 function hideChatTyping() {
   chatTypingNode?.remove();
   chatTypingNode = null;
+  if (chatPendingTurns === 0 && chatTypewriterStates.size === 0
+      && $('his-mascot')?.dataset.state === 'thinking') setMascotState('idle');
+}
+
+// 1.9.6 (chủ dự án chốt 17/12/2026): đáp án bot chạy chữ dần sau
+// "Đang suy nghĩ…", không hiện nguyên khối ngay. Đây là hiệu ứng ở panel
+// sau khi kho/API đã trả nguyên khối — CHƯA phải streaming thật từ
+// Gemini/Groq/API Mac. Đáp án thường khoảng 0,8–1,5 giây; đáp án dài
+// tăng số ký tự mỗi nhịp theo độ dài (tối đa khoảng 1,8 giây) để không
+// lê thê. Nút Highlight/Tự mở, nút lựa chọn và đúng 2 biểu tượng
+// Reply/Sao chép chỉ hiện khi chạy xong; bấm vào bong bóng đang chạy
+// (hoặc Enter/Space khi bong bóng đang focus) hiện đủ ngay.
+// prefers-reduced-motion thì hiện đủ ngay. Trong lúc chạy aria-live tắt
+// và phần chữ đang chạy aria-hidden để trình đọc màn hình không đọc
+// từng cụm; khi xong mới aria-live=polite với nội dung đầy đủ.
+const CHAT_TYPEWRITER_MIN_MS = 800;
+const CHAT_TYPEWRITER_NORMAL_MAX_MS = 1500;
+const CHAT_TYPEWRITER_MAX_MS = 1800;
+const CHAT_TYPEWRITER_FRAME_MS = 24;
+let chatTypewriterQueue = Promise.resolve();
+const chatTypewriterStates = new Set();
+function chatTypewriterDuration(length) {
+  const chars = Math.max(0, Number(length) || 0);
+  return Math.round(Math.min(CHAT_TYPEWRITER_MAX_MS,
+    Math.max(CHAT_TYPEWRITER_MIN_MS,
+      CHAT_TYPEWRITER_MIN_MS + Math.max(0, chars - 80) * 1.05)));
+}
+function chatPrefersReducedMotion() {
+  try {
+    return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  } catch (error) { return false; }
+}
+function htmlToTypewriterText(html) {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(li|p|div|ul|ol|details|summary)>/gi, '\n')
+    .replace(/<\/(span|b|strong|code)>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .split('\n').map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean).join('\n');
+}
+function typewriterPlainText(text, action) {
+  const plain = String(text || '').trim()
+    ? String(text).replace(/\*\*/g, '')
+    : htmlToTypewriterText(action?.html);
+  return plain.trim();
+}
+function renderChatTypewriter(state, count) {
+  state.shown = Math.max(0, Math.min(state.plain.length, count));
+  const partial = state.plain.slice(0, state.shown);
+  state.p.innerHTML = state.prefixHtml
+    + `<span class="chat-body" aria-hidden="true">${richText(partial)}`
+    + '<span class="typewriter-cursor" aria-hidden="true">▍</span></span>';
+  const log = $('chat-log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+function finishChatTypewriter(state) {
+  if (!state) return Promise.resolve();
+  if (state.done) return state.promise;
+  state.done = true;
+  if (state.timer) clearTimeout(state.timer);
+  state.timer = null;
+  state.shown = state.plain.length;
+  state.p.dataset.typewriter = 'done';
+  state.p.classList.remove('chat-typewriting');
+  state.p.innerHTML = state.prefixHtml
+    + `<span class="chat-body">${state.fullBodyHtml}</span>`;
+  state.p.setAttribute('aria-live', 'polite');
+  state.p.setAttribute('aria-busy', 'false');
+  state.p.removeAttribute?.('aria-label');
+  state.p.removeAttribute?.('title');
+  delete state.p['aria-label'];
+  delete state.p.title;
+  state.p.tabIndex = -1;
+  if (!state.extrasRendered) {
+    state.extrasRendered = true;
+    state.renderExtras();
+  }
+  chatTypewriterStates.delete(state);
+  if (chatTypewriterStates.size > 0) setMascotState('typing');
+  else setMascotState(state.mascotOutcome || 'done', 950);
+  // Bấm hiện đủ ngay xóa timer của nhịp đang chạy; phải báo cho hàng đợi
+  // biết lượt này đã xong, nếu không đáp án sau bị kẹt mãi ở queued.
+  const runResolve = state._runResolve;
+  state._runResolve = null;
+  runResolve?.();
+  const log = $('chat-log');
+  if (log) log.scrollTop = log.scrollHeight;
+  state.resolve();
+  return state.promise;
+}
+function prepareChatTypewriter(p, plain, prefixHtml, fullBodyHtml, renderExtras, mascotOutcome = 'done') {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  const state = {
+    p, plain, prefixHtml, fullBodyHtml, renderExtras, promise, resolve, mascotOutcome,
+    shown: 0, done: false, started: false, extrasRendered: false, timer: null,
+  };
+  p._typewriter = state;
+  p.classList.add('chat-typewriting');
+  p.dataset.typewriter = 'queued';
+  p.setAttribute('aria-live', 'off');
+  p.setAttribute('aria-busy', 'true');
+  p.setAttribute('aria-label', 'Câu trả lời đang hiện dần. Bấm để hiện toàn bộ câu trả lời.');
+  p.title = 'Bấm để hiện toàn bộ câu trả lời';
+  p.tabIndex = 0;
+  p.addEventListener('click', () => finishChatTypewriter(state));
+  p.addEventListener('keydown', (event) => {
+    if (state.done || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    finishChatTypewriter(state);
+  });
+  chatTypewriterStates.add(state);
+  renderChatTypewriter(state, 0);
+  return state;
+}
+function scheduleChatTypewriter(state) {
+  if (!state) return Promise.resolve();
+  if (state.done || chatPrefersReducedMotion()) return finishChatTypewriter(state);
+  const run = () => new Promise((resolveRun) => {
+    state._runResolve = resolveRun;
+    if (state.done) { resolveRun(); return; }
+    if (state.p.isConnected === false) {
+      finishChatTypewriter(state).then(resolveRun);
+      return;
+    }
+    state.started = true;
+    state.p.dataset.typewriter = 'running';
+    setMascotState('typing');
+    const duration = chatTypewriterDuration(state.plain.length);
+    const startedAt = Date.now();
+    const snapToWord = (target) => {
+      if (target >= state.plain.length) return state.plain.length;
+      const rest = state.plain.slice(target, target + 28);
+      const boundary = rest.search(/\s/);
+      return boundary >= 0 ? target + boundary + 1 : target;
+    };
+    renderChatTypewriter(state,
+      snapToWord(Math.min(state.plain.length,
+        Math.max(8, Math.ceil(state.plain.length * 0.04)))));
+    const tick = () => {
+      if (state.done) { resolveRun(); return; }
+      if (state.p.isConnected === false) {
+        finishChatTypewriter(state).then(resolveRun);
+        return;
+      }
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= duration) {
+        finishChatTypewriter(state).then(resolveRun);
+        return;
+      }
+      const target = Math.min(state.plain.length,
+        Math.max(state.shown + 1,
+          Math.floor(state.plain.length * elapsed / duration)));
+      renderChatTypewriter(state, snapToWord(target));
+      state.timer = setTimeout(tick, CHAT_TYPEWRITER_FRAME_MS);
+    };
+    state.timer = setTimeout(tick, CHAT_TYPEWRITER_FRAME_MS);
+  });
+  chatTypewriterQueue = chatTypewriterQueue.then(run, run);
+  return state.promise;
+}
+function finishAllChatTypewriters() {
+  [...chatTypewriterStates].forEach((state) => finishChatTypewriter(state));
 }
 
 // ---- Thao tác bong bóng chat + gợi ý menu + phản hồi (1.8.7-test) ----
+// 1.9.6 (chủ dự án chốt 17/12/2026): bong bóng chỉ có đúng 2 biểu tượng
+// nhỏ Reply và Sao chép ở góc trên bên phải — bình thường ẩn, rê
+// chuột/focus mới hiện (cảm ứng luôn hiện mờ), bấm trực tiếp. KHÔNG dấu
+// …, KHÔNG menu mở thêm, KHÔNG Phản hồi/Gửi AI/nút chữ to trên bong
+// bóng; câu kho chưa có vẫn tự chuyển AI đã cấu hình như cũ, giữ
+// nguyên mọi cổng. Hàng chờ phản hồi cũ trong storage giữ nguyên.
 // Mô hình tin nhắn chỉ ở bộ nhớ phiên panel, không lưu lịch sử lâu dài.
 // Popup lỗi, thẻ Authenticator và thông báo hệ thống dùng noActions hoặc
-// không có action nên không có Gửi AI/Phản hồi. Nhiều bong bóng cùng lúc
+// không có action nên không có biểu tượng nào. Nhiều bong bóng cùng lúc
 // để V2; V1 chỉ một tin được chọn.
 let chatMessageSequence = 0;
 let activeChatQuestion = '';
 let replyToMessage = null;
 const chatMessages = new Map();
-const FEEDBACK_TYPE_OPTIONS = [
-  ['useful', 'Hữu ích'],
-  ['wrong', 'Câu trả lời sai'],
-  ['incomplete', 'Chưa đầy đủ'],
-  ['not-found', 'Không tìm thấy nội dung cần hỏi'],
-  ['wrong-menu', 'Gợi ý menu không đúng'],
-  ['other', 'Khác'],
-];
 function chatSnippet(text, max = 180) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
-}
-function aiIsConfigured() {
-  try { return Boolean(aiSettings.provider && aiSettings.key && aiKeyMatchesScope(aiSettings)); }
-  catch (error) { return false; }
 }
 function registerChatMessage(who, text, action) {
   if (!String(text || '').trim() || action?.noActions) return null;
@@ -2508,6 +3520,14 @@ function makeChatButton(label, className, onClick) {
   button.addEventListener('click', onClick);
   return button;
 }
+const MSG_ACTION_ICONS = {
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+};
+function msgActionIcon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${MSG_ACTION_ICONS[name]}</svg>`;
+}
 function setChatPanel(msg, node) {
   if (!msg?._panel) return;
   msg._panel.replaceChildren();
@@ -2517,13 +3537,26 @@ function setChatPanel(msg, node) {
 function setChatActionStatus(msg, text) {
   if (msg?._status) msg._status.textContent = text || '';
 }
-async function copyChatMessage(msg) {
+async function copyChatMessage(msg, button) {
   try {
     const clipboard = globalThis.navigator?.clipboard;
     if (!clipboard?.writeText) throw new Error('clipboard-unavailable');
     await clipboard.writeText(msg.text);
     setChatPanel(msg, null);
     setChatActionStatus(msg, 'Đã sao chép toàn bộ tin nhắn.');
+    if (button) {
+      clearTimeout(msg._copyTimer);
+      button.classList.add('copied');
+      button.innerHTML = msgActionIcon('check');
+      button.title = 'Đã sao chép';
+      button.setAttribute('aria-label', 'Đã sao chép tin nhắn');
+      msg._copyTimer = setTimeout(() => {
+        button.classList.remove('copied');
+        button.innerHTML = msgActionIcon('copy');
+        button.title = 'Sao chép';
+        button.setAttribute('aria-label', 'Sao chép tin nhắn');
+      }, 1600);
+    }
     return true;
   } catch (error) {
     const box = document.createElement('div');
@@ -2554,197 +3587,52 @@ function setReplyTo(msg) {
   renderReplyQuote();
   if (msg) $('chat-input')?.focus();
 }
-function sendToAiBlockReason(msg) {
-  if (!msg) return 'Chưa chọn tin nhắn.';
-  if (msg.admin || adminUnlocked()) return 'Nội dung trong phiên Admin không gửi AI ngoài.';
-  if (msg.hasPopup || msg.kind === 'error') return 'Popup và nội dung lỗi trên màn hình chỉ xử lý cục bộ, không gửi AI.';
-  if (msg.status === 'blocked') return 'Nội dung cấu hình/hệ thống không gửi AI ngoài.';
-  const asked = msg.question || (msg.role === 'user' ? msg.text : '');
-  if (asked && restrictedTopic(asked)) return 'Câu này thuộc cấu hình/tài khoản/hệ thống nên không gửi AI ngoài.';
-  if (clinicalTopic(asked || msg.text)) return 'Chatbot chỉ hỗ trợ vận hành phần mềm, không gửi nội dung quyết định lâm sàng cho AI.';
-  if (isSystemError(asked)) return 'Lỗi hệ thống cần liên hệ VNPT hỗ trợ, không gửi AI ngoài.';
-  const queue = globalThis.HisUnanswered;
-  if (queue?.hasSecret?.(msg.text) || queue?.suspectSignals?.(msg.text)?.length
-      || scrubSensitiveText(msg.text).found.length) {
-    return 'Tin này có dấu hiệu dữ liệu bệnh nhân hoặc bí mật nên không gửi AI. Anh/chị bỏ phần nhạy cảm rồi hỏi lại.';
-  }
-  return '';
-}
-function buildSendToAiQuestion(msg, request) {
-  const head = [
-    `Yêu cầu: ${request || 'Giải thích kỹ hơn'}.`,
-    `Vai trò tin đã chọn: ${msg.role === 'user' ? 'người dùng' : 'chatbot HIS'}.`,
-    'Chỉ phân tích đúng nội dung đã chọn dưới đây, không có lịch sử chat, route, popup hay hồ sơ. Không bịa menu, nút hay mã lỗi; không chắc thì nói rõ chưa có dữ liệu đã xác minh.',
-    'Nội dung đã chọn:',
-  ].join('\n');
-  // API Mac bản thử nhận câu tối đa 1.000 ký tự; giữ cả gói dưới mốc đó
-  // cho mọi nhà cung cấp để payload luôn tối thiểu.
-  const room = Math.max(80, 950 - head.length - 1);
-  return `${head}\n${scrubSensitiveText(msg.text).text.slice(0, room)}`;
-}
-async function sendMessageToAi(msg, request) {
-  const blocked = sendToAiBlockReason(msg);
-  if (blocked) { setChatActionStatus(msg, blocked); return false; }
-  await aiSettingsReady;
-  if (!aiIsConfigured()) {
-    setChatActionStatus(msg, 'AI chưa được bật trên bản cài này.');
-    return false;
-  }
-  setChatActionStatus(msg, 'Đang gửi đúng tin đã chọn cho AI…');
-  try {
-    const text = await askAi(buildSendToAiQuestion(msg, request));
-    if (!String(text || '').trim() || String(text).trim() === 'AI không trả nội dung.') {
-      setChatActionStatus(msg, 'AI không trả nội dung. Tin gốc vẫn giữ nguyên.');
-      return false;
-    }
-    setChatPanel(msg, null);
-    setChatActionStatus(msg, 'AI đã phân tích tin đã chọn.');
-    appendChat('His 4.0 (AI hỗ trợ)', text,
-      { status: 'answered', kind: 'guide', aiAnswer: true, question: msg.question || msg.text });
-    return true;
-  } catch (error) {
-    setChatActionStatus(msg, 'AI chưa trả lời được (kiểm tra cấu hình/kết nối). Tin gốc vẫn giữ nguyên.');
-    return false;
-  }
-}
-function openSendToAiPanel(msg) {
-  const box = document.createElement('div');
-  const label = document.createElement('label');
-  label.htmlFor = `${msg.id}-ai-request`; label.textContent = 'Yêu cầu AI';
-  const select = document.createElement('select');
-  select.id = label.htmlFor; select.name = select.id;
-  ['Giải thích kỹ hơn', 'Kiểm tra lại câu trả lời', 'Viết dễ hiểu hơn', 'Tìm hướng dẫn hoặc menu tương đương']
-    .forEach((value) => {
-      const option = document.createElement('option');
-      option.value = value; option.textContent = value; select.appendChild(option);
-    });
-  select.value = 'Giải thích kỹ hơn';
-  const actions = document.createElement('div'); actions.className = 'panel-actions';
-  actions.append(
-    makeChatButton('Gửi tin này cho AI', 'chat-action send-ai-confirm', () => sendMessageToAi(msg, select.value)),
-    makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)),
-  );
-  box.append(label, select, actions);
-  setChatPanel(msg, box);
-  select.focus();
-}
-function openFeedbackPanel(msg) {
-  const box = document.createElement('div');
-  const note = document.createElement('p');
-  note.className = 'muted';
-  note.textContent = 'Không nhập thông tin bệnh nhân hay mật khẩu.';
-  const typeLabel = document.createElement('label');
-  typeLabel.htmlFor = `${msg.id}-feedback-type`; typeLabel.textContent = 'Loại phản hồi';
-  const select = document.createElement('select');
-  select.id = typeLabel.htmlFor; select.name = select.id; select.className = 'feedback-type';
-  FEEDBACK_TYPE_OPTIONS.forEach(([value, text]) => {
-    const option = document.createElement('option');
-    option.value = value; option.textContent = text; select.appendChild(option);
-  });
-  select.value = 'useful';
-  const commentLabel = document.createElement('label');
-  commentLabel.htmlFor = `${msg.id}-feedback-comment`;
-  commentLabel.textContent = 'Mô tả thêm (không bắt buộc)';
-  const comment = document.createElement('textarea');
-  comment.id = commentLabel.htmlFor; comment.name = comment.id; comment.rows = 3;
-  comment.className = 'feedback-comment'; comment.autocomplete = 'off';
-  comment.placeholder = 'Ví dụ: thiếu bước kiểm tra thẻ…';
-  const preview = document.createElement('pre');
-  preview.className = 'feedback-preview'; preview.hidden = true; preview.tabIndex = 0;
-  const actions = document.createElement('div'); actions.className = 'panel-actions';
-  let record = null;
-  const save = makeChatButton('Lưu phản hồi đã xem', 'chat-action feedback-save', async () => {
-    if (!record) return;
-    const queue = globalThis.HisUnanswered;
-    const outcome = await queue.enqueueFeedback(record);
-    if (outcome?.full || outcome?.reason === 'full') {
-      setChatActionStatus(msg, 'Chưa lưu được phản hồi lúc này. Anh/chị thử lại sau.');
-      return;
-    }
-    if (outcome?.ok === false && !outcome?.duplicate) {
-      setChatActionStatus(msg, 'Chưa lưu được phản hồi. Nội dung xem trước vẫn còn để anh/chị thử lại.');
-      return;
-    }
-    const config = await queue.configStatus?.().catch(() => null);
-    setChatPanel(msg, null);
-    setChatActionStatus(msg, outcome?.duplicate
-      ? 'Phản hồi này đã được ghi nhận.'
-      : record.status === 'suspect'
-        ? 'Cảm ơn anh/chị, đã ghi nhận phản hồi.'
-        : config?.configured
-          ? 'Cảm ơn anh/chị, đã ghi nhận phản hồi.'
-          : 'Cảm ơn anh/chị, đã ghi nhận phản hồi.');
-  });
-  save.disabled = true;
-  const showPreview = makeChatButton('Xem trước nội dung sẽ lưu', 'chat-action feedback-preview-button', () => {
-    const queue = globalThis.HisUnanswered;
-    if (!queue?.buildFeedback) { setChatActionStatus(msg, 'Chưa gửi được phản hồi lúc này.'); return; }
-    const built = queue.buildFeedback({
-      type: select.value, question: msg.question || '',
-      answer: msg.hasPopup ? '' : msg.text, comment: comment.value,
-      relatedMenu: msg.menuPath?.join(' → ') || '',
-      knowledgeReference: msg.knowledgeReference || '',
-    });
-    if (!built?.ok || !built.record) {
-      record = null; save.disabled = true; preview.hidden = true;
-      setChatActionStatus(msg, built?.reason === 'secret'
-        ? 'Nội dung có bí mật/mật khẩu nên không lưu. Anh/chị bỏ phần bí mật rồi thử lại.'
-        : 'Chưa tạo được phản hồi. Anh/chị kiểm tra loại phản hồi rồi thử lại.');
-      return;
-    }
-    record = built.record;
-    preview.textContent = JSON.stringify(record, null, 2);
-    preview.hidden = false; save.disabled = false;
-    setChatActionStatus(msg, record.status === 'suspect'
-      ? 'Kiểm tra nội dung trên rồi bấm Lưu.'
-      : 'Kiểm tra nội dung trên rồi bấm Lưu.');
-  });
-  actions.append(showPreview, save, makeChatButton('Hủy', 'chat-action', () => setChatPanel(msg, null)));
-  box.append(note, typeLabel, select, commentLabel, comment, preview, actions);
-  setChatPanel(msg, box);
-  select.focus();
-}
-function canFeedbackMessage(msg) {
-  return msg?.role === 'bot' && msg.hasAction && !msg.smalltalk && !msg.admin
-    && !msg.hasPopup && msg.status !== 'blocked'
-    && Boolean(msg.question || msg.status || msg.aiAnswer || msg.menuPath?.length);
-}
 function renderChatActions(p, msg) {
   if (!msg) return;
-  const actions = document.createElement('div'); actions.className = 'chat-actions';
-  actions.appendChild(makeChatButton('Sao chép', 'chat-action copy-action', () => copyChatMessage(msg)));
-  actions.appendChild(makeChatButton('Trả lời', 'chat-action reply-action', () => setReplyTo(msg)));
-  if (!msg.admin && msg.kind !== 'error' && !msg.hasPopup && msg.status !== 'blocked') {
-    actions.appendChild(makeChatButton('Gửi AI', 'chat-action send-ai-action', () => openSendToAiPanel(msg)));
-  }
-  if (canFeedbackMessage(msg)) {
-    actions.appendChild(makeChatButton('Phản hồi', 'chat-action feedback-action', () => openFeedbackPanel(msg)));
-  }
+  const actions = document.createElement('div'); actions.className = 'msg-actions';
+  const iconButton = (label, className, icon, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `msg-action ${className}`;
+    b.title = label;
+    b.setAttribute('aria-label', `${label} tin nhắn`);
+    b.innerHTML = msgActionIcon(icon);
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  actions.appendChild(iconButton('Trả lời', 'reply-action', 'reply', () => setReplyTo(msg)));
+  const copyButton = iconButton('Sao chép', 'copy-action', 'copy',
+    () => copyChatMessage(msg, copyButton));
+  actions.appendChild(copyButton);
   const panel = document.createElement('div');
   panel.className = 'chat-panel'; panel.hidden = true;
   const status = document.createElement('span');
   status.className = 'chat-action-status'; status.setAttribute('aria-live', 'polite');
   msg._panel = panel; msg._status = status;
-  p.append(actions, panel, status);
+  // Hai biểu tượng ở đầu bong bóng để float góc trên bên phải; panel
+  // chép tay/trạng thái vẫn ở cuối bong bóng như cũ.
+  p.prepend(actions);
+  p.append(panel, status);
 }
 // Ghi chú màn hình hiện tại cho đáp án điều hướng: chỉ để HIỂN THỊ trong
 // bong bóng (action.screenNote), cố ý không ghép vào result.text/tin đã
-// đăng ký, để Sao chép/Gửi AI một tin/hàng chờ không mang theo màn hình
+// đăng ký, để Sao chép/hàng chờ không mang theo màn hình
 // hay route. Chỉ nêu tên khi nhận diện chắc chắn (entry duy nhất của
 // recognizeHisRoute); màn hình hệ thống không lộ tên; còn lại nói rõ
 // chưa nhận diện, không đoán.
 function currentScreenNote(screen) {
   const current = screen === undefined ? hisCurrentScreen : screen;
-  if (current?.entry?.title) return `Anh/chị đang ở ${current.entry.title}.`;
+  if (current?.entry?.title) return `Anh/chị đang ở ${screenDisplayName(current)}.`;
   if (current?.system) return 'Anh/chị đang ở một màn hình hệ thống.';
   return 'Tôi chưa nhận diện màn hình hiện tại nên chỉ đường từ đầu.';
 }
 // Bấm nút nhánh (vd BHYT/viện phí sau bước chung Tiếp nhận): ra đúng ý
 // định nhánh đã có trong kho, kèm Highlight/Tự mở; không viết bước mới.
 async function showIntentBranch(branch) {
-  const intent = typeof STEP_INTENTS !== 'undefined'
-    ? STEP_INTENTS.find((item) => item.id === branch?.intentId) : null;
-  if (!intent) return;
+  const intent = (typeof STEP_INTENTS !== 'undefined'
+    ? STEP_INTENTS.find((item) => item.id === branch?.intentId) : null)
+    || (typeof ADMIN_INTENTS !== 'undefined' ? ADMIN_INTENTS.find((item) => item.id === branch?.intentId
+      && (adminUnlocked() || !lockedIntent(item))) : null);
+  if (!intent) { if (branch?.question) askChatbot(branch.question); return; }
   const screen = await detectHisScreen();
   let result = stepIntentResult(intent, 0, branch.question || '');
   const current = (screen?.route || '').replace(/\/$/, '');
@@ -2752,7 +3640,7 @@ async function showIntentBranch(branch) {
     result = stepIntentResult(intent, intent.menuSteps, branch.question || '');
   }
   appendChat('His 4.0', result.text,
-    { ...result, question: branch.question || intent.title, screenNote: currentScreenNote(screen) });
+    { ...result, typewriter: true, question: branch.question || intent.title, screenNote: currentScreenNote(screen) });
 }
 function menuSuggestionsFor(question, result) {
   // Smart Menu chỉ cho miss/ambiguous thật chưa có ý định/menu rõ. Đã có
@@ -2768,9 +3656,8 @@ function menuSuggestionsFor(question, result) {
   if (!['ambiguous', 'miss'].includes(result?.status) || result.kind === 'error'
       || clinicalTopic(question) || isSystemError(question)
       || (!adminUnlocked() && restrictedTopic(question))
-      || scrubSensitiveText(question).found.length) return [];
-  const entries = adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? [...MENU_MAP_ENTRIES, ...ADMIN_MENU_ENTRIES] : MENU_MAP_ENTRIES;
+      || assessSensitive(question).blocked) return [];
+  const entries = visibleMenuEntries(adminUnlocked());
   try {
     return globalThis.HisMenuSuggestions?.suggest({
       question, entries, limit: 5,
@@ -2787,16 +3674,22 @@ const MENU_GENERAL_INTENTS = {
   'Ngoại trú→Tiếp nhận khám bệnh→Tiếp nhận khám bệnh': 'tiep-nhan-moi',
   'Ngoại trú→Khám bệnh': 'kham-benh-tong-quat',
   'Viện phí và bảo hiểm→Thu viện phí bệnh nhân': 'bot22-thanh-toan',
+  'Điều trị ngoại trú→Điều trị ngoại trú': 'h006-tong-quat',
   'Điều trị ngoại trú→Mở điều trị ngoại trú': 'h006-mo-dot',
+  'Dược→Duyệt phát thuốc ngoại trú': 'duoc-duyet-phat-ngoai-tru',
+  'Dược→Điều chuyển giữa các kho→Nhập xuất từ kho khác': 'duoc-nhap-xuat-kho-khac',
+  'Dược→Xuất kho→Xuất khác, xuất hủy thuốc vật tư': 'duoc-xuat-khac-huy',
   'Dược→Liên thông dược→Dự trù, hoàn trả liên thông His 4.0 - His 4.0': 'lt-tram-du-tru-hoan-tra',
   'Dược→Liên thông dược→Duyệt phiếu dự trù, hoàn trả liên thông His 4.0 - His 4.0': 'lt-tram-duyet',
 };
 function menuIntentForSuggestion(suggestion) {
   if (!suggestion?.menuPath?.length || typeof STEP_INTENTS === 'undefined') return null;
-  // Người thường không bao giờ nhận ý định Admin, kể cả khi gợi ý bị
-  // dựng tay; ý định Admin chỉ vào danh sách trong phiên Admin.
-  const intents = adminUnlocked() && typeof ADMIN_INTENTS !== 'undefined'
-    ? [...STEP_INTENTS, ...ADMIN_INTENTS] : STEP_INTENTS;
+  // 1.9.3: người thường nhận ý định Admin cũ ngoài ba nhóm khóa, không
+  // bao giờ nhận ý định khóa kể cả khi gợi ý bị dựng tay.
+  if (!adminUnlocked() && lockedMenuPath(suggestion.menuPath)) return null;
+  const intents = typeof ADMIN_INTENTS !== 'undefined'
+    ? [...STEP_INTENTS, ...ADMIN_INTENTS.filter((i) => adminUnlocked() || !lockedIntent(i))]
+    : STEP_INTENTS;
   const path = suggestion.menuPath.join('→');
   const usable = (intent) => intent && !intent.clarify && intent.steps?.length
     && intentKind(intent) === 'guide'
@@ -2819,7 +3712,7 @@ function showMenuSuggestion(suggestion, question) {
   // ý định Tiếp nhận dạng clarify phân nhánh (1.8.7) bị coi như không có
   // hướng dẫn.
   const result = menuGuideResult(suggestion, question || '');
-  appendChat('His 4.0', result.text, result);
+  appendChat('His 4.0', result.text, { ...result, typewriter: true });
 }
 function renderMenuSuggestions(p, action) {
   const suggestions = Array.isArray(action?.menuSuggestions) ? action.menuSuggestions.slice(0, 5) : [];
@@ -2842,7 +3735,7 @@ function renderMenuSuggestions(p, action) {
   box.appendChild(makeChatButton('Không phải các mục trên', 'kind-switch menu-suggestion-none', () => {
     appendChat('His 4.0',
       'Anh/chị hỏi lại giúp tôi kèm tên chức năng gần nhất, thao tác cần làm và màn hình đang ở. Tôi sẽ đối chiếu lại bản đồ đã xác minh, không chọn bừa.',
-      { status: 'ambiguous', kind: 'guide', question: action.question || '' });
+      { status: 'ambiguous', kind: 'guide', typewriter: true, question: action.question || '' });
     $('chat-input')?.focus();
   }));
   p.appendChild(box);
@@ -2852,7 +3745,7 @@ function replyContextResult(question, replyTo) {
   if (!replyTo?.menuPath?.length) return null;
   // Tin đã trích trong phiên Admin không mở lại đường menu đó khi phiên
   // đã khóa.
-  if (replyTo.admin && !adminUnlocked()) return null;
+  if (!adminUnlocked() && (replyTo.admin || lockedMenuPath(replyTo.menuPath))) return null;
   if (!/(khong thay|menu nay|chuc nang nay|o dau|chi duong|highlight|mo lai|nam o)/.test(noAccent(question))) return null;
   const title = replyTo.title || replyTo.menuPath.at(-1);
   const text = [`Menu anh/chị đang nói là ${title}.`,
@@ -2864,17 +3757,253 @@ function replyContextResult(question, replyTo) {
   };
 }
 
+// ---- Học kiến thức Admin qua chat (1.9.9) ----
+// Chỉ phiên Admin đang mở. Câu hỏi được ghi Sheet ngay (hoặc hàng chờ
+// trên máy nếu relay chưa sẵn sàng), hướng dẫn chỉ ghi sau khi Admin xem
+// bản phân tích bước và bấm Gửi xác nhận. Duyệt học vẫn Chưa duyệt.
+let adminLearnFlow = null;
+let adminLearnExpiredPending = false;
+function parseAdminGuideSteps(input) {
+  const rawLines = String(input ?? '').replace(/\r\n?/g, '\n').split('\n')
+    .map((line) => line.trim()).filter(Boolean);
+  const fragments = [];
+  for (const line of rawLines) {
+    const withoutMarker = line
+      .replace(/^(?:[-*•+]|\d+\s*[.)]|bước\s*\d+\s*[.:)-]?)\s*/i, '')
+      .trim();
+    if (!withoutMarker) continue;
+    // Tách câu và mệnh lệnh nối bằng “rồi/sau đó” trên máy, giữ nguyên
+    // ý/nút/menu Admin đã nhập; không dùng AI, không tự thêm thao tác.
+    const sentences = withoutMarker.split(/(?<=[.!?])\s+(?=[A-ZÀ-ỸĐ0-9])|;\s*/)
+      .flatMap((part) => part.split(/\s+(?:rồi|sau đó)\s+/i));
+    for (const sentence of sentences) {
+      const cleanSentence = sentence.trim().replace(/^(?:sau đó|rồi)\s+/i, '')
+        .replace(/^[.!?;,\s]+|[.!?;,\s]+$/g, '');
+      if (cleanSentence) fragments.push(cleanSentence);
+    }
+  }
+  const steps = fragments.slice(0, 30).map((fragment) => {
+    const text = fragment.charAt(0).toLocaleUpperCase('vi-VN') + fragment.slice(1);
+    return /[.!?]$/.test(text) ? text : `${text}.`;
+  });
+  return steps.map((step, index) => `Bước ${index + 1}. ${step}`).join('\n');
+}
+function newKnowledgeRecordId() {
+  const random = globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return `learn-${random}`;
+}
+function adminLearnExpired() {
+  adminLearnFlow = null;
+  appendChat('His 4.0',
+    'Phiên Admin đã hết hạn nên luồng học đã dừng và chưa gửi thêm dữ liệu. Bạn mở lại Admin rồi gõ “học” để bắt đầu lại.',
+    { noActions: true });
+}
+async function queueAndSendKnowledge(flow, guide, status, stage) {
+  const queue = globalThis.HisUnanswered;
+  if (!queue?.enqueueKnowledge || !queue?.autoSendKnowledge) {
+    return { ok: false, reason: 'queue-unavailable' };
+  }
+  const queued = await queue.enqueueKnowledge({
+    id: flow.id, question: flow.question, guide, status, stage,
+    createdAt: flow.createdAt, unitCode: await savedUnitCode(),
+    accountName: lastHeaderIdentity?.loginName || '',
+  });
+  if (!queued.ok) return queued;
+  flow.createdAt = queued.record.createdAt;
+  const sent = await queue.autoSendKnowledge();
+  return { ...sent, queued: true, record: queued.record };
+}
+async function handleAdminLearnMessage(q, rawQuestion) {
+  const qNorm = noAccent(q);
+  if (adminLearnExpiredPending && !adminLearnFlow) {
+    adminLearnExpiredPending = false;
+    if (qNorm !== 'hoc') {
+      appendChat('His 4.0',
+        'Phiên Admin đã hết hạn nên luồng học đã dừng và chưa gửi thêm dữ liệu. Bạn mở lại Admin rồi gõ “học” để bắt đầu lại.',
+        { noActions: true });
+      return true;
+    }
+  }
+  if (!adminLearnFlow && qNorm !== 'hoc') return false;
+  if (!adminUnlocked()) {
+    if (adminLearnFlow) adminLearnExpired();
+    else appendChat('His 4.0',
+      'Chức năng dạy kiến thức chỉ dùng ở chế độ Admin. Bạn mở Admin Authenticator trước nhé.',
+      { noActions: true });
+    return true;
+  }
+  if (!adminLearnFlow) {
+    adminLearnFlow = { stage: 'question', id: newKnowledgeRecordId(), question: '', guide: '' };
+    appendChat('His 4.0', 'Vui lòng nhập câu hỏi vào kho kiến thức', { noActions: true });
+    return true;
+  }
+  const flow = adminLearnFlow;
+  if (flow.stage === 'question') {
+    const question = clean(rawQuestion || q);
+    if (!question || question.length > 500) {
+      appendChat('His 4.0',
+        'Câu hỏi cần ngắn gọn, tối đa 500 ký tự. Vui lòng nhập lại câu hỏi vào kho kiến thức',
+        { noActions: true });
+      return true;
+    }
+    if (assessSensitive(question).blocked) {
+      appendChat('His 4.0',
+        'Câu hỏi có dấu hiệu dữ liệu bệnh nhân hoặc bí mật nên chưa ghi nhận. Bạn sửa lại, bỏ thông tin định danh/bí mật rồi gửi lại.',
+        { noActions: true });
+      return true;
+    }
+    flow.question = question;
+    const result = await queueAndSendKnowledge(flow, '', 'Đang xử lý', 'question');
+    if (!adminUnlocked()) { adminLearnExpired(); return true; }
+    if (!result.queued) {
+      flow.question = '';
+      appendChat('His 4.0', result.reason === 'full'
+        ? 'Hàng chờ kiến thức trên máy đã đầy nên chưa ghi nhận câu hỏi. Admin xử lý bớt hàng chờ rồi nhập lại.'
+        : 'Chưa ghi nhận được câu hỏi trên máy. Vui lòng nhập lại câu hỏi vào kho kiến thức',
+      { noActions: true });
+      return true;
+    }
+    flow.stage = 'guide';
+    appendChat('His 4.0', result.ok
+      ? `Đã đưa câu hỏi vào Sheet (mã ${flow.id}). Vui lòng nhập hướng dẫn trả lời vào kho kiến thức`
+      : `Đã ghi nhận câu hỏi trên máy (mã ${flow.id}), hệ thống sẽ tự gửi vào Sheet khi relay sẵn sàng. Vui lòng nhập hướng dẫn trả lời vào kho kiến thức`,
+    { noActions: true });
+    return true;
+  }
+  if (flow.stage === 'guide') {
+    const guide = String(rawQuestion || q).trim();
+    if (!guide || guide.length > 5000) {
+      appendChat('His 4.0',
+        'Hướng dẫn cần có nội dung, tối đa 5.000 ký tự. Vui lòng nhập lại hướng dẫn trả lời vào kho kiến thức',
+        { noActions: true });
+      return true;
+    }
+    if (assessSensitive(guide).blocked) {
+      appendChat('His 4.0',
+        'Hướng dẫn có dấu hiệu dữ liệu bệnh nhân hoặc bí mật nên chưa ghi nhận. Bạn sửa lại, bỏ thông tin định danh/bí mật rồi gửi lại.',
+        { noActions: true });
+      return true;
+    }
+    flow.guide = parseAdminGuideSteps(guide);
+    if (!flow.guide) {
+      appendChat('His 4.0', 'Vui lòng nhập hướng dẫn trả lời vào kho kiến thức', { noActions: true });
+      return true;
+    }
+    flow.stage = 'preview';
+    appendChat('His 4.0',
+      `Câu hỏi: ${flow.question}\nHướng dẫn đã phân tích:\n${flow.guide}\nAdmin kiểm tra rồi bấm Gửi xác nhận để nhập vào Sheet, Sửa lại để nhập hướng dẫn khác, hoặc Hủy.`,
+      { learnChoices: true, noTypewriter: true });
+    return true;
+  }
+  appendChat('His 4.0',
+    'Admin bấm Gửi xác nhận để nhập hướng dẫn vào Sheet, Sửa lại để nhập hướng dẫn khác, hoặc Hủy.',
+    { learnChoices: true, noTypewriter: true });
+  return true;
+}
+async function confirmAdminLearnGuide() {
+  const flow = adminLearnFlow;
+  if (!flow || flow.stage !== 'preview') return;
+  if (!adminUnlocked()) { adminLearnExpired(); return; }
+  const result = await queueAndSendKnowledge(
+    flow, flow.guide, 'Đã bổ sung hướng dẫn', 'guide');
+  if (!adminUnlocked()) { adminLearnExpired(); return; }
+  if (!result.queued) {
+    appendChat('His 4.0',
+      'Chưa ghi nhận được hướng dẫn trên máy. Admin bấm Gửi xác nhận để thử lại.',
+      { learnChoices: true, noTypewriter: true });
+    return;
+  }
+  adminLearnFlow = null;
+  appendChat('His 4.0', result.ok
+    ? `Đã nhập hướng dẫn vào Sheet (mã ${flow.id}), trạng thái Đã bổ sung hướng dẫn và Duyệt học vẫn Chưa duyệt. Admin vào Sheet duyệt kiến thức để bot vận dụng lần sau.`
+    : `Đã ghi nhận hướng dẫn trên máy (mã ${flow.id}), hệ thống sẽ tự gửi vào Sheet khi relay sẵn sàng. Sau khi gửi, Admin vào Sheet duyệt kiến thức để bot vận dụng lần sau.`,
+  { noActions: true });
+}
+function editAdminLearnGuide() {
+  const flow = adminLearnFlow;
+  if (!flow || flow.stage !== 'preview') return;
+  if (!adminUnlocked()) { adminLearnExpired(); return; }
+  flow.stage = 'guide';
+  flow.guide = '';
+  appendChat('His 4.0', 'Vui lòng nhập hướng dẫn trả lời vào kho kiến thức', { noActions: true });
+}
+async function cancelAdminLearnFlow() {
+  const flow = adminLearnFlow;
+  if (!flow) return;
+  if (!adminUnlocked()) { adminLearnExpired(); return; }
+  adminLearnFlow = null;
+  const queue = globalThis.HisUnanswered;
+  const removed = queue?.removeKnowledgeIfUnsent
+    ? await queue.removeKnowledgeIfUnsent(flow.id) : { ok: false };
+  if (removed.ok && removed.removed) {
+    appendChat('His 4.0', 'Đã hủy luồng học. Câu hỏi chưa gửi nên không tạo dòng trong Sheet.',
+      { noActions: true });
+    return;
+  }
+  if (!flow.question) {
+    appendChat('His 4.0', 'Đã hủy luồng học.', { noActions: true });
+    return;
+  }
+  const result = await queueAndSendKnowledge(flow, '', 'Không xử lý', 'cancel');
+  appendChat('His 4.0', result.ok
+    ? `Đã hủy luồng học và cập nhật dòng ${flow.id} trong Sheet thành Không xử lý; dòng câu hỏi không bị xóa.`
+    : `Đã hủy luồng học. Hệ thống sẽ tự cập nhật dòng ${flow.id} thành Không xử lý khi relay sẵn sàng; dòng câu hỏi không bị xóa.`,
+  { noActions: true });
+}
+
+// 1.9.16: tin đầu tiên khi mở panel, chưa cài mã đơn vị thì bot nhắc
+// cài đặt kèm hướng dẫn; đã cài không nhắc, không nhắc lặp trong phiên.
+let unitCodeReminded = false;
+async function remindUnitCodeOnce() {
+  if (unitCodeReminded) return;
+  // Tự kiểm tra mã đã lưu (storage trực tiếp) trước khi nhắc: đã lưu
+  // thì không hiện lại, kể cả mở lại panel/chat mới. Chưa đọc được
+  // storage thì không khẳng định "chưa khai" để tránh nhắc sai.
+  let known = false;
+  try {
+    const items = await chrome.storage.local.get('hisUnitCodeV1');
+    known = true;
+    if (/^(72|74|79)[0-9]{3}$/.test(String(items?.hisUnitCodeV1 || '').trim())) return;
+  } catch (error) { /* thử hàng chờ */ }
+  if (!known) {
+    try {
+      if (await globalThis.HisUnanswered?.rememberedUnitCode?.()) return;
+      known = Boolean(globalThis.HisUnanswered?.rememberedUnitCode);
+    } catch (error) { return; }
+  }
+  if (!known) return;
+  unitCodeReminded = true;
+  appendChat('His 4.0', 'Bạn chưa khai mã đơn vị. Bước 1. Bấm biểu tượng bánh răng Cài đặt ở đầu panel. Bước 2. Nhập mã đơn vị 5 chữ số bắt đầu bằng 74, 79 hoặc 72 vào ô Mã đơn vị. Bước 3. Bấm Lưu.',
+    { noActions: true });
+}
 function appendChat(who, text, action) {
+  if (who !== 'Bạn' && text) text = scrubAnswerText(text) || 'Chưa có hướng dẫn cho câu này.';
   const log = $('chat-log');
   const p = document.createElement('p');
   p.className = who === 'Bạn' ? 'chat-msg user' : 'chat-msg';
   // screenNote chỉ hiển thị (xem currentScreenNote): không vào text/tin
-  // đã đăng ký nên không lọt sang Gửi AI. Đáp án lỗi đã có nhãn màn hình
+  // đã đăng ký nên không lọt ra ngoài. Đáp án lỗi đã có nhãn màn hình
   // riêng trong tiền tố lỗi nên không gắn thêm.
   const screenNote = who !== 'Bạn' && action?.menuPath?.length && action.kind !== 'error'
     ? (action.screenNote ?? currentScreenNote()) : '';
   const screenHtml = screenNote ? `<span class="screen-note">${escapeHtml(screenNote)}</span>` : '';
-  p.innerHTML = action && action.html ? `<b>${escapeHtml(who)}:</b> ${screenHtml}${action.html}` : `<b>${escapeHtml(who)}:</b> ${screenHtml}${who === 'Bạn' ? escapeHtml(text) : richText(text)}`;
+  const fullBodyHtml = action && action.html && action.html.includes('ans-title') ? action.html
+    : (who === 'Bạn' ? escapeHtml(text) : richText(text));
+  const plain = who !== 'Bạn' ? typewriterPlainText(text, action) : '';
+  // Đáp án trong một lượt hỏi (chatOutputBuffer) và đáp án bấm nhánh/gợi
+  // ý menu/popup có typewriter:true mới chạy chữ. Thông báo hệ thống,
+  // thẻ Authenticator và noActions hiện ngay như cũ.
+  const typewriterEligible = who !== 'Bạn' && Boolean(plain)
+    && !action?.noActions && !action?.noTypewriter
+    && Boolean(chatOutputBuffer || action?.typewriter);
+  const kindLabelHtml = typewriterEligible && action?.kind
+    ? `<span class="kind-label">${action.kind === 'error' ? 'Xử lý lỗi' : 'Hướng dẫn thao tác'}</span>` : '';
+  const prefixHtml = `${kindLabelHtml}<b>${escapeHtml(who)}:</b> ${screenHtml}`;
+  p.innerHTML = typewriterEligible
+    ? `${prefixHtml}<span class="chat-body" aria-hidden="true"><span class="typewriter-cursor" aria-hidden="true">▍</span></span>`
+    : `${prefixHtml}${fullBodyHtml}`;
   const msg = registerChatMessage(who, text, action);
   if (action?.replyQuote) {
     const quote = document.createElement('span');
@@ -2882,12 +4011,33 @@ function appendChat(who, text, action) {
     quote.textContent = `Trả lời: “${chatSnippet(action.replyQuote)}”`;
     p.prepend(quote);
   }
-  if (who !== 'Bạn' && action?.kind) {
+  if (!typewriterEligible && who !== 'Bạn' && action?.kind) {
     const label = document.createElement('span');
     label.className = 'kind-label';
     label.textContent = action.kind === 'error' ? 'Xử lý lỗi' : 'Hướng dẫn thao tác';
     p.prepend(label);
   }
+  // Mọi nút kèm đáp án (Highlight/Tự mở, nhánh/lựa chọn/gợi ý và đúng 2
+  // biểu tượng Reply/Sao chép) chỉ dựng khi chạy chữ xong.
+  const renderExtras = () => {
+  const makeSupportChip = () => {
+    const support = document.createElement('button');
+    support.type = 'button'; support.className = 'read-error-hint support-admin-hint';
+    support.textContent = 'Nhờ admin hỗ trợ';
+    support.setAttribute('aria-label', 'Nhờ admin hỗ trợ xử lý lỗi này');
+    support.addEventListener('click', async () => {
+      support.disabled = true;
+      const flow = { question: action.question || activeChatQuestion || '',
+        menu: Array.isArray(action.menuPath) ? action.menuPath.join(' > ') : '',
+        msgCode: action.msgCode || action.msg?.code || '' };
+      const savedCode = await savedUnitCode();
+      if (savedCode) { await submitSupportRequest(flow, savedCode); return; }
+      supportFlow = flow;
+      appendChat('His 4.0', 'Mã đơn vị của bạn là gì? (Gõ mã đơn vị 5 chữ số, hoặc gõ “hủy” nếu đổi ý.)',
+        { status: 'answered', kind: 'guide' });
+    });
+    return support;
+  };
   if (action?.ambiguous) {
     [['Cách thao tác', 'guide'], ['Đang gặp lỗi', 'error']].forEach(([text2, kind]) => {
       const b2 = document.createElement('button');
@@ -2919,10 +4069,25 @@ function appendChat(who, text, action) {
     p.appendChild(progress);
     renderNavProgress({ progress }, action.completedPath, action.completedPath.length, 'done');
   }
+  if (who !== 'Bạn' && action?.learnChoices) {
+    const box = document.createElement('div'); box.className = 'branch-choices learn-choices';
+    const choices = [
+      ['Gửi xác nhận', confirmAdminLearnGuide],
+      ['Sửa lại', editAdminLearnGuide],
+      ['Hủy', cancelAdminLearnFlow],
+    ];
+    const buttons = choices.map(([label, handler]) => makeChatButton(
+      label, 'kind-switch branch-choice learn-choice', async () => {
+        buttons.forEach((button) => { button.disabled = true; });
+        await handler();
+      }));
+    box.append(...buttons);
+    p.appendChild(box);
+  }
   if (who !== 'Bạn' && Array.isArray(action?.branches) && action.branches.length) {
     const box = document.createElement('div'); box.className = 'branch-choices';
     const head = document.createElement('span'); head.className = 'branch-choices-head';
-    head.textContent = 'Cần bước riêng theo đối tượng?';
+    head.textContent = action.branchHead || 'Cần bước riêng theo đối tượng?';
     box.appendChild(head);
     action.branches.forEach((branch) => {
       box.appendChild(makeChatButton(branch.label, 'kind-switch branch-choice',
@@ -2940,32 +4105,179 @@ function appendChat(who, text, action) {
       p.appendChild(b);
     });
   }
-  if (who !== 'Bạn' && action?.kind && action.question) {
+  if (who !== 'Bạn' && action?.kind && action.question && !action.wrongAnswerPrompt) {
     const sw = document.createElement('button');
     sw.type = 'button'; sw.className = 'kind-switch';
     sw.textContent = action.kind === 'error' ? 'Không phải, tôi cần cách thao tác' : 'Không phải, tôi đang gặp lỗi';
-    sw.addEventListener('click', () => { recordFeedback({ type:'wrong-answer', question: action.question, kind: action.kind }); askChatbot(action.question,
-      { forcedKind: action.kind === 'error' ? 'guide' : 'error', skipUser: true }); });
-    p.appendChild(sw);
+    sw.addEventListener('click', () => {
+      sw.disabled = true;
+      void recordFeedback({ type:'wrong-answer', question: action.question, kind: action.kind, menuPath: action.menuPath });
+      // 1.9.24: không hỏi lại đúng câu cũ (sẽ khớp lại ý định vừa trả
+      // sai thành vòng lặp). Loại trừ ý định đó, chuyển sang hỏi lỗi
+      // cụ thể; người dùng mô tả xong mới tìm hướng dẫn xử lý lỗi.
+      if (action.intent?.id) excludedIntentIds.add(action.intent.id);
+      if (action.kind === 'error') {
+        askChatbot(action.question, { forcedKind: 'guide', skipUser: true });
+        return;
+      }
+      wrongAnswerFlow = { question: action.question, menuPath: action.menuPath || [] };
+      appendChat('His 4.0',
+        'Xin lỗi, câu trả lời vừa rồi chưa đúng. Bạn đang gặp lỗi gì? Gõ ngắn gọn nội dung thông báo lỗi (che thông tin bệnh nhân), hoặc bấm “Đọc lỗi màn hình” nếu popup lỗi đang hiện. Tôi đã ghi nhận câu trả lời sai để gửi Admin.',
+        { status: 'answered', kind: 'error', question: action.question,
+          menuPath: action.menuPath, wrongAnswerPrompt: true, noTypewriter: true });
+    });
+    // 1.9.24: chip Nhờ admin hỗ trợ hiện luôn cạnh chip báo sai,
+    // cùng một hàng, không chờ bấm chip lỗi mới hiện.
+    const switchRow = document.createElement('div'); switchRow.className = 'error-chip-row';
+    switchRow.append(sw, makeSupportChip());
+    p.appendChild(switchRow);
+  }
+  // 1.9.8: dưới câu trả lời đầu tiên của bot chỉ một gợi ý nhỏ đọc
+  // lỗi; chưa bấm thì không đọc màn hình, không bong bóng lỗi.
+  // 1.9.10: không xử lý được thì CHỈ chip Nhờ admin hỗ trợ, không kèm
+  // Đọc lỗi màn hình; chip đọc lỗi chỉ ở đáp án đầu. Chip nhờ Admin chỉ hiện khi bot không xử lý được (miss/lỗi
+  // chưa có hướng dẫn), không hiện ở đáp án thành công.
+  const cannotHandle = who !== 'Bạn' && action?.kind
+    && (action.status === 'miss' || action.status === 'error');
+  if (who !== 'Bạn' && action?.kind && (!readErrorHintShown || cannotHandle || action.wrongAnswerPrompt)) {
+    const row = document.createElement('div'); row.className = 'error-chip-row';
+    const hint = document.createElement('button');
+    hint.type = 'button'; hint.className = 'read-error-hint';
+    hint.textContent = 'Đọc lỗi màn hình';
+    hint.setAttribute('aria-label', 'Đọc popup lỗi đang hiện trên màn hình HIS');
+    hint.addEventListener('click', () => { void readErrorScreen(); });
+    if (!cannotHandle || action.wrongAnswerPrompt) row.appendChild(hint);
+    if ((cannotHandle || action.wrongAnswerPrompt)
+        && (action.wrongAnswerPrompt || !action.question)) {
+      row.appendChild(makeSupportChip());
+    }
+    p.appendChild(row);
+    // 1.9.11: ghi chú popup chỉ đi cùng chip Đọc lỗi màn hình. Đáp án
+    // đầu đã miss thì chỉ chip Nhờ admin, không ghi chú thừa và không
+    // tiêu mất lượt gợi ý đọc lỗi của đáp án thường sau đó.
+    if (!cannotHandle && !action.wrongAnswerPrompt && !readErrorHintShown) {
+      readErrorHintShown = true;
+      const note = document.createElement('span');
+      note.className = 'read-error-note';
+      note.textContent = 'Bấm vào nếu màn hình hiện popup thông báo lỗi. Chatbot tự đọc lỗi popup và tìm hướng dẫn xử lý trong kho kiến thức đã có; nếu chưa có sẽ ghi nhận lỗi để gửi Admin.';
+      p.appendChild(note);
+    }
   }
   renderChatActions(p, msg);
+  };
+  const typewriterState = typewriterEligible
+    ? prepareChatTypewriter(p, plain, prefixHtml, fullBodyHtml, renderExtras,
+      mascotOutcomeForAction(action))
+    : null;
+  if (!typewriterState) renderExtras();
   if (who !== 'Bạn' && chatOutputBuffer) { chatOutputBuffer.push(p); return p; }
   log.appendChild(p);
   log.scrollTop = log.scrollHeight;
+  if (typewriterState) scheduleChatTypewriter(typewriterState);
   return p;
 }
 
 
+async function submitSupportRequest(flow, code) {
+  let recorded = null;
+  try { recorded = await globalThis.HisUnanswered?.recordSupport?.(
+    { unitCode: code, question: flow.question, menu: flow.menu, msgCode: flow.msgCode, accountName: lastHeaderIdentity?.loginName || '' }); } catch (error) { recorded = null; }
+  if (!recorded?.recorded) {
+    appendChat('His 4.0', 'Tôi chưa ghi nhận được yêu cầu (nội dung có thể chứa dữ liệu nhạy cảm hoặc hàng chờ đã đầy). Bạn thử lại hoặc liên hệ Admin trực tiếp nhé.',
+      { status: 'answered', kind: 'guide' });
+    return;
+  }
+  let sent = false;
+  try { sent = (await globalThis.HisUnanswered?.autoSendSupport?.())?.ok === true; } catch (error) { sent = false; }
+  appendChat('His 4.0', sent
+    ? `Đã gửi yêu cầu hỗ trợ cho Admin (mã đơn vị ${code}). Admin sẽ vào xử lý cho đơn vị của bạn.`
+    : `Đã ghi nhận yêu cầu hỗ trợ (mã đơn vị ${code}). Hệ thống sẽ tự gửi Admin ngay khi kênh gửi sẵn sàng.`,
+    { status: 'answered', kind: 'guide' });
+}
+
 async function recordFeedback(item) {
   try {
-    // Chỉ đọc/ghi hisFeedback dạng mảng; không chạm học liệu đã lưu.
+    // 1.9.4 P0-007: kho góp ý cũ hisFeedback không còn là đường vòng.
+    // Chỉ trường trong allowlist, câu qua cổng nhạy cảm dùng chung trước
+    // khi ghi; bí mật không lưu, nghi nhạy cảm chỉ giữ bản đã che + cờ.
+    // Dữ liệu cũ trong storage không bị xóa/ghi lại tại đây.
+    const assessed = assessSensitive(item?.question || '');
+    if (assessed.secret || !assessed.text) return;
     const data = await chrome.storage.local.get('hisFeedback');
     const list = Array.isArray(data.hisFeedback) ? [...data.hisFeedback] : [];
     let version = '';
     try { version = chrome.runtime.getManifest().version || ''; } catch (error) { /* ngoài extension */ }
-    list.push({ ...item, at: new Date().toISOString(), version });
+    list.push({
+      type: item?.type === 'wrong-answer' ? 'wrong-answer' : 'other',
+      question: assessed.text.slice(0, 500),
+      kind: item?.kind === 'error' ? 'error' : 'guide',
+      suspect: assessed.suspect,
+      at: new Date().toISOString(), version,
+    });
     await chrome.storage.local.set({ hisFeedback: list.slice(-500) });
+    // 1.9.14: phản hồi thật vào hàng chờ riêng rồi tự gửi relay công khai
+    // (💬 Phản hồi), không cần Admin/cấu hình. Nghi nhạy cảm chỉ ở máy.
+    const queue = globalThis.HisUnanswered;
+    const built = queue?.buildFeedback?.({
+      type: 'wrong', question: assessed.text,
+      comment: item?.kind === 'error'
+        ? 'Người dùng báo đáp án chưa đúng loại: cần hướng dẫn xử lý lỗi.'
+        : 'Người dùng báo đáp án chưa đúng loại: cần hướng dẫn thao tác.',
+      relatedMenu: Array.isArray(item?.menuPath) ? item.menuPath : '',
+      accountName: lastHeaderIdentity?.loginName || '',
+    });
+    if (built?.ok && queue?.enqueueFeedback) {
+      const queued = await queue.enqueueFeedback(built.record);
+      if (queued?.ok && built.record.status === 'pending') {
+        void queue.autoSendFeedback?.().catch(() => {});
+        void remindUnitCodeOnce();
+      }
+    }
   } catch (error) { /* lưu góp ý là phụ, không chặn chat */ }
+}
+// Xuất góp ý cũ: che lại từng bản ghi (kể cả bản nguyên văn trước 1.9.4),
+// bỏ trường lạ; không sửa/xóa storage gốc. Hòa giải vòng 3: metadata
+// cũng qua allowlist chặt (bản ghi chế có thể giấu dữ liệu nhạy cảm
+// trong type/at/version), và câu bị cổng nhạy cảm chặn thì ẩn TOÀN BỘ
+// trong bản xuất — bản đã che từng phần vẫn có thể còn phần nghi mà
+// regex không bắt. Chỉ đổi bản xuất; chính sách lưu góp ý mới giữ nguyên.
+function legacyFeedbackAt(value) {
+  if (typeof value !== 'string') return '';
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2}))?$/);
+  if (!m) return '';
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  // Date.parse tự cuộn 30/02 sang tháng 3 nên kiểm lịch thật tại đây.
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return '';
+  if (m[4] !== undefined
+    && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
+  const offset = m[8] && m[8] !== 'Z' ? m[8].match(/^[+-](\d{2}):?(\d{2})$/) : null;
+  if (offset && (Number(offset[1]) > 14 || Number(offset[2]) > 59)) return '';
+  const time = Date.parse(m[4] === undefined ? `${value}T00:00:00.000Z` : value);
+  // Cùng biên hợp lý với relay: góp ý của addon không thể trước 2020
+  // (ISO hợp lệ mang ngày sinh cũng bị loại) hay xa hơn 7 ngày tới.
+  if (!Number.isFinite(time) || time < Date.UTC(2020, 0, 1)
+    || time > Date.now() + 7 * 24 * 3600 * 1000) return '';
+  return m[4] === undefined ? value : new Date(time).toISOString();
+}
+function scrubLegacyFeedback(list) {
+  return (Array.isArray(list) ? list : []).map((item) => {
+    const assessed = assessSensitive(typeof item?.question === 'string' ? item.question : '');
+    return {
+      // Đúng enum recordFeedback từng ghi; loại lạ thành 'unknown'.
+      type: ['wrong-answer', 'other'].includes(item?.type) ? item.type : 'unknown',
+      question: assessed.blocked
+        ? '[đã ẩn toàn bộ: nghi dữ liệu nhạy cảm]'
+        : assessed.text.slice(0, 500),
+      kind: item?.kind === 'error' ? 'error' : 'guide',
+      suspect: item?.suspect === true || assessed.blocked,
+      at: legacyFeedbackAt(item?.at),
+      // Chỉ semver của addon, có hoặc không hậu tố -test.
+      version: typeof item?.version === 'string'
+        && /^(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2})(?:-test)?$/.test(item.version)
+        ? item.version : '',
+    };
+  });
 }
 // Nhận diện màn hình HIS đang mở theo route + bản đồ menu.
 let hisCurrentScreen = null;
@@ -2974,13 +4286,70 @@ function matchMenuByRoute(route) {
   const matches = bestMenuMatches(route, screenMenuEntries());
   return matches.entries.length === 1 ? matches.entries[0] : null;
 }
+// Route/tab trong docs/BAN-DO-MENU-HIS.md chưa có trong bản đồ trả lời:
+// chỉ dùng nhận diện màn hình, không đổi kho trả lời/Smart Menu/đường
+// Highlight và không viết bước bấm cho phần chưa khảo sát form. Đối chiếu
+// 17/12/2026: Viện phí B18/B20/B22/B23, route cha Xét nghiệm (bản đồ ghi
+// /xet-nghiem, MENU_MAP chỉ có route con), tab Thống kê CĐHA, KSK theo
+// đoàn (route cha + menu trái), tab Lịch sử duyệt phát, Import dữ liệu,
+// Map danh mục liên thông His 4.0, Công cụ dược, Tra cứu, 4 mục Hồ Sơ
+// Bệnh Án còn thiếu. KHÔNG thêm: tiền tố dm-khang-sinh-do (bản đồ ghi là
+// tiền tố, không phải màn hình), tab ds-phieu-yeu-cau của Quản lý đơn bán
+// hàng (bản đồ rút gọn "..." không rõ cha), Danh mục chung/dược chỉ tên.
+const SCREEN_ONLY_ENTRIES = [
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn'], '/new/his/ngoaitru/ksk-theo-doan'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Danh mục', 'DM gói dịch vụ'], '/new/his/ngoaitru/ksk-theo-doan/dm-goi-dich-vu'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Danh mục', 'DM công ty'], '/new/his/ngoaitru/ksk-theo-doan/dm-congty'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Danh mục', 'DM phân loại sức khỏe'], '/new/his/ngoaitru/ksk-theo-doan/dm-phan-loai-suc-khoe'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Danh mục', 'DM đề nghị tổng quát'], '/new/his/ngoaitru/ksk-theo-doan/dm-de-nghi-tong-quat'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Hợp đồng khám sức khỏe'], '/new/his/ngoaitru/ksk-theo-doan/hop-dong-ksk'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Hội đồng điều trị'], '/new/his/ngoaitru/ksk-theo-doan/hoi-dong-dieu-tri/danh-sach'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Cấu hình dịch vụ'], '/new/his/ngoaitru/ksk-theo-doan/cau-hinh-dv'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Đăng ký dịch vụ'], '/new/his/ngoaitru/ksk-theo-doan/dang-ky-dv'],
+  [['Ngoại trú', 'Khám sức khỏe theo đoàn', 'Thanh toán viện phí'], '/new/his/ngoaitru/ksk-theo-doan/thanh-toan/thanh-toan-vp'],
+  [['Viện phí và bảo hiểm', 'Quản lý kết nối liên thông dữ liệu khám sức khỏe'], '/new/his/vien-phi/lien-thong-dl-ksk'],
+  [['Viện phí và bảo hiểm', 'Job gửi checkin cổng BHXH'], '/new/his/vien-phi/ds-benh-nhan-checkin'],
+  [['Viện phí và bảo hiểm', 'Quản lý liên thông cổng bệnh không lây'], '/new/his/vien-phi/lien-thong-dl-ncd'],
+  [['Viện phí và bảo hiểm', 'Danh mục quy tắc check XML'], '/new/his/vien-phi/cau-hinh-rule-xml'],
+  [['Cận lâm sàng & Module khác', 'Xét nghiệm'], '/new/his/cls-module-khac/xet-nghiem'],
+  [['Cận lâm sàng & Module khác', 'CDHA và TDCN', 'Thực hiện CĐHA và TDCN'], '/new/his/cls-module-khac/cdha-va-tdcn/thong-ke-benh-nhan'],
+  [['Dược', 'Duyệt phát thuốc ngoại trú'], '/new/his/duoc/duyet-phat-thuoc-ngoai-tru/ls-duyet-phat-thuoc'],
+  [['Dược', 'Import dữ liệu', 'Import danh mục thuốc vât tư'], '/new/his/duoc/import-du-lieu/import-dm-tvt'],
+  [['Dược', 'Import dữ liệu', 'Import danh mục thuốc vât tư'], '/new/his/duoc/import-du-lieu/import-dm-tvt/import-danh-muc-tvt-bhxh'],
+  [['Dược', 'Import dữ liệu', 'Import số lượng tồn kho'], '/new/his/duoc/import-du-lieu/import-sl-ton-kho'],
+  [['Dược', 'Liên thông dược', 'Map danh mục liên thông His 4.0 - His 4.0'], '/new/his/duoc/lienthong/map-dm-lt-his4'],
+  [['Dược', 'Công cụ dược', 'Tool kiểm tra lệch với báo cáo 19, 20'], '/new/his/duoc/tool-duoc/tool-kt-lech-bc-duoc'],
+  [['Dược', 'Công cụ dược', 'Thay đổi số lô, hạn dùng'], '/new/his/duoc/tool-duoc/tool-cap-nhat-sl-hd'],
+  [['Dược', 'Công cụ dược', 'Cập nhật giá thuốc, vật tư'], '/new/his/duoc/tool-duoc/tool-cap-nhat-gia-tvt'],
+  [['Dược', 'Công cụ dược', 'Cập nhật ngày nhập xuất, duyệt'], '/new/his/duoc/tool-duoc/tool-cap-nhat-ngay-nx-duyet'],
+  [['Dược', 'Công cụ dược', 'Tool đối chiếu danh mục thuốc/vật tư với cổng'], '/new/his/duoc/tool-duoc/tool-doi-chieu-dm-tvt-tu-cong'],
+  [['Dược', 'Công cụ dược', 'Cập nhật số lô, hạn dùng theo phiếu nhập'], '/new/his/duoc/tool-duoc/cap-nhat-sl-hd-theo-phieu-nhap'],
+  [['Báo cáo và tra cứu', 'Tra cứu'], '/new/his/bao-cao/tra-cuu'],
+  [['Hồ Sơ Bệnh Án', 'EMR - Duyệt lãnh đạo'], '/new/his/emr/duyet-lanh-dao'],
+  [['Hồ Sơ Bệnh Án', 'Theo dõi lưu trữ'], '/new/his/emr/theo-doi-luu-tru'],
+  [['Hồ Sơ Bệnh Án', 'Kết xuất'], '/new/his/emr/ket-xuat'],
+  [['Hồ Sơ Bệnh Án', 'Theo dõi lịch sử ký số'], '/new/his/emr/tra-cuu-logs/logs-kyso'],
+].map(([menuPath, route]) => ({ title: menuPath.at(-1), menuPath, route, screenOnly: true }));
+// Màn hình thuộc nhóm mơ hồ/kết nối đã giữ khóa trong code (HL7 có trường
+// xác thực + log mã bệnh án, Cấu hình liên thông dược có mật khẩu/khóa):
+// nhận diện là màn hình hệ thống cho người thường, Admin mới thấy tên.
+// Trước đây hai route này chỉ có trong STEP_NAV nên panel nói "chưa nhận
+// diện" và cổng nhãn form cũng không chặn được. Không đưa vào
+// lockedMenuEntries() để không đổi đường trả lời câu hỏi.
+const SCREEN_LOCKED_ENTRIES = [
+  [['Cận lâm sàng & Module khác', 'HL7 FHIR Configuration', 'Test kết nối'], '/new/his/cls-module-khac/hl7-fhir-config/test-ket-noi'],
+  [['Cận lâm sàng & Module khác', 'HL7 FHIR Configuration', 'Message log'], '/new/his/cls-module-khac/hl7-fhir-config/message-log'],
+  [['Dược', 'Liên thông dược', 'Cấu hình liên thông'], '/new/his/duoc/lienthong/cauhinh-lt'],
+].map(([menuPath, route]) => ({ title: menuPath.at(-1), menuPath, route, screenOnly: true }));
+function screenLockedEntries() { return [...lockedMenuEntries(), ...SCREEN_LOCKED_ENTRIES]; }
 // Các tab Tiếp nhận trong bản đồ có route riêng nhưng cùng một chức năng
 // Tiếp nhận khám bệnh; thêm riêng cho nhận diện màn hình, không đổi kho
 // trả lời hay đường Highlight.
 function screenMenuEntries() {
   const tiepNhan = MENU_MAP_ENTRIES.find((entry) => entry.route === '/new/his/ngoaitru/tnkb/tiepnhan');
-  if (!tiepNhan) return MENU_MAP_ENTRIES;
-  return [...MENU_MAP_ENTRIES,
+  const base = [...visibleMenuEntries(false), ...SCREEN_ONLY_ENTRIES];
+  if (!tiepNhan) return base;
+  return [...base,
     { ...tiepNhan, route: '/new/his/ngoaitru/tnkb/ds-tiepnhan' },
     { ...tiepNhan, route: '/new/his/ngoaitru/tnkb/ds-benh-nhan-hen-kham' },
     { ...tiepNhan, route: '/new/his/ngoaitru/tnkb/tiepnhan/ds-phieu-chi-dinh' }];
@@ -2999,7 +4368,7 @@ function bestMenuMatches(route, entries) {
   if (!segments.length) return { depth: 0, entries: [] };
   let best = { depth: 0, entries: [] };
   for (const entry of entries || []) {
-    const leaf = routeSegments(entry.route).map(cleanRouteSegment);
+    const leaf = routeSegments(entry.route); // route ban do la slug that, khong che thanh :id
     // Tiền tố triển khai có thể khác bản đồ (thiếu /new, thiếu /new/his
     // hoặc thêm tiền tố trước đó): chỉ khớp phần lõi sau đoạn "his",
     // nguyên vẹn và liên tục theo từng đoạn. Đoạn sau lá là màn hình con
@@ -3008,10 +4377,14 @@ function bestMenuMatches(route, entries) {
     const hisAt = leaf.indexOf('his');
     const core = hisAt >= 0 ? leaf.slice(hisAt + 1) : leaf;
     if (!core.length || core.length > segments.length) continue;
-    let found = false;
-    for (let at = 0; at + core.length <= segments.length && !found; at++) {
-      found = core.every((segment, i) => segment === segments[at + i]);
-    }
+    // Route co doan "his" thi loi phai bat dau ngay sau do (tien to trien
+    // khai nam TRUOC his); khong khop loi nam giua mot route la khac.
+    // Route khong co "his" (thieu /new/his, hash, them tien to ung dung)
+    // moi quet vi tri bat dau. Doan sau la la man hinh con nen van nhan.
+    const hisInRoute = segments.indexOf('his');
+    const starts = hisInRoute >= 0 ? [hisInRoute + 1]
+      : segments.map((_, i) => i).filter((i) => i + core.length <= segments.length);
+    const found = starts.some((at) => core.every((segment, i) => segment === segments[at + i]));
     if (!found) continue;
     if (core.length > best.depth) best = { depth: core.length, entries: [entry] };
     else if (core.length === best.depth) best.entries.push(entry);
@@ -3033,8 +4406,7 @@ function menuMatchesLabel(matches) {
 function errorMenuLabel(route) {
   if (!routeSegments(route).length) return '';
   const user = bestMenuMatches(route, screenMenuEntries());
-  const admin = typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? bestMenuMatches(route, ADMIN_MENU_ENTRIES) : { depth: 0, entries: [] };
+  const admin = bestMenuMatches(route, screenLockedEntries());
   if (!adminUnlocked()) {
     // Không lộ đường cấu hình/quản trị cho người thường, kể cả tên màn hình
     // lấy từ giao diện; lá thường dài hơn hẳn thì vẫn là màn hình thường.
@@ -3049,8 +4421,7 @@ function errorMenuLabel(route) {
 }
 function errorMenuEntry(route) {
   const user = bestMenuMatches(route, screenMenuEntries());
-  const admin = typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? bestMenuMatches(route, ADMIN_MENU_ENTRIES) : { depth: 0, entries: [] };
+  const admin = bestMenuMatches(route, screenLockedEntries());
   if (!adminUnlocked()) return admin.entries.length && admin.depth >= user.depth ? null
     : user.entries.length === 1 ? user.entries[0] : null;
   const best = admin.depth > user.depth ? admin : user.depth > admin.depth ? user : { entries: [] };
@@ -3061,33 +4432,72 @@ function errorMenuEntry(route) {
 // chỉ ở tại máy, không gửi AI.
 const TIEP_NHAN_TABS = ['Tiếp nhận bệnh nhân', 'Danh sách bệnh nhân tiếp nhận',
   'Danh sách bệnh nhân hẹn khám', 'Danh sách phiếu đã chỉ định'];
+// Dự phòng Khám bệnh chi tiết (ảnh thật 16/12/2026: route chi tiết chưa
+// biết nên không đoán route; bestMenuMatches đòi đủ lõi route lá liên tục
+// nên route con thay đoạn lá sẽ trượt). Chỉ nhận khi tổ hợp nhãn
+// allowlist đủ chắc: menu Ngoại trú đang chọn + tab Danh sách khám bệnh,
+// hoặc menu Ngoại trú + ít nhất 3 mục lượt khám trong đó ít nhất 2 mục
+// đặc trưng. Nhãn chỉ tại máy, không gửi AI/hàng chờ.
+const EXAM_SECTIONS = ['Kết quả khám tổng hợp', 'DS phiếu đã chỉ định', 'Khám lâm sàng',
+  'Chỉ định dịch vụ CLS', 'Chỉ định dịch vụ khác', 'Chỉ định thuốc, vật tư',
+  'Xử trí khám bệnh', 'Danh sách phiếu', 'CSSK Bà mẹ & Trẻ em', 'In ấn',
+  'Bệnh án chi tiết', 'Khám sức khỏe'];
+const EXAM_STRONG_SECTIONS = ['Kết quả khám tổng hợp', 'Khám lâm sàng',
+  'Chỉ định dịch vụ CLS', 'Chỉ định thuốc, vật tư', 'Xử trí khám bệnh'];
+function examLabelsMatch(navLabels) {
+  // Menu cap 1 dang chon KHAC Ngoai tru thi khong doan; khong doc duoc
+  // menu cap 1 (selector active cua HIS chua xac minh) thi to hop phai
+  // chat hon: tab Danh sach kham benh + it nhat 2 muc luot kham, hoac
+  // >=3 muc trong do >=2 dac trung. Mot nhan don le khong du.
+  if (navLabels?.topMenu && navLabels.topMenu !== 'Ngoại trú') return null;
+  const sections = [...new Set((navLabels?.examSections || []).filter((x) => EXAM_SECTIONS.includes(x)))];
+  const strong = sections.filter((x) => EXAM_STRONG_SECTIONS.includes(x));
+  const enough = navLabels?.topMenu === 'Ngoại trú'
+    ? navLabels.tab === 'Danh sách khám bệnh' || (sections.length >= 3 && strong.length >= 2)
+    : (navLabels?.tab === 'Danh sách khám bệnh' && sections.length >= 2)
+      || (sections.length >= 3 && strong.length >= 2);
+  if (!enough) return null;
+  return { section: EXAM_SECTIONS.includes(navLabels.examSection) ? navLabels.examSection : '' };
+}
 function recognizeHisRoute(route, navLabels) {
   const user = bestMenuMatches(route, screenMenuEntries());
-  const admin = typeof ADMIN_MENU_ENTRIES !== 'undefined'
-    ? bestMenuMatches(route, ADMIN_MENU_ENTRIES) : { depth: 0, entries: [] };
+  const admin = bestMenuMatches(route, screenLockedEntries());
   const system = !adminUnlocked() && admin.entries.length > 0 && admin.depth >= user.depth;
   const entry = errorMenuEntry(route);
-  if (entry) return { entry, system, matchedBy: 'route' };
-  // Dự phòng Khám bệnh: form Chỉ định dịch vụ CLS và các nhóm menu trái
-  // trong lượt khám có route con chưa có trong bản đồ. Tín hiệu: menu
-  // trái đang chọn / tiêu đề form (allowlist trong content script),
-  // hoặc route thuộc nhánh ngoaitru/kb.
+  const exam = !system ? examLabelsMatch(navLabels) : null;
+  if (entry) return { entry, system, matchedBy: 'route',
+    section: entry.route === '/new/his/ngoaitru/kb/ds-khambenh' ? (exam?.section || '') : '' };
+  if (exam) {
+    const kham = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/ngoaitru/kb/ds-khambenh');
+    if (kham) return { entry: kham, system, matchedBy: 'labels', section: exam.section };
+  }
   if (!system) {
-    const khamLabel = navLabels?.leftMenu || navLabels?.formTitle || '';
-    if (khamLabel) {
-      const hit = MENU_MAP_ENTRIES.find((item) => item.title === khamLabel
-        && item.menuPath[0] === 'Ngoại trú' && item.menuPath[1] === 'Khám bệnh');
-      if (hit) return { entry: hit, system, matchedBy: navLabels?.leftMenu ? 'left-menu' : 'form-title' };
-    }
     const segs = routeSegments(route);
-    if (segs.includes('dieu-tri-ngoai-tru')) {
-      const dtnt = MENU_MAP_ENTRIES.find((item) => item.menuPath.join('|') === 'Điều trị ngoại trú|Điều trị ngoại trú');
-      if (dtnt) return { entry: dtnt, system, matchedBy: 'route-prefix' };
-    }
-    const kbAt = segs.indexOf('ngoaitru');
-    if (kbAt >= 0 && segs[kbAt + 1] === 'kb') {
+    const pair = (x, y) => segs.some((v, i) => v === x && segs[i + 1] === y);
+    // Nhánh route Khám chỉ nhận kèm tín hiệu Ngoại trú/tab/tiêu đề form
+    // CLS allowlist; một nhãn chung hay tiêu đề đứng một mình không đủ.
+    if (pair('ngoaitru', 'kb') && (navLabels?.topMenu === 'Ngoại trú'
+        || navLabels?.tab === 'Danh sách khám bệnh'
+        || navLabels?.formTitle === 'Chỉ định dịch vụ CLS')) {
       const kham = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/ngoaitru/kb/ds-khambenh');
-      if (kham) return { entry: kham, system, matchedBy: 'route-prefix' };
+      if (kham) return { entry: kham, system, matchedBy: 'route-branch',
+        section: navLabels?.formTitle === 'Chỉ định dịch vụ CLS' ? navLabels.formTitle : '' };
+    }
+    // Nhanh Tiep nhan: route con la duoi ngoaitru/tnkb chi nhan kem tin
+    // hieu Ngoai tru/tab Tiep nhan allowlist, nhu nhanh Kham o tren.
+    if (pair('ngoaitru', 'tnkb') && (navLabels?.topMenu === 'Ngoại trú'
+        || TIEP_NHAN_TABS.includes(navLabels?.tab))) {
+      const tiepNhan = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/ngoaitru/tnkb/tiepnhan');
+      if (tiepNhan) return { entry: tiepNhan, system, matchedBy: 'route-branch', section: '' };
+    }
+    // DTNT: phân biệt dtnt với mo-dtnt trước tiền tố; anh em lạ không đoán.
+    if (pair('dieu-tri-ngoai-tru', 'mo-dtnt')) {
+      const mo = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/dieu-tri-ngoai-tru/mo-dtnt');
+      if (mo) return { entry: mo, system, matchedBy: 'route-branch', section: '' };
+    }
+    if (pair('dieu-tri-ngoai-tru', 'dtnt')) {
+      const ds = MENU_MAP_ENTRIES.find((item) => item.route === '/new/his/dieu-tri-ngoai-tru/dtnt/ds-benh-nhan');
+      if (ds) return { entry: ds, system, matchedBy: 'route-branch', section: '' };
     }
   }
   if (!system && navLabels?.topMenu === 'Ngoại trú' && TIEP_NHAN_TABS.includes(navLabels?.tab)) {
@@ -3096,13 +4506,68 @@ function recognizeHisRoute(route, navLabels) {
   }
   return { entry: null, system, matchedBy: '' };
 }
+function screenDisplayName(screen) {
+  return screen?.entry?.title
+    ? screen.entry.title + (screen.section ? ` • ${screen.section}` : '') : '';
+}
+let lastNavDiagnosticCopy = '';
+// Chép chẩn đoán menu đã lọc (chỉ phiên Admin): lấy chẩn đoán mới nhất
+// từ tab HIS trước khi chép để đúng lần Highlight/Tự mở vừa fail.
+async function copyNavDiagnostic() {
+  if (!adminUnlocked()) return false;
+  try { await detectHisScreen(); } catch (error) { /* dùng bản đã có */ }
+  if (!lastNavDiagnosticCopy) return false;
+  try {
+    await navigator.clipboard.writeText(lastNavDiagnosticCopy);
+    return true;
+  } catch (error) { return false; }
+}
 function renderScreenDiagnostic(screen) {
   const moduleEl = document.getElementById('screen-module');
   const urlEl = document.getElementById('screen-url');
   if (moduleEl) moduleEl.innerHTML = screen?.entry
     ? `<b>Chức năng:</b> ${escapeHtml(screen.entry.title)}<br><b>Menu:</b> ${escapeHtml(screen.entry.menuPath.join(' → '))}`
     : `<b>Chức năng:</b> ${screen?.system ? 'màn hình hệ thống' : 'chưa nhận diện'}`;
-  if (urlEl) urlEl.innerHTML = `<b>Route an toàn:</b> ${escapeHtml(screen?.route || '—')} • ${screen?.matchedBy === 'route' ? 'khớp route' : screen?.matchedBy === 'tab' ? 'khớp tab' : screen?.matchedBy === 'left-menu' ? 'khớp menu trái' : screen?.matchedBy === 'form-title' ? 'khớp tiêu đề form' : screen?.matchedBy === 'route-prefix' ? 'khớp nhánh route Khám bệnh' : screen?.system ? 'màn hình hệ thống' : 'chưa khớp'} • <b>Menu đang chọn:</b> ${escapeHtml(screen?.navLabels?.topMenu || '—')} • <b>Tab đang chọn:</b> ${escapeHtml(screen?.navLabels?.tab || '—')}`;
+  const matched = { route: 'khớp route', tab: 'khớp tab', labels: 'khớp nhãn điều hướng',
+    'route-branch': 'khớp nhánh route + nhãn' }[screen?.matchedBy]
+    || (screen?.system ? 'màn hình hệ thống' : 'chưa khớp');
+  let html = `<b>Route an toàn:</b> ${escapeHtml(screen?.route || '—')} • ${matched} • <b>Menu đang chọn:</b> ${escapeHtml(screen?.navLabels?.topMenu || '—')} • <b>Tab đang chọn:</b> ${escapeHtml(screen?.navLabels?.tab || '—')}`;
+  // Chan doan ky thuat chi trong phien Admin (muc nay von an voi nguoi
+  // thuong, va khong ghi noi dung ky thuat vao DOM khi chua mo Admin):
+  // route da che dinh danh o tren, so ung vien tung cap lan dieu huong
+  // gan nhat, nhan menu vung dieu huong content script da loc. Khong
+  // than trang/bang/gia tri o/ho so, khong gui AI, khong luu storage.
+  if (adminUnlocked() && screen?.diagnostic) {
+    const last = screen.diagnostic.lastNav;
+    const steps = Array.isArray(last?.steps) ? last.steps.filter(Boolean) : [];
+    html += `<br><b>Điều hướng gần nhất:</b> ${last
+      ? `${escapeHtml(last.mode || '—')} • ${escapeHtml((last.path || []).join(' → '))} • ${escapeHtml(last.outcome || 'đang chạy')}`
+        + (steps.length ? ` • ứng viên: ${steps.map((x) => `cấp ${Number(x.index) + 1} “${escapeHtml(x.label || '')}”=${Number(x.candidates) || 0}${x.container ? '' : ' (không container)'}`).join('; ')}` : '')
+        + (last.overflow ? ` • menu ⋮: ${escapeHtml(last.overflow)}` : '')
+      : 'chưa có lần điều hướng nào trong tab này'}`;
+    const labels = Array.isArray(screen.diagnostic.navMenuLabels)
+      ? screen.diagnostic.navMenuLabels.slice(0, 80) : [];
+    html += `<br><b>Nhãn menu vùng điều hướng (${labels.length}):</b> ${labels.map(escapeHtml).join(' · ') || '—'}`;
+    const top = screen.diagnostic.topMenu;
+    if (top) {
+      html += `<br><b>Chẩn đoán menu cấp 1:</b> ${escapeHtml(top.wantedLabel || '—')}`
+        + ` • ứng viên ${Number(top.candidateCount) || 0}, đạt ${Number(top.acceptedCount) || 0}`
+        + ` • nhãn cùng dải trên: ${(top.topLabels || []).map(escapeHtml).join(' · ') || '—'}`;
+      // Chỉ dữ liệu chẩn đoán đã lọc từ content script: nhãn cấp 1,
+      // tag/class đã lọc, rect, lý do loại, version. Không route/nội dung.
+      lastNavDiagnosticCopy = JSON.stringify({
+        contentScriptVersion: top.contentScriptVersion || '',
+        wantedLabel: top.wantedLabel || '', topLabels: top.topLabels || [],
+        candidateCount: top.candidateCount || 0, acceptedCount: top.acceptedCount || 0,
+        candidates: top.candidates || [],
+        lastNav: last ? { mode: last.mode || '', path: last.path || [],
+          outcome: last.outcome || '', steps: steps, overflow: last.overflow || '' } : null,
+      }, null, 2);
+    } else lastNavDiagnosticCopy = '';
+  } else lastNavDiagnosticCopy = '';
+  const copyButton = document.getElementById('btn-copy-nav-diagnostic');
+  if (copyButton) copyButton.hidden = !(adminUnlocked() && lastNavDiagnosticCopy);
+  if (urlEl) urlEl.innerHTML = html;
 }
 // Mặc định content script chỉ trả route sạch/module. Đếm cấu trúc chỉ
 // khi structure:true (nút Phân tích màn hình), đếm trạng thái bệnh nhân
@@ -3115,6 +4580,8 @@ async function detectHisScreen(options = {}) {
       type: 'his-chatbot-analyze-screen',
       structure: options.structure === true,
       status: options.status === true,
+      // Chi phien Admin moi xin chan doan dieu huong/nhan menu.
+      diagnostic: adminUnlocked() === true,
     });
     if (response?.ok) {
       hisCurrentScreen = { ...response.data, ...recognizeHisRoute(response.data.route, response.data.navLabels) };
@@ -3162,7 +4629,7 @@ function renderAdminBadge() {
   // AI/API, Câu chưa trả lời, Phản hồi câu trả lời) chỉ hiện trong phiên
   // Admin đang mở; người thường không thấy thẻ/nút gợi ý Admin nào. Đây
   // chỉ che giao diện, không phải bảo mật; hàng chờ/AI phía sau giữ nguyên.
-  for (const id of ['screen-section', 'ai-section', 'unanswered-section', 'feedback-section']) {
+  for (const id of ['sync-code-section', 'screen-section', 'ai-section', 'unanswered-section', 'feedback-section']) {
     const section = $(id); if (section) section.hidden = !unlocked;
   }
   if (unlocked) {
@@ -3171,6 +4638,8 @@ function renderAdminBadge() {
     const ss = String(seconds % 60).padStart(2, '0');
     $('admin-badge-text').textContent = `ADMIN — phiên còn ${mm}:${ss}`;
   } else if (adminWasUnlocked) {
+    if (adminLearnFlow) adminLearnExpiredPending = true;
+    adminLearnFlow = null;
     appendChat('His 4.0', 'Phiên Admin đã hết hạn và tự khóa. Chatbot trở lại phạm vi người dùng cuối.');
   }
   adminWasUnlocked = unlocked;
@@ -3180,6 +4649,8 @@ if (typeof document !== 'undefined' && $('admin-bar')) {
   setInterval(renderAdminBadge, 1000);
   $('admin-lock').addEventListener('click', () => {
     adminGate?.lock();
+    if (adminLearnFlow) adminLearnExpiredPending = true;
+    adminLearnFlow = null;
     adminWasUnlocked = false;
     renderAdminBadge();
     appendChat('His 4.0', 'Đã khóa chế độ Admin. Chatbot trở lại phạm vi người dùng cuối.');
@@ -3256,7 +4727,16 @@ function handleDelayedAdminFlow(flow) {
 function handleAdminFlow(flow) {
   if (flow.type === 'not-understood') appendChat('His 4.0', flow.text);
 }
+// Xoa highlight/badge/icon cu tren HIS khi doi cau hoi/xoa chat:
+// chi Highlight theo buoc dang huong dan hoac nguoi dung bam yeu cau.
+async function clearHisHighlight() {
+  try {
+    const tab = await findHisTab();
+    if (tab?.id) await sendHisMessage(tab, { type: 'his-chatbot-clear-highlight' });
+  } catch (error) { /* tab HIS vang: khong co highlight de xoa */ }
+}
 async function askChatbot(question, options = {}) {
+  void clearHisHighlight();
   const q = clean(question);
   if (!q) return;
   const sentAt = Date.now();
@@ -3265,19 +4745,36 @@ async function askChatbot(question, options = {}) {
   $('chat-input').value = '';
   chatPendingTurns += 1;
   showChatTyping();
+  const generation = chatGeneration;
   const turn = async () => {
+    if (generation !== chatGeneration) { chatPendingTurns -= 1; return; }
     const outputs = [];
     chatOutputBuffer = outputs;
     try {
-      await processChatbotQuestion(q, options);
+      await processChatbotQuestion(q, { ...options, rawQuestion: question });
     } catch (error) {
-      appendChat('His 4.0', 'Tôi chưa xử lý được câu này. Bạn thử hỏi lại sau ít phút nhé.');
+      appendChat('His 4.0', 'Tôi chưa xử lý được câu này. Bạn thử hỏi lại sau ít phút nhé.',
+        { mascotState: 'error' });
+    }
+    if (generation !== chatGeneration) {
+      chatOutputBuffer = null; chatPendingTurns -= 1; hideChatTyping(); return;
     }
     const remaining = CHAT_RESPONSE_MIN_MS - (Date.now() - sentAt);
     if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
     chatOutputBuffer = null;
     const log = $('chat-log');
     outputs.forEach((node) => log.appendChild(node));
+    // Chỉ đáp án cuối của lượt chạy chữ; thông báo phụ trước đó (vd AI
+    // chưa trả được rồi đáp án kho) hiện đủ ngay để không kéo dài lượt.
+    const typewriterStates = outputs.map((node) => node._typewriter).filter(Boolean);
+    const lastTypewriter = typewriterStates.at(-1) || null;
+    typewriterStates.slice(0, -1).forEach((state) => finishChatTypewriter(state));
+    if (chatPendingTurns > 1) showChatTyping(); else hideChatTyping();
+    log.scrollTop = log.scrollHeight;
+    // Lượt sau chỉ xử lý khi đáp án này chạy xong (hoặc người dùng bấm
+    // bong bóng hiện đủ ngay): gửi câu mới giữa chừng không mất/đảo
+    // thứ tự đáp án.
+    if (lastTypewriter) await scheduleChatTypewriter(lastTypewriter);
     chatPendingTurns -= 1;
     if (chatPendingTurns > 0) showChatTyping(); else hideChatTyping();
     log.scrollTop = log.scrollHeight;
@@ -3295,6 +4792,55 @@ async function processChatbotQuestion(q, options = {}) {
 
 
 
+  if (!options.forcedKind && wrongAnswerFlow) {
+    const flow = wrongAnswerFlow; wrongAnswerFlow = null;
+    if (/^(huy|bo qua|thoi|khong can)$/.test(qNorm.trim())) {
+      appendChat('His 4.0', 'Đã hủy. Bạn hỏi lại câu khác nhé.', { status: 'answered', kind: 'guide' });
+      return;
+    }
+    // Người dùng đã mô tả lỗi: tìm hướng dẫn xử lý lỗi, loại trừ ý
+    // định vừa trả sai; chưa có thì ghi nhận gửi Admin + thông báo.
+    let fix = chatbotAnswerDetailed(q, 'error');
+    if (fix.intent?.id && excludedIntentIds.has(fix.intent.id)) fix = { status: 'miss', kind: 'error' };
+    excludedIntentIds.clear();
+    if (fix.status === 'answered') {
+      appendChat('His 4.0', fix.text, { ...fix, question: q });
+      return;
+    }
+    let recorded = false;
+    try {
+      recorded = (await globalThis.HisUnanswered?.recordIfMiss?.({
+        result: { status: 'miss', kind: 'error' }, question: q, admin: adminUnlocked(),
+        restricted: Boolean(restrictedTopic(q)), system: isSystemError(q),
+        menu: flow.menuPath?.join(' → ') || '', field: '',
+        accountName: lastHeaderIdentity?.loginName || '',
+      }))?.recorded === true;
+      if (recorded) { void globalThis.HisUnanswered?.autoSendPending?.({ attempts: 1 }).catch(() => {}); void remindUnitCodeOnce(); }
+    } catch (error) { /* hàng chờ lỗi không chặn chat */ }
+    appendChat('His 4.0',
+      recorded
+        ? 'Tôi chưa có hướng dẫn xử lý lỗi này trong kho. Tôi đã ghi nhận và gửi Admin để bổ sung; bạn bấm “Nhờ admin hỗ trợ” nếu cần Admin vào xử lý ngay cho đơn vị.'
+        : 'Tôi chưa có hướng dẫn xử lý lỗi này trong kho và chưa ghi nhận được (nội dung có thể chứa dữ liệu nhạy cảm). Bạn bấm “Nhờ admin hỗ trợ” để Admin vào xử lý cho đơn vị.',
+      { status: 'miss', kind: 'error', question: q, menuPath: flow.menuPath });
+    return;
+  }
+  if (!options.forcedKind && supportFlow) {
+    if (/^(huy|bo qua|thoi|khong can)$/.test(qNorm.trim())) {
+      supportFlow = null;
+      appendChat('His 4.0', 'Đã hủy yêu cầu nhờ admin hỗ trợ.', { status: 'answered', kind: 'guide' });
+      return;
+    }
+    const code = q.trim().toUpperCase();
+    if (!/^(74|79|72)[0-9]{3}$/.test(code)) {
+      appendChat('His 4.0', 'Mã đơn vị gồm 5 ký tự số, bắt đầu bằng 74, 79 hoặc 72. Bạn gõ lại mã đơn vị, hoặc gõ “hủy”.',
+        { status: 'answered', kind: 'guide' });
+      return;
+    }
+    const flow = supportFlow; supportFlow = null;
+    await submitSupportRequest(flow, code);
+    return;
+  }
+  if (!options.forcedKind && await handleAdminLearnMessage(q, options.rawQuestion)) return;
   if (!options.forcedKind) {
     const small = smalltalkResult(q);
     if (small) { appendChat('His 4.0', small.text, small); return; }
@@ -3307,11 +4853,19 @@ async function processChatbotQuestion(q, options = {}) {
       appendChat('His 4.0', 'Bạn dạy theo mẫu: Học: [câu hỏi] => [câu trả lời]'); return;
     }
     const item = { question: parts[0].trim(), answer: parts.slice(1).join('=>').trim(), at: new Date().toISOString() };
+    // P2-004: quota rõ, không cắt âm thầm/không báo đã lưu khi lưu hỏng.
+    if (item.question.length > 500 || item.answer.length > 5000) {
+      appendChat('His 4.0', 'Học liệu dạy tay tối đa câu hỏi 500 ký tự và đáp án 5.000 ký tự. Anh/chị rút ngắn rồi dạy lại; chưa lưu gì.');
+      return;
+    }
     try {
       const data = await chrome.storage.local.get('hisLearned');
       const list = Array.isArray(data.hisLearned) ? data.hisLearned : [];
       list.push(item); await chrome.storage.local.set({ hisLearned: list.slice(-1000) });
-    } catch (error) {}
+    } catch (error) {
+      appendChat('His 4.0', 'Chưa lưu được học liệu (bộ nhớ addon có thể đã đầy). Dữ liệu cũ giữ nguyên.');
+      return;
+    }
     appendChat('His 4.0', `Đã học kiến thức mới: “${item.question}”. Chatbot sẽ dùng ngay trên máy này; vào Cài đặt xuất file kiến thức đã học để đồng bộ Git.`);
     return;
   }
@@ -3366,7 +4920,7 @@ async function processChatbotQuestion(q, options = {}) {
   // fallback nuốt dù có ý định; một câu đã trả lời được không bao giờ
   // kèm bong bóng "chưa rõ" (mỗi nhánh dưới đây đều return sau một thẻ).
   if (!options.forcedKind && /^(roi|sau do|tiep theo)( roi| sao| the nao| ntn)?$/.test(qNorm.trim())
-      && !matchStepIntent(q)) {
+      && !chatSessionContext && !matchStepIntent(q)) {
     appendChat('His 4.0', 'Câu hỏi chưa rõ, bạn muốn tôi hướng dẫn tiếp phần nào? Bạn chọn: tiếp nhận bệnh nhân, khám bệnh của bác sĩ, chỉ định CLS, kê thuốc, thu viện phí/BHYT, hay xử trí ra viện/hẹn khám?');
     return;
   }
@@ -3431,9 +4985,9 @@ async function processChatbotQuestion(q, options = {}) {
         if (response && response.ok) form = response.data;
       }
     } catch (error) { /* fall through to KB answer */ }
-    if (form && !adminUnlocked() && typeof ADMIN_MENU_ENTRIES !== 'undefined') {
+    if (form && !adminUnlocked()) {
       // Nhãn form cấu hình/quản trị cũng là nội dung Admin.
-      const adminMatch = bestMenuMatches(form.route, ADMIN_MENU_ENTRIES);
+      const adminMatch = bestMenuMatches(form.route, screenLockedEntries());
       const userMatch = bestMenuMatches(form.route, screenMenuEntries());
       if (adminMatch.entries.length && adminMatch.depth >= userMatch.depth) form = null;
     }
@@ -3445,7 +4999,7 @@ async function processChatbotQuestion(q, options = {}) {
       html += '<ol class="ans-steps">' + form.fields.map((f) => `<li>${escapeHtml(f.label)}${f.required ? ' *' : ''}</li>`).join('') + '</ol>';
       if (form.buttons.length) html += `<span class="ans-block"><b>Nút trên form:</b> ${form.buttons.map(escapeHtml).join(' · ')}</span>`;
       html += '<span class="ans-block">Nhập xong kiểm tra lại các trường bắt buộc rồi mới bấm nút lưu/thêm mới. Chatbot chỉ đọc nhãn trường, không đọc dữ liệu bạn đã nhập.</span>';
-      const kb = entry ? chatbotAnswerDetailed(`hướng dẫn ${entry.title}`) : null;
+      const kb = entry ? chatbotAnswerDetailed(`hướng dẫn ${entry.title}`, 'guide') : null;
       if (kb && kb.html && !kb.text.startsWith('Tôi chưa có hướng dẫn')) {
         html += `<details class="ans-more"><summary>Hướng dẫn thao tác chi tiết của chức năng</summary>${kb.html}</details>`;
       }
@@ -3453,7 +5007,13 @@ async function processChatbotQuestion(q, options = {}) {
       return;
     }
   }
+  if (!options.forcedKind && /^(huong dan )?don thuoc( o dau)?$/.test(normalizeQuestion(q))) await detectHisScreen();
   let result = chatbotAnswerDetailed(q, options.forcedKind);
+  if (result.intent?.id && excludedIntentIds.has(result.intent.id)) {
+    result = { status: 'miss', kind: options.forcedKind || 'guide',
+      text: 'Tôi chưa có hướng dẫn khác cho câu này ngoài nội dung bạn vừa báo chưa đúng. Tôi đã ghi nhận để gửi Admin bổ sung.' };
+  }
+  excludedIntentIds.clear();
   result.question = q;
   let errorPrefix = '';
   // Ngữ cảnh chắc chắn đã có cho hàng chờ câu chưa trả lời: chỉ đường
@@ -3533,8 +5093,9 @@ async function processChatbotQuestion(q, options = {}) {
         result, question: q, admin: adminUnlocked(),
         restricted: Boolean(restrictedTopic(q)), system: isSystemError(q),
         menu: unansweredContext.menu || result.menuPath?.join(' → ') || '',
-        field: unansweredContext.field,
+        field: unansweredContext.field, accountName: lastHeaderIdentity?.loginName || '',
       }))?.recorded === true;
+      if (missRecorded) { void globalThis.HisUnanswered?.autoSendPending?.({ attempts: 1 }).catch(() => {}); void remindUnitCodeOnce(); }
     } catch (error) { /* hàng chờ lỗi không được làm hỏng khung chat */ }
   }
   // Quyết định chủ dự án 2026-12-15: miss thường an toàn tự chuyển AI
@@ -3548,7 +5109,7 @@ async function processChatbotQuestion(q, options = {}) {
   const aiAllowed = kbMiss && result.kind !== 'error' && result.status !== 'blocked'
     && !options.preset && !adminUnlocked()
     && aiSettings.provider && aiSettings.key && !restrictedTopic(q) && !isSystemError(q)
-    && !clinicalTopic(q) && scrubSensitiveText(q).found.length === 0;
+    && !clinicalTopic(q) && !assessSensitive(q).blocked;
   if (aiAllowed) {
     try {
       const aiText = await askAi(q);
@@ -3566,10 +5127,10 @@ async function processChatbotQuestion(q, options = {}) {
   }
   if (!aiAllowed && kbMiss && result.kind !== 'error' && !options.preset && !adminUnlocked()
       && !restrictedTopic(q) && !isSystemError(q) && !clinicalTopic(q)
-      && scrubSensitiveText(q).found.length === 0 && !(aiSettings.provider && aiSettings.key)) {
+      && !assessSensitive(q).blocked && !(aiSettings.provider && aiSettings.key)) {
     // Miss đủ điều kiện nhưng bản cài này chưa có cấu hình AI (ví dụ cài
     // thư mục mới nên cài đặt cũ không đi theo): nói rõ thay vì im lặng.
-    appendChat('His 4.0', `Câu này kho chưa trả lời được${missRecorded ? ' và đã ghi vào hàng chờ trên máy' : ''}, nhưng AI chưa được cấu hình trên bản cài này nên chưa tự chuyển được. Bạn mở Cài đặt, chọn API HIS trên Mac của tôi, dán khóa truy cập rồi lưu lại nhé.`);
+    appendChat('His 4.0', `Chưa có hướng dẫn cho câu này${missRecorded ? ', đã ghi vào hàng chờ trên máy' : ''}. AI chưa được cấu hình trên bản cài này. Bạn mở Cài đặt, chọn API HIS trên Mac của tôi, dán khóa truy cập rồi lưu lại nhé.`);
   }
   appendChat('His 4.0', result.text, result);
 }
@@ -3580,13 +5141,29 @@ async function processChatbotQuestion(q, options = {}) {
   if(!btn||!input)return;
   btn.addEventListener('click',()=>{ if(!adminUnlocked()){appendChat('His 4.0','Thêm file học liệu chỉ dùng ở chế độ Admin.');return;} input.click(); });
   input.addEventListener('change', async ()=>{
+    // Handler tự kiểm phiên Admin, không chỉ dựa nút đã ẩn (P1-006).
+    if (!adminUnlocked()) { input.value=''; return; }
     const file=input.files?.[0]; if(!file)return;
-    const text=await file.text();
+    const raw=await file.text();
+    // P2-004 quota rõ: tối đa 50 file, 500.000 ký tự/file, tổng
+    // 2.000.000 ký tự; vượt tổng thì không lưu và không xóa âm thầm file
+    // cũ. Học liệu là tài liệu Admin tự nạp nên không tự redact nội dung
+    // nghiệp vụ; vẫn chỉ ở máy này, không gửi AI, chưa phải KB đã duyệt.
+    const content=raw.slice(0,500000);
     const data=await chrome.storage.local.get('hisLearnedFiles');
     const list=Array.isArray(data.hisLearnedFiles)?data.hisLearnedFiles:[];
-    list.push({name:file.name,content:text.slice(0,500000),at:new Date().toISOString()});
-    await chrome.storage.local.set({hisLearnedFiles:list.slice(-50)});
-    appendChat('His 4.0',`Đã nhận file học liệu “${file.name}” (${Math.round(file.size/1024)} KB). File đã lưu trên máy này; vào Cài đặt xuất file góp ý/học liệu để gửi đội phát triển nạp lên Git. Addon không tự đẩy GitHub vì không chứa token.`);
+    const total=list.reduce((n,f)=>n+String(f.content||'').length,0);
+    if (list.length>=50 || total+content.length>2000000) {
+      appendChat('His 4.0','Học liệu đã tới giới hạn trên máy này (50 file / tổng 2.000.000 ký tự). File mới chưa được lưu và file cũ giữ nguyên; hãy xuất file góp ý/học liệu để đội phát triển nạp chính thức.');
+      input.value=''; return;
+    }
+    list.push({name:file.name,content,at:new Date().toISOString()});
+    try { await chrome.storage.local.set({hisLearnedFiles:list}); }
+    catch (error) {
+      appendChat('His 4.0','Chưa lưu được file học liệu (bộ nhớ addon có thể đã đầy). Dữ liệu cũ giữ nguyên.');
+      input.value=''; return;
+    }
+    appendChat('His 4.0',`Đã nhận file học liệu “${file.name}” (${Math.round(file.size/1024)} KB)${raw.length>content.length?' — file dài hơn 500.000 ký tự nên chỉ giữ phần đầu':''}. File đã lưu trên máy này; vào Cài đặt xuất file góp ý/học liệu để gửi đội phát triển nạp lên Git. Addon không tự đẩy GitHub vì không chứa token.`);
     input.value='';
   });
 })();
@@ -3648,26 +5225,67 @@ $('chat-input').addEventListener('keydown', (event) => {
 })();
 
 const POPUP_KIND_LABEL = { error: 'popup Lỗi', warning: 'popup Cảnh báo' };
+let readErrorHintShown = false;
+let supportFlow = null;
+// 1.9.24: bấm chip báo đáp án sai -> chờ mô tả lỗi, loại trừ ý định
+// vừa trả sai khỏi lượt kế tiếp trong phiên (chỉ bộ nhớ panel).
+let wrongAnswerFlow = null;
+const excludedIntentIds = new Set();
+// Bấm “Đọc lỗi màn hình” mới đọc popup/màn hình lúc đó (menu điều
+// hướng đã bị loại ở content script). Không thấy lỗi thật thì báo
+// ngắn, không đoán; kết quả xử lý tại máy, không gửi AI/storage.
+async function readErrorScreen() {
+  const ctx = await readErrorContext();
+  const popups = Array.isArray(ctx?.popups) ? ctx.popups.filter(Boolean) : [];
+  const validation = Array.isArray(ctx?.validation) ? ctx.validation.filter(Boolean) : [];
+  if (!popups.length && !validation.length) {
+    appendChat('His 4.0', 'Chưa thấy popup lỗi đang hiện trên màn hình.', { noActions: true });
+    return;
+  }
+  await handleHisPopup({ kind: 'error', text: popups[0] || validation.join('; ') });
+}
 const hisPopupSeen = new Map();
-function handleHisPopup(message) {
-  // Chỉ lỗi/cảnh báo; popup tự thấy không ghi hàng chờ/storage và không
-  // bao giờ gửi AI/API Mac. Khử trùng chỉ trong bộ nhớ panel.
+async function handleHisPopup(message) {
+  // Chỉ lỗi/cảnh báo, chỉ khi người dùng bấm đọc/hỏi lỗi; không ghi
+  // hàng chờ/storage và không bao giờ gửi AI/API Mac.
   if (!['error', 'warning'].includes(message?.kind)) return;
-  const text = scrubSensitiveText(message.text || '').text.replace(/\s+/g, ' ').trim().slice(0, 600);
+  const text = scrubSensitiveStrict(message.text || '').text.slice(0, 600);
   if (text.length < 8) return;
   const now = Date.now(), key = `${message.kind}:${noAccent(text)}`;
   if (now - (hisPopupSeen.get(key) || 0) < 30000) return;
   hisPopupSeen.set(key, now);
   for (const [k, at] of hisPopupSeen) if (now - at > 120000) hisPopupSeen.delete(k);
   const label = POPUP_KIND_LABEL[message.kind];
-  appendChat('His 4.0', `Tôi đã tự đọc ${label} trên màn hình: “${text}”`, { noActions: true, hasPopup: true });
-  if (isSystemError(text)) { appendChat('His 4.0', VNPT_SUPPORT_TEXT, { noActions: true, hasPopup: true }); return; }
+  setMascotState('thinking');
+  appendChat('His 4.0', `Tôi đã đọc ${label} trên màn hình: “${text}”`, { noActions: true, hasPopup: true });
+  if (isSystemError(text)) {
+    appendChat('His 4.0', VNPT_SUPPORT_TEXT, { noActions: true, hasPopup: true });
+    setMascotState('error', 950);
+    return;
+  }
   const result = chatbotAnswerDetailed(text, 'error');
   if (result.status !== 'answered') {
-    appendChat('His 4.0', 'Tôi đã đọc được lỗi nhưng chưa có hướng dẫn khớp trong kho nên không kết luận nguyên nhân. Anh/chị giữ nguyên popup, kiểm tra các trường bắt buộc dấu * và dữ liệu vừa nhập; vẫn lỗi thì chụp phần thông báo đã che thông tin bệnh nhân và báo bộ phận hỗ trợ/VNPT.', { noActions: true, hasPopup: true });
+    // Chưa có trong kho: tự ghi nhận (đã lọc nhạy cảm) + tự gửi Admin,
+    // không bắt người dùng bấm gửi. Relay chưa cấu hình/lỗi gửi thì
+    // giữ hàng chờ trên máy và nói trung thực là sẽ tự gửi.
+    let recorded = false, sent = false;
+    try {
+      recorded = (await globalThis.HisUnanswered?.recordIfMiss?.({
+        result: { status: 'miss', kind: 'error' }, question: text,
+        admin: adminUnlocked(), restricted: Boolean(restrictedTopic(text)),
+        system: false, menu: '', field: '', accountName: lastHeaderIdentity?.loginName || '',
+      }))?.recorded === true;
+      if (recorded) { sent = (await globalThis.HisUnanswered?.autoSendPending?.())?.ok === true; void remindUnitCodeOnce(); }
+    } catch (error) { /* hàng chờ lỗi không làm hỏng khung chat */ }
+    appendChat('His 4.0', 'Tôi đã đọc được lỗi nhưng chưa có hướng dẫn khớp trong kho nên không kết luận nguyên nhân. '
+      + (sent ? 'Đã ghi nhận lỗi và gửi Admin để bổ sung hướng dẫn.'
+        : recorded ? 'Đã ghi nhận lỗi, hệ thống sẽ tự gửi Admin để bổ sung hướng dẫn.'
+        : 'Anh/chị giữ nguyên popup, kiểm tra các trường bắt buộc dấu * và dữ liệu vừa nhập.'),
+      { noActions: true, hasPopup: true });
+    setMascotState('error', 950);
   } else {
     const { question, ...safeResult } = result;
-    appendChat('His 4.0', result.text, { ...safeResult, hasPopup: true });
+    appendChat('His 4.0', result.text, { ...safeResult, hasPopup: true, typewriter: true });
   }
 }
 try {
@@ -3685,7 +5303,7 @@ try {
           let response = null;
           try {
             const tab = await findHisTab();
-            if (tab?.id) response = await sendHisMessage(tab, { type: 'his-chatbot-highlight-form' });
+            if (tab?.id) response = await sendHisMessage(tab, { type: 'his-chatbot-highlight-form', explicit: true });
           } catch (error) { response = null; }
           if (response?.enabled === true) {
             setNavStatus(ui, 'Đã tới chức năng cần mở. Các ô bắt buộc cần nhập đã được Highlight; nhập xong ô nào Highlight ô đó tự mất.');
@@ -3697,27 +5315,11 @@ try {
         })();
       }
     }
-    if (message && message.type === 'his-chatbot-popup' && message.text) handleHisPopup(message);
   });
 } catch (error) { /* not in extension context */ }
 
-// Toggle: read error/warning popups (DEFAULT ON; explicit false remembered).
-(function initPopupWatch() {
-  const checkbox = document.getElementById('watch-popups');
-  if (!checkbox) return;
-  checkbox.checked = true;
-  try {
-    chrome.storage?.local.get('hisChatbotWatchPopups', (items) => {
-      checkbox.checked = !items || items.hisChatbotWatchPopups !== false;
-    });
-  } catch (error) { /* keep default */ }
-  checkbox.addEventListener('change', () => {
-    try { chrome.storage?.local.set({ hisChatbotWatchPopups: checkbox.checked }); } catch (error) { /* ignore */ }
-    appendChat('His 4.0', checkbox.checked
-      ? 'Đã bật tự đọc popup lỗi/cảnh báo trên máy này. Popup chỉ xử lý cục bộ; không gửi AI.'
-      : 'Đã tắt tự đọc popup lỗi/cảnh báo.');
-  });
-})();
+// 1.9.8: bỏ tùy chọn tự đọc popup; không mặc định cũ nào tự hiện bong
+// bóng lỗi. Đọc lỗi chỉ khi bấm gợi ý dưới câu trả lời đầu tiên.
 
 // Công tắc Highlight ô bắt buộc trên form HIS: mặc định tắt, content
 // script chỉ bật khi hisFormHighlightEnabled === true.
@@ -3725,22 +5327,29 @@ try {
   const checkbox = document.getElementById('form-highlight');
   if (!checkbox) return;
   checkbox.checked = false;
+  // Chỉ báo trạng thái khi người dùng vừa đổi cài đặt thật: nạp trạng
+  // thái đã lưu lúc mở panel/chat mới không hiện tin, sự kiện change
+  // lặp cùng giá trị cũng không hiện lại (lỗi thật 1.9.18).
+  let lastKnownFormHighlight = false;
   try {
     chrome.storage?.local.get('hisFormHighlightEnabled', (items) => {
-      checkbox.checked = Boolean(items && items.hisFormHighlightEnabled === true);
+      lastKnownFormHighlight = Boolean(items && items.hisFormHighlightEnabled === true);
+      checkbox.checked = lastKnownFormHighlight;
     });
   } catch (error) { /* giữ mặc định tắt */ }
   checkbox.addEventListener('change', () => {
-    try { chrome.storage?.local.set({ hisFormHighlightEnabled: checkbox.checked === true }); } catch (error) { /* ignore */ }
-    appendChat('His 4.0', checkbox.checked
+    const enabled = checkbox.checked === true;
+    if (enabled === lastKnownFormHighlight) return;
+    lastKnownFormHighlight = enabled;
+    try { chrome.storage?.local.set({ hisFormHighlightEnabled: enabled }); } catch (error) { /* ignore */ }
+    appendChat('His 4.0', enabled
       ? 'Đã bật Highlight ô bắt buộc trên form HIS trên máy này.'
       : 'Đã tắt Highlight ô bắt buộc trên form HIS.');
   });
 })();
 
-// v1.2.0: the login name is no longer read, and opening the panel does
-// not scan the HIS page. Screen/form reads happen only on explicit
-// user request (button or question); error popups are watched by default.
+// Opening the panel does not scan the HIS page. Screen/popup reads
+// happen only on explicit user request (button or error question).
 
 // Header version/status reflect reality, not static text.
 (function initHeader() {
@@ -3755,12 +5364,19 @@ try {
     chrome.tabs?.onActivated?.addListener(refresh);
     chrome.tabs?.onUpdated?.addListener((_id, change) => { if (change.url || change.status === 'complete') refresh(); });
   } catch (error) {}
-  let lastRoute = '';
+  let lastUrlKey = '';
+  let unrecognizedRetries = 0;
   setInterval(async () => {
     try {
       const tab = await findHisTab();
-      const route = cleanHisRouteFromUrl(tab?.url || '');
-      if (route !== lastRoute) { lastRoute = route; refresh(); }
+      // Khoa theo URL trong bo nho panel (khong ghi/gui di dau): SPA co
+      // the doi tab bang query/hash ma route sach khong doi. onUpdated
+      // thuong bat pushState, vong nay la du phong; man hinh chua nhan
+      // dien duoc thu lai toi da 3 lan vi DOM SPA co the ve xong sau URL.
+      const key = tab?.url || '';
+      if (key !== lastUrlKey) { lastUrlKey = key; unrecognizedRetries = 0; refresh(); }
+      else if (key && !hisCurrentScreen?.entry && !hisCurrentScreen?.system
+          && unrecognizedRetries < 3) { unrecognizedRetries += 1; refresh(); }
     } catch (error) {}
   }, 2000);
 })();
@@ -3776,39 +5392,21 @@ const HIS_MAC_DEFAULT_ENDPOINT = 'http://127.0.0.1:8787/v1/chat';
 // prompt này trong payload.
 const HIS_MAC_SYSTEM_PROMPT = [
   'Bạn là trợ lý hướng dẫn vận hành phần mềm VNPT HIS 4.0 cho người dùng cuối tại Việt Nam.',
-  'Chỉ trả lời thao tác nghiệp vụ trên phần mềm. Không hướng dẫn cấu hình hệ thống, tham số, phân quyền, tài khoản, quản trị hay Admin.',
+  'Chỉ trả lời thao tác nghiệp vụ trên phần mềm, gồm danh mục, báo cáo và cấu hình nghiệp vụ ngoài Cấu hình hệ thống. Không hướng dẫn Cấu hình hệ thống, phân quyền, Quản trị hệ thống, cấu hình cổng/kết nối/thanh toán, tài khoản quản trị hay Admin.',
   'Không tư vấn lâm sàng, không chẩn đoán, không chọn thuốc/liều/chỉ định điều trị và không diễn giải kết quả của một bệnh nhân.',
   'Câu hỏi này kho kiến thức đã xác minh trong addon chưa trả lời được và bạn không được cấp tài liệu HIS đã xác minh kèm theo.',
   'Vì vậy không bịa đường dẫn menu, tên nút, mã lỗi hay quy định của cơ sở. Nếu không chắc, nói rõ chưa có dữ liệu đã xác minh, nêu thông tin chung an toàn có thể kiểm tra và gợi ý hỏi quản trị HIS/VNPT hỗ trợ.',
   'Trả lời tiếng Việt, ngắn gọn, theo bước khi phù hợp. Không yêu cầu mật khẩu, khóa, hồ sơ hay dữ liệu bệnh nhân.',
 ].join(' ');
-const AI_SYSTEM_PROMPT = 'Bạn là trợ lý hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối tại cơ sở y tế Việt Nam. Chỉ hướng dẫn thao tác nghiệp vụ (tiếp nhận, khám bệnh, viện phí, dược, cận lâm sàng, nội trú, BHYT, xem/xuất báo cáo...). Tuyệt đối không hướng dẫn cấu hình hệ thống, tham số, phân quyền, tài khoản, quản trị; gặp các nội dung đó hãy nhắn liên hệ quản trị viên HIS của đơn vị. Lỗi thuộc về hệ thống (máy chủ, kết nối, timeout, lỗi 500...) hãy nhắn liên hệ VNPT hỗ trợ kèm ảnh chụp màn hình. Trả lời tiếng Việt, ngắn gọn, theo từng bước. Không bịa đường dẫn menu hay tên chức năng nếu không chắc chắn; khi không chắc, nói rõ và gợi ý hỏi quản trị viên/VNPT hỗ trợ. Không yêu cầu người dùng cung cấp mật khẩu hay thông tin bệnh nhân.';
+const AI_SYSTEM_PROMPT = 'Bạn là trợ lý hướng dẫn sử dụng VNPT HIS 4.0 cho người dùng cuối tại cơ sở y tế Việt Nam. Chỉ hướng dẫn thao tác nghiệp vụ (tiếp nhận, khám bệnh, viện phí, dược, cận lâm sàng, nội trú, BHYT, danh mục, xem/xuất báo cáo, cấu hình nghiệp vụ ngoài Cấu hình hệ thống...). Tuyệt đối không hướng dẫn Cấu hình hệ thống, phân quyền, Quản trị hệ thống, cấu hình cổng/kết nối/thanh toán, tài khoản quản trị; gặp các nội dung đó hãy nhắn liên hệ quản trị viên HIS của đơn vị. Lỗi thuộc về hệ thống (máy chủ, kết nối, timeout, lỗi 500...) hãy nhắn liên hệ VNPT hỗ trợ kèm ảnh chụp màn hình. Trả lời tiếng Việt, ngắn gọn, theo từng bước. Không bịa đường dẫn menu hay tên chức năng nếu không chắc chắn; khi không chắc, nói rõ và gợi ý hỏi quản trị viên/VNPT hỗ trợ. Không yêu cầu người dùng cung cấp mật khẩu hay thông tin bệnh nhân.';
 
 // ---- AI send gate ----
 // Miss thường an toàn tự chuyển theo quyết định chủ dự án. Regex không
 // bảo đảm bắt mọi tên riêng không nhãn, nên giao diện phải cảnh báo không
 // nhập dữ liệu bệnh nhân; câu có dấu hiệu nhạy cảm bị chặn trước fetch.
 
-function scrubSensitiveText(input) {
-  let text = String(input || '');
-  const found = [];
-  const apply = (label, pattern, replacement) => {
-    if (pattern.test(text)) found.push(label);
-    pattern.lastIndex = 0;
-    text = text.replace(pattern, replacement);
-  };
-  apply('khóa/mật khẩu/token', /\b(?:bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,}|(?:api[_ -]?key|access[_ -]?token|token|mật khẩu|mat khau|password)\s*[:=]\s*\S+)/gi, '[đã ẩn bí mật]');
-  apply('email', /[\w.+-]+@[\w-]+\.[\w.]+/g, '[email đã ẩn]');
-  // Labelled values: hide everything after the label up to a separator.
-  apply('thông tin định danh/hồ sơ theo nhãn',
-    /(họ\s*(?:và\s*)?tên|tên bệnh nhân|bệnh nhân|mã bệnh nhân|mã BN|mã bệnh án|mã hồ sơ|số bệnh án|CCCD|CMND|căn cước|thẻ BHYT|số thẻ|mã thẻ|điện thoại|SĐT|địa chỉ|ngày sinh|chẩn đoán|kết luận|điều trị)\s*[:\-]\s*[^,;|\n]+/gi,
-    '$1: [đã ẩn]');
-  apply('ngày tháng năm', /\b\d{1,2}[\/-]\d{1,2}[\/-](?:19|20)\d{2}\b/g, '[ngày đã ẩn]');
-  apply('dãy số dài (mã/số điện thoại/CCCD)', /\b\d[\d .-]{6,}\d\b/g, '[số đã ẩn]');
-  apply('mã chữ-số dài', /\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{10,}\b/g, '[mã đã ẩn]');
-  return { text, found: [...new Set(found)] };
-}
-
+// scrubSensitiveText/assessSensitive lấy từ sensitive-policy.js (cổng
+// dùng chung ở đầu file); không định nghĩa bộ lọc riêng tại đây nữa.
 // API key chỉ thuộc đúng một provider, và với API tùy chỉnh là đúng một
 // endpoint. Đổi provider/endpoint mà không nhập key mới thì key cũ bị
 // bỏ, không bao giờ được gửi sang nơi khác.
@@ -3833,6 +5431,9 @@ function validHisMacEndpoint(endpoint) {
   if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
   return parsed;
 }
+// P2-001: optional_host_permissions https://*/* chỉ để Admin tự nhập
+// endpoint AI tùy chỉnh/relay chưa biết trước; quyền thật được xin đúng
+// một origin lúc lưu (hostPermissionPattern), không cấp sẵn mọi trang.
 // Mẫu quyền Chrome khai trong manifest không có cổng (ví dụ
 // http://127.0.0.1/*); xin đúng mẫu đó, không gắn :8787, để Chrome
 // nhận là tập con của optional_host_permissions. Cổng vẫn giữ trong URL gọi.
@@ -3840,7 +5441,7 @@ function hostPermissionPattern(parsed) {
   return `${parsed.protocol}//${parsed.hostname}/*`;
 }
 
-async function askAi(question) {
+async function askAiRaw(question) {
   const { provider, key, endpoint } = aiSettings;
   if (!aiKeyMatchesScope(aiSettings)) throw new Error('api-key-scope-mismatch');
   const model = aiSettings.model || AI_DEFAULT_MODELS[provider];
@@ -3904,6 +5505,20 @@ async function askAi(question) {
   return data.choices?.[0]?.message?.content || 'AI không trả nội dung.';
 }
 
+const AI_UNVERIFIED_LABEL = 'Đáp án AI chưa xác minh — kho HIS chưa có dữ liệu đã kiểm chứng cho nội dung này, anh/chị đối chiếu lại trên màn hình thật trước khi làm theo.';
+async function askAi(question) {
+  // Cổng cuối trước mọi fetch, mọi nhà cung cấp (kể cả gọi trực tiếp):
+  // nghi nhạy cảm/bí mật là dừng, không gửi bản đã che thay câu gốc.
+  if (assessSensitive(question).blocked) throw new Error('sensitive-blocked');
+  const text = await askAiRaw(question);
+  if (!String(text || '').trim() || String(text).trim() === 'AI không trả nội dung.') {
+    return 'AI không trả nội dung.';
+  }
+  // P1-008: server trả verified:false và AI trực tiếp cũng không có kho
+  // đã kiểm chứng kèm theo; nhãn nằm trong chính đáp án người dùng thấy.
+  return String(text).startsWith(AI_UNVERIFIED_LABEL) ? text : `${AI_UNVERIFIED_LABEL}\n\n${text}`;
+}
+
 (function initAiSettings() {
   const providerEl = document.getElementById('ai-provider');
   if (!providerEl) return;
@@ -3912,6 +5527,17 @@ async function askAi(question) {
   const endpointEl = document.getElementById('ai-endpoint');
   const endpointRow = document.getElementById('ai-endpoint-row');
   const modeEl = document.getElementById('ai-mode');
+  const aiStatusEl = document.getElementById('ai-config-status');
+  // Trang thai cau hinh AI cho Admin: chi nha cung cap + da luu key
+  // hay chua, khong bao gio hien key dang ro. Cau hinh da luu trong
+  // storage duoc giu nguyen khi mo lai panel (1.9.19 khoi phuc muc
+  // Cau hinh AI ro rang, bo details long nhau lam Admin khong thay).
+  const renderAiConfigStatus = () => {
+    if (!aiStatusEl) return;
+    aiStatusEl.textContent = aiSettings.provider
+      ? `Đã lưu cấu hình AI: ${aiSettings.provider}${aiSettings.key ? ' (đã lưu key trên máy này, không hiện lại)' : ' (chưa có key)'}.`
+      : 'Chưa lưu cấu hình AI.';
+  };
   const syncEndpoint = () => {
     endpointRow.style.display = ['custom', 'his-mac'].includes(providerEl.value) ? 'flex' : 'none';
     if (providerEl.value === 'his-mac' && !endpointEl.value.trim()) endpointEl.value = HIS_MAC_DEFAULT_ENDPOINT;
@@ -3940,10 +5566,18 @@ async function askAi(question) {
         modeEl.value = aiSettings.mode || 'fallback';
         syncEndpoint();
       }
+      renderAiConfigStatus();
       resolve();
     }));
   } catch (error) { /* keep defaults */ }
   document.getElementById('ai-save').addEventListener('click', async () => {
+    // P1-006: handler tự kiểm phiên Admin (Authenticator chỉ che giao
+    // diện, không phải authorization máy chủ; nhưng gọi trực tiếp handler
+    // khi chưa mở phiên cũng không lưu được cấu hình).
+    if (!adminUnlocked()) {
+      appendChat('His 4.0', 'Cấu hình AI/API chỉ dùng ở chế độ Admin. Chưa lưu gì.');
+      return;
+    }
     const provider = providerEl.value;
     const endpoint = endpointEl.value.trim() || (provider === 'his-mac' ? HIS_MAC_DEFAULT_ENDPOINT : '');
     if (['custom', 'his-mac'].includes(provider)) {
@@ -3980,6 +5614,7 @@ async function askAi(question) {
       ? 'Đã lưu trên máy này — nhập mới nếu muốn thay'
       : 'Nhập API key của nhà cung cấp này';
     try { chrome.storage?.local.set({ hisChatbotAiSettings: aiSettings }); } catch (error) { /* ignore */ }
+    renderAiConfigStatus();
     appendChat('His 4.0', aiSettings.provider && aiSettings.key
       ? 'Đã lưu cấu hình AI. Câu chưa có trong kho sẽ tự chuyển AI; không nhập dữ liệu bệnh nhân, popup không tự gửi.'
       : aiSettings.provider
@@ -3995,6 +5630,7 @@ async function askAi(question) {
   const status = document.getElementById('screen-status');
   const setStatus = (text, cls) => { status.textContent = text; status.className = 'badge ' + cls; };
   button.addEventListener('click', async () => {
+    if (!adminUnlocked()) { setStatus('Chỉ dùng ở chế độ Admin', 'err'); return; }
     button.disabled = true;
     button.textContent = 'Đang phân tích...';
     setStatus('Đang phân tích', 'warn');
@@ -4003,10 +5639,10 @@ async function askAi(question) {
       if (!tab || !tab.id) throw new Error('no-his-tab');
       // Chỉ nút này mới xin đếm cấu trúc; title luôn rỗng theo thiết kế
       // content script nên phần không nhận diện được dùng module.
-      const response = await sendHisMessage(tab, { type: 'his-chatbot-analyze-screen', structure: true });
+      const response = await sendHisMessage(tab, { type: 'his-chatbot-analyze-screen', structure: true, diagnostic: true });
       if (!response || !response.ok) throw new Error('no-response');
       const d = response.data;
-      const recognized = recognizeHisRoute(d.route); const entry = recognized.entry;
+      const recognized = recognizeHisRoute(d.route, d.navLabels); const entry = recognized.entry; // truoc day bo navLabels nen nut Phan tich mat du phong nhan
       hisCurrentScreen = { ...d, ...recognized }; renderScreenDiagnostic(hisCurrentScreen);
       document.getElementById('screen-module').innerHTML = entry
         ? `<b>Chức năng:</b> ${escapeHtml(entry.title)}<br><b>Menu:</b> ${escapeHtml(entry.menuPath.join(' → '))}`
@@ -4027,6 +5663,14 @@ async function askAi(question) {
       button.textContent = 'Phân tích màn hình';
     }
   });
+  const copyDiagnosticButton = document.getElementById('btn-copy-nav-diagnostic');
+  if (copyDiagnosticButton) copyDiagnosticButton.addEventListener('click', async () => {
+    if (!adminUnlocked()) return;
+    const ok = await copyNavDiagnostic();
+    document.getElementById('screen-time').textContent = ok
+      ? 'Đã chép chẩn đoán menu đã lọc. Gửi bản chép này để kiểm selector; không có nội dung trang/bệnh nhân/route.'
+      : 'Chưa chép được tự động. Bấm Phân tích màn hình lại rồi thử Chép chẩn đoán menu.';
+  });
   const feedbackButton = document.getElementById('btn-feedback-export');
   if (feedbackButton) feedbackButton.addEventListener('click', async () => {
     // File xuất chứa cả học liệu chưa phân loại nên chỉ phiên Admin;
@@ -4036,7 +5680,7 @@ async function askAi(question) {
       return;
     }
     const data = await chrome.storage.local.get(['hisFeedback','hisLearned','hisLearnedFiles']);
-    const list = { feedback: data.hisFeedback || [], learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
+    const list = { feedback: scrubLegacyFeedback(data.hisFeedback), learned: data.hisLearned || [], learnedFiles: data.hisLearnedFiles || [] };
     const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'his-chatbot-gop-y.json'; a.click();
@@ -4045,7 +5689,9 @@ async function askAi(question) {
   if (clearButton) {
     clearButton.addEventListener('click', () => {
       const log = $('chat-log');
-      chatMessages.clear(); setReplyTo(null);
+      finishAllChatTypewriters();
+      chatMessages.clear(); setReplyTo(null); clearChatContext();
+      void clearHisHighlight();
       log.innerHTML = `<p class="chat-msg" id="chat-greeting"><b>His 4.0:</b> Xin chào, bạn cần hướng dẫn thao tác nào trên VNPT HIS?</p>`;
     });
   }
@@ -4067,27 +5713,34 @@ async function askAi(question) {
       if (event.key === 'Escape') setOpen(false);
     });
   }
+  // Tin đầu khi mở panel: chưa cài mã đơn vị thì nhắc kèm hướng dẫn.
+  // unanswered.js nạp sau file này nên chờ lượt chạy kế tiếp.
+  setTimeout(() => { void remindUnitCodeOnce(); }, 0);
 })();
 
 // Hàng chờ phản hồi: unanswered.js nạp sau file này nên chỉ truy cập
-// HisUnanswered lúc người dùng bấm. Chưa cấu hình relay thì không gọi
-// mạng; gửi lô chỉ trong phiên Admin sau khi xem trước đúng nội dung.
+// HisUnanswered lúc người dùng bấm. Tự gửi công khai khi phát sinh;
+// gửi thủ công chỉ trong Admin sau xem trước đúng nội dung.
 let feedbackPreviewIds = [];
 let feedbackPreviewPayload = null;
 async function refreshFeedbackQueue() {
   const summary = $('feedback-summary');
   if (!summary) return;
+  if (!adminUnlocked()) {
+    // Không dựng/hiện payload phản hồi ngoài phiên Admin (P1-006).
+    feedbackPreviewIds = []; feedbackPreviewPayload = null;
+    summary.textContent = '';
+    const payload = $('feedback-payload'); if (payload) { payload.hidden = true; payload.textContent = ''; }
+    return;
+  }
   const queue = globalThis.HisUnanswered;
   if (!queue?.listFeedback) { summary.textContent = 'Chưa gửi được phản hồi lúc này.'; return; }
-  const [items, config] = await Promise.all([
-    queue.listFeedback(),
-    queue.configStatus?.().catch(() => ({ configured: false })) || { configured: false },
-  ]);
+  const items = await queue.listFeedback();
   const pending = items.filter((item) => item.status !== 'suspect');
   const suspect = items.length - pending.length;
   summary.textContent = items.length
     ? `${pending.length} phản hồi chờ gửi · ${suspect} nghi nhạy cảm chỉ trên máy · ${items.length} mục`
-      + (config?.configured ? '' : ' · chưa nối Google Sheets/relay nên chỉ trên máy này.')
+
     : 'Chưa có phản hồi nào trong hàng chờ.';
   const payload = $('feedback-payload');
   feedbackPreviewPayload = queue.previewFeedback ? await queue.previewFeedback()
@@ -4097,9 +5750,8 @@ async function refreshFeedbackQueue() {
   payload.textContent = feedbackPreviewIds.length
     ? JSON.stringify(feedbackPreviewPayload, null, 2) : '';
   const send = $('feedback-send');
-  send.disabled = !adminUnlocked() || !config?.configured || !pending.length;
+  send.disabled = !adminUnlocked() || !pending.length;
   send.textContent = !adminUnlocked() ? 'Gửi phản hồi (cần mở Admin)'
-    : !config?.configured ? 'Gửi phản hồi (chưa cấu hình relay)'
       : !pending.length ? 'Gửi phản hồi (không có mục gửi được)'
         : `Gửi ${feedbackPreviewIds.length} phản hồi đã xem`;
 }
